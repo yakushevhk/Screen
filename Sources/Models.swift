@@ -881,7 +881,7 @@ extension ProjectSettings {
             cornerRadius = 42
             shadow = 0.5
             cursorScale = 1.7
-            clickEffectStyle = "pulse"
+            clickEffectStyle = "double"
             clickEffectColorHex = "#FF8BCB"
             clipTransitionStyle = "flash"
             clipTransitionDuration = 0.28
@@ -921,6 +921,7 @@ extension ProjectSettings {
             shadow = 0.38
             cursorScale = 1.45
             clickEffectColorHex = "#FFB86B"
+            clickEffectStyle = "glow"
         case "paper-docs":
             backgroundHex = "#F7F3E8"
             backgroundGradientHex = "#D8CBB1"
@@ -943,7 +944,7 @@ extension ProjectSettings {
             cursorEmphasis = "halo"
             cursorEmphasisColorHex = "#00E5FF"
             cursorEmphasisDim = 0.28
-            clickEffectStyle = "pulse"
+            clickEffectStyle = "burst"
             clickEffectColorHex = "#7DF9FF"
             clickSoundsEnabled = true
             clickSoundStyle = "pop"
@@ -988,7 +989,7 @@ extension ProjectSettings {
             cursorEmphasis = "halo"
             cursorEmphasisColorHex = "#7DDCFF"
             cursorEmphasisDim = 0.22
-            clickEffectStyle = "pulse"
+            clickEffectStyle = "ring"
             clickEffectColorHex = "#8AD7FF"
             clickSoundsEnabled = true
             clickSoundStyle = "tick"

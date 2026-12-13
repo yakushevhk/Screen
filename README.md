@@ -18,7 +18,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Display, window and area recording through ScreenCaptureKit
 - Pause/resume/restart/cancel, countdown, markers and crash-resilient fragmented capture files
 - Floating recording controls with speaker notes/teleprompter
-- Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 40 built-in vector styles, custom PNG artwork/hotspots, click effects, cursor halo/spotlight emphasis and soft/tick/pop/wood or custom click sounds
+- Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 40 built-in vector styles, custom PNG artwork/hotspots, 9 visual click effects, cursor halo/spotlight emphasis and soft/tick/pop/wood or custom click sounds
 - Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume, fades and snap-to-playhead/zoom/marker alignment guides
 - Shot-planner automatic zooms from clicks, typing, dwell, scroll and pixel-level hover analysis
 - Camera overlay/fullscreen/split/hidden/person-cutout layouts
@@ -38,6 +38,8 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - stdio MCP/agent automation with 121 tools
 
 ## Screenshots
+
+Documentation preview media uses frames from [Big Buck Bunny](https://peach.blender.org/) © Blender Foundation, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Screenshots were recaptured against real open footage rather than synthetic color-bar test media; see [asset attribution](assets/ATTRIBUTION.md).
 
 | Empty editor | Window capture | Composition render |
 | --- | --- | --- |
@@ -126,6 +128,13 @@ Studio, Forest, Neon, Monochrome, Paper and Waves are generated at render time: 
 | ![Cursor spotlight render](assets/renders/cursor-spotlight-frame.png) | ![Cursor emphasis controls](assets/screenshots/cursor-emphasis-controls.png) | ![Click sound library](assets/screenshots/click-sound-library.png) |
 
 The cursor can carry a colored halo (also manually verified in preview) or an attention spotlight that dims everything outside a configurable radius. Click feedback supports eight synthesized sound styles or a short custom audio sample packaged with the project.
+
+
+### Visual click effects
+
+![Nine visual click effects](assets/screenshots/click-effects-ui.png)
+
+Click feedback includes nine resolution-independent procedural visual styles: Ripple, Pulse, Press, Ring, Burst, Glow, Square, Double and Spark. They can be combined independently with the eight synthesized click sounds or a packaged custom sample.
 
 
 ## Requirements

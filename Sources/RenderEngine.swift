@@ -1738,35 +1738,112 @@ private enum RenderBitmaps {
             let r = max(0, min(1, color.red))
             let g = max(0, min(1, color.green))
             let b = max(0, min(1, color.blue))
+            let cgColor = { (alpha: CGFloat) in CGColor(red: r, green: g, blue: b, alpha: max(0, min(1, alpha))) }
             let side: CGFloat
             switch normalizedStyle {
             case "pulse": side = 78
             case "press": side = 52
+            case "ring": side = 96
+            case "burst": side = 110
+            case "glow": side = 110
+            case "square": side = 92
+            case "double": side = 110
+            case "spark": side = 96
             default: side = CGFloat(36 + clamped * 58)
             }
             let rep = bitmap(size: CGSize(width: side, height: side))
             draw(in: rep) { context, rect in
                 let alpha = max(0, 1 - clamped)
+                let center = CGPoint(x: rect.midX, y: rect.midY)
                 switch normalizedStyle {
                 case "pulse":
-                    context.setStrokeColor(CGColor(red: r, green: g, blue: b, alpha: alpha))
+                    context.setStrokeColor(cgColor(alpha))
                     context.setLineWidth(5)
                     let inset = 8 + sin(clamped * .pi) * 10
                     context.strokeEllipse(in: rect.insetBy(dx: inset, dy: inset))
-                    context.setFillColor(CGColor(red: r, green: g, blue: b, alpha: alpha * 0.16))
+                    context.setFillColor(cgColor(alpha * 0.16))
                     context.fillEllipse(in: rect.insetBy(dx: inset + 5, dy: inset + 5))
                 case "press":
                     let dotInset = rect.width * (0.2 + clamped * 0.16)
-                    context.setFillColor(CGColor(red: r, green: g, blue: b, alpha: alpha * 0.72))
+                    context.setFillColor(cgColor(alpha * 0.72))
                     context.fillEllipse(in: rect.insetBy(dx: dotInset, dy: dotInset))
-                    context.setStrokeColor(CGColor(red: r, green: g, blue: b, alpha: alpha))
+                    context.setStrokeColor(cgColor(alpha))
                     context.setLineWidth(2.5)
                     context.strokeEllipse(in: rect.insetBy(dx: 6, dy: 6))
+                case "ring":
+                    let inset = 7 + clamped * 30
+                    context.setStrokeColor(cgColor(alpha))
+                    context.setLineWidth(6 - clamped * 3.5)
+                    context.strokeEllipse(in: rect.insetBy(dx: inset, dy: inset))
+                    context.setStrokeColor(cgColor(alpha * 0.42))
+                    context.setLineWidth(2)
+                    context.strokeEllipse(in: rect.insetBy(dx: inset * 0.62, dy: inset * 0.62))
+                case "burst":
+                    context.setStrokeColor(cgColor(alpha))
+                    context.setLineWidth(4)
+                    context.setLineCap(.round)
+                    for index in 0..<10 {
+                        let angle = CGFloat(index) / 10 * .pi * 2
+                        let inner = rect.width * (0.14 + clamped * 0.1)
+                        let outer = rect.width * (0.25 + clamped * 0.23)
+                        context.move(to: CGPoint(x: center.x + cos(angle) * inner, y: center.y + sin(angle) * inner))
+                        context.addLine(to: CGPoint(x: center.x + cos(angle) * outer, y: center.y + sin(angle) * outer))
+                    }
+                    context.strokePath()
+                    context.setFillColor(cgColor(alpha * 0.34))
+                    context.fillEllipse(in: CGRect(x: center.x - 8, y: center.y - 8, width: 16, height: 16))
+                case "glow":
+                    // Concentric translucent fills create a resolution-independent glow
+                    // without invoking a blur filter inside every frame composition.
+                    let layers: [(CGFloat, CGFloat)] = [(0.46, 0.13), (0.34, 0.22), (0.22, 0.34)]
+                    for (fraction, layerAlpha) in layers {
+                        let radius = rect.width * fraction * (0.62 + clamped * 0.62)
+                        context.setFillColor(cgColor(alpha * layerAlpha))
+                        context.fillEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+                    }
+                    context.setStrokeColor(cgColor(alpha * 0.72))
+                    context.setLineWidth(2)
+                    let ringRadius = rect.width * (0.16 + clamped * 0.24)
+                    context.strokeEllipse(in: CGRect(x: center.x - ringRadius, y: center.y - ringRadius, width: ringRadius * 2, height: ringRadius * 2))
+                case "square":
+                    let inset = 9 + clamped * 27
+                    let shape = rect.insetBy(dx: inset, dy: inset)
+                    let path = CGPath(roundedRect: shape, cornerWidth: shape.width * 0.18, cornerHeight: shape.height * 0.18, transform: nil)
+                    context.setStrokeColor(cgColor(alpha))
+                    context.setLineWidth(5 - clamped * 2.5)
+                    context.addPath(path)
+                    context.strokePath()
+                    context.setFillColor(cgColor(alpha * 0.1))
+                    context.addPath(path)
+                    context.fillPath()
+                case "double":
+                    for (lag, widthScale) in [(CGFloat(0), CGFloat(1)), (CGFloat(0.22), CGFloat(0.62))] {
+                        let local = max(0, min(1, clamped + lag))
+                        let inset = 8 + local * 33
+                        context.setStrokeColor(cgColor(alpha * widthScale))
+                        context.setLineWidth(4.5 * widthScale)
+                        context.strokeEllipse(in: rect.insetBy(dx: inset, dy: inset))
+                    }
+                case "spark":
+                    context.setStrokeColor(cgColor(alpha))
+                    context.setLineWidth(3.6)
+                    context.setLineCap(.round)
+                    for index in 0..<8 {
+                        let angle = CGFloat(index) / 8 * .pi * 2 + .pi / 8
+                        let inner = rect.width * 0.1
+                        let outer = rect.width * (0.22 + clamped * 0.24)
+                        context.move(to: CGPoint(x: center.x + cos(angle) * inner, y: center.y + sin(angle) * inner))
+                        context.addLine(to: CGPoint(x: center.x + cos(angle) * outer, y: center.y + sin(angle) * outer))
+                    }
+                    context.strokePath()
+                    context.setFillColor(cgColor(alpha * 0.82))
+                    let dot = 6 + sin(clamped * .pi) * 7
+                    context.fillEllipse(in: CGRect(x: center.x - dot / 2, y: center.y - dot / 2, width: dot, height: dot))
                 default:
-                    context.setStrokeColor(CGColor(red: r, green: g, blue: b, alpha: alpha))
+                    context.setStrokeColor(cgColor(alpha))
                     context.setLineWidth(4)
                     context.strokeEllipse(in: rect.insetBy(dx: 4, dy: 4))
-                    context.setFillColor(CGColor(red: r, green: g, blue: b, alpha: alpha * 0.08))
+                    context.setFillColor(cgColor(alpha * 0.08))
                     context.fillEllipse(in: rect.insetBy(dx: 7, dy: 7))
                 }
             }

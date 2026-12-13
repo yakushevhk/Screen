@@ -317,6 +317,17 @@ def main():
         client.tool("project_config_update", {"projectPath": str(project), "cursorEmphasis": "none"}, 10)
         print("cursor-spotlight ok (corner dimming verified)")
 
+        click_effect_frames = []
+        for click_style in ["ripple", "pulse", "press", "ring", "burst", "glow", "square", "double", "spark"]:
+            client.tool("project_config_update", {"projectPath": str(project), "clickEffectStyle": click_style}, 10)
+            click_frame = work / f"click-effect-{click_style}.png"
+            client.tool("playback_capture_frame", {"projectPath": str(project), "time": 1.1, "outputPath": str(click_frame)}, 20)
+            require(click_frame.exists() and click_frame.stat().st_size > 1000, f"click effect {click_style} did not render")
+            click_effect_frames.append(click_frame.read_bytes())
+        require(len(set(click_effect_frames)) == len(click_effect_frames), "visual click effects are not distinct")
+        client.tool("project_config_update", {"projectPath": str(project), "clickEffectStyle": "ripple"}, 10)
+        print("visual-click-effects ok (9 styles rendered distinctly)")
+
         transition_cut_frame = work / "transition-cut-frame.png"
         client.tool("playback_capture_frame", {"projectPath": str(project), "time": 1.5, "outputPath": str(transition_cut_frame)}, 20)
         client.tool("project_config_update", {"projectPath": str(project), "clipTransitionStyle": "fade", "clipTransitionDuration": 0.5}, 10)

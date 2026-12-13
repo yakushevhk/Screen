@@ -103,6 +103,8 @@ The Backdrop menu includes open procedural studio assets generated at render tim
 
 Cursor **Spotlight** is useful for dense interfaces: it follows the smoothed cursor position and dims everything outside a configurable radius. **Halo** is a lighter colored glow for presentations where dimming the interface would be distracting.
 
+Visual click effects offer nine original vector styles: **Ripple**, **Pulse**, **Press**, **Ring**, **Burst**, **Glow**, **Square**, **Double** and **Spark**. They are resolution-independent procedural overlays rather than copied stock assets, so they remain crisp at vertical, square and 4K output sizes. Ring/Double are restrained and product-demo friendly; Burst/Spark are high-energy social styles; Glow works well on dark canvas presets.
+
 Click sounds can use eight built-in synthesized styles (**Soft**, **Tick**, **Pop**, **Wood**, **Bubble**, **Mechanical**, **Deep**, **Snap**) or a custom short audio sample. Custom samples are copied into the project package, so the edit remains portable. Use low volume for dense clicking; samples are mixed as separate aligned audio events rather than destructively changing microphone/system audio.
 
 For a custom cursor, use a transparent PNG drawn around its logical click point. Choose **Cursor inspector → Custom cursor**, then adjust **Hotspot X/Y** until the visible artwork aligns with click effects. Hotspots are normalized (`0` = left/top edge, `1` = right/bottom edge). The asset is copied into the project package.

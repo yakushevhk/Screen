@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Visual click-effect library expanded to nine original resolution-independent styles (Ripple/Pulse/Press/Ring/Burst/Glow/Square/Double/Spark), coordinated with visual presets
+- Fixed stale preview invalidation for direct cursor/click/color settings edits in already-open projects through centralized debounced composition refresh
+- Recreated public documentation screenshots/render previews with real open Big Buck Bunny footage and explicit CC-BY asset attribution instead of synthetic color-bar test media
+
 ## 0.5.0 — title cards, audio mastering, snapping and visual preset polish
 
 - Expanded one-click visual presets to twelve coordinated original looks controlling canvas, device motion, cursor emphasis, click styling and transitions, with identical SwiftUI/MCP behavior

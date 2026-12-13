@@ -1136,7 +1136,13 @@ struct CursorInspector: View {
                 Text("Ripple").tag("ripple")
                 Text("Pulse").tag("pulse")
                 Text("Press").tag("press")
-            }.pickerStyle(.segmented)
+                Text("Ring").tag("ring")
+                Text("Burst").tag("burst")
+                Text("Glow").tag("glow")
+                Text("Square").tag("square")
+                Text("Double").tag("double")
+                Text("Spark").tag("spark")
+            }
             ColorField(title: "Click color", hex: $state.settings.clickEffectColorHex)
             Toggle("Click sounds", isOn: $state.settings.clickSoundsEnabled)
             if state.settings.clickSoundsEnabled {

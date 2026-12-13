@@ -31,6 +31,13 @@ final class StudioState: ObservableObject {
             if !suppressesDirtyTracking {
                 hasUnsavedChanges = true
             }
+            // Visual settings are edited through many independent SwiftUI controls.
+            // Debounce once centrally so picker/color/toggle edits invalidate the
+            // rendered preview just like slider edits; otherwise an already-open
+            // composition can keep stale cursor/click/canvas settings until reload.
+            if !clips.isEmpty {
+                scheduleCompositionRefresh()
+            }
         }
     }
     @Published var hasUnsavedChanges = false

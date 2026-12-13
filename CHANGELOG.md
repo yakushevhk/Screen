@@ -1,7 +1,5 @@
 # Changelog
 
-## Unreleased
-
 ## 0.3.0 — capture drawing, perspective mockups and share plugins
 
 - Perspective device mockups: rotation/yaw/pitch controls for browser, MacBook and iPhone frames, rendered in the real preview/export Core Image pipeline and showcased by the Presentation preset
@@ -13,7 +11,10 @@
 - Smoke coverage now persists/renders the magnifier cursor style; all 40 styles were render-validated into a documented contact sheet
 - Canvas padding/radius/shadow/perspective sliders now refresh the composition automatically after a short debounce; manual QA verified live perspective adjustment without an Apply click
 - Hide-editor capture semantics corrected: the titled editor window can be intentionally included when the user keeps it visible, while floating controls/notes/drawing overlays remain excluded
-- Manual QA verified live capture drawing, spotlight conversion, undo behavior, click-through mode, perspective controls, webhook/plugin rows and direct-share layout
+- Click sound packs: four built-in synthesized styles, custom short audio samples packaged into projects, volume control and timeline-remapped export mixing
+- Cursor emphasis modes: persistent halo and attention spotlight with radius/strength/color controls, composited in the real preview/export pipeline and smoke-verified by corner-dimming analysis
+- WebM/VP9+Opus and looping lossless APNG delivery formats through open-source FFmpeg, with batch export reusing one rendered ProRes delivery master
+- Manual QA verified live capture drawing, spotlight conversion, undo behavior, click-through mode, perspective controls, webhook/plugin rows, click-sound controls and direct-share layout
 
 ## 0.2.2 — competitor-feature depth update
 

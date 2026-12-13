@@ -121,29 +121,43 @@ enum CompositionEngine {
         }
 
         if document.settings.clickSoundsEnabled, !document.interactionEvents.isEmpty {
-            let clickURL = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-clicks-\(UUID().uuidString).wav")
             let playbackClickEvents = document.interactionEvents.compactMap { event -> InteractionEvent? in
-                guard let playbackTime = TimelineMapper.playbackTime(forSourceTime: event.time, in: document.clips) else { return nil }
+                guard (event.type == .click || event.type == .mouseDown),
+                      let playbackTime = TimelineMapper.playbackTime(forSourceTime: event.time, in: document.clips) else { return nil }
                 var copy = event
                 copy.time = playbackTime
                 return copy
-            }
-            try? ClickSoundSynth.write(events: playbackClickEvents, duration: insertion, to: clickURL)
-            if FileManager.default.fileExists(atPath: clickURL.path) {
-                let clickAsset = AVURLAsset(url: clickURL)
-                if let sourceClickTrack = try await clickAsset.loadTracks(withMediaType: .audio).first,
-                   let destination = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
-                    try? insertScaled(
-                        sourceTrack: sourceClickTrack,
-                        into: destination,
-                        sourceStart: 0,
-                        sourceEnd: insertion,
-                        insertion: 0,
-                        playbackDuration: insertion
-                    )
-                    let parameters = AVMutableAudioMixInputParameters(track: destination)
-                    parameters.setVolume(0.8, at: .zero)
-                    audioMixParameters.append(parameters)
+            }.sorted { $0.time < $1.time }
+            let clickVolume = max(0, min(2, document.settings.clickSoundVolume))
+            if !document.settings.clickSoundCustomPath.isEmpty,
+               FileManager.default.fileExists(atPath: document.settings.clickSoundCustomPath) {
+                try? await insertCustomClickSamples(
+                    events: playbackClickEvents,
+                    samplePath: document.settings.clickSoundCustomPath,
+                    duration: insertion,
+                    volume: clickVolume,
+                    composition: composition,
+                    audioMixParameters: &audioMixParameters
+                )
+            } else {
+                let clickURL = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-clicks-\(UUID().uuidString).wav")
+                try? ClickSoundSynth.write(events: playbackClickEvents, duration: insertion, to: clickURL, style: document.settings.clickSoundStyle)
+                if FileManager.default.fileExists(atPath: clickURL.path) {
+                    let clickAsset = AVURLAsset(url: clickURL)
+                    if let sourceClickTrack = try await clickAsset.loadTracks(withMediaType: .audio).first,
+                       let destination = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                        try? insertScaled(
+                            sourceTrack: sourceClickTrack,
+                            into: destination,
+                            sourceStart: 0,
+                            sourceEnd: insertion,
+                            insertion: 0,
+                            playbackDuration: insertion
+                        )
+                        let parameters = AVMutableAudioMixInputParameters(track: destination)
+                        parameters.setVolume(Float(clickVolume), at: .zero)
+                        audioMixParameters.append(parameters)
+                    }
                 }
             }
         }
@@ -180,6 +194,46 @@ enum CompositionEngine {
             screenTrackID: screenTrack.trackID,
             cameraTrackID: cameraTrack?.trackID
         )
+    }
+
+    private static func insertCustomClickSamples(
+        events: [InteractionEvent],
+        samplePath: String,
+        duration: Double,
+        volume: Double,
+        composition: AVMutableComposition,
+        audioMixParameters: inout [AVMutableAudioMixInputParameters]
+    ) async throws {
+        let asset = AVURLAsset(url: URL(fileURLWithPath: samplePath))
+        guard let sourceTrack = try await asset.loadTracks(withMediaType: .audio).first else { return }
+        let assetDuration = try await asset.load(.duration).seconds
+        guard assetDuration.isFinite, assetDuration > 0.01 else { return }
+        let sampleDuration = min(max(0.01, assetDuration), 2.0)
+        var lanes: [(track: AVMutableCompositionTrack, end: Double)] = []
+
+        for event in events where event.time >= 0 && event.time < duration {
+            let audibleDuration = min(sampleDuration, duration - event.time)
+            guard audibleDuration > 0.01 else { continue }
+            var laneIndex = lanes.firstIndex(where: { $0.end <= event.time + 0.004 })
+            if laneIndex == nil {
+                guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+                let parameters = AVMutableAudioMixInputParameters(track: track)
+                parameters.setVolume(Float(volume), at: .zero)
+                audioMixParameters.append(parameters)
+                lanes.append((track, 0))
+                laneIndex = lanes.indices.last
+            }
+            guard let index = laneIndex else { continue }
+            let timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: audibleDuration, preferredTimescale: 600))
+            do {
+                try lanes[index].track.insertTimeRange(timeRange, of: sourceTrack, at: CMTime(seconds: event.time, preferredTimescale: 600))
+                lanes[index].end = event.time + audibleDuration
+            } catch {
+                // Overlapping or unsupported sample insertion should not make the whole export fail;
+                // the original recording audio remains authoritative.
+                continue
+            }
+        }
     }
 
     static func normalizedClips(_ clips: [TimelineClip]) async throws -> [TimelineClip] {

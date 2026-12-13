@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import AppKit
 import ScreenCaptureKit
+import UniformTypeIdentifiers
 
 @MainActor
 final class StudioState: ObservableObject {
@@ -1212,6 +1213,25 @@ final class StudioState: ObservableObject {
         settings.cursorCustomImagePath = ""
         statusMessage = "Custom cursor cleared."
         refreshComposition()
+    }
+
+    func chooseClickSoundSample() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = "Choose a short click sound sample"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        checkpoint()
+        settings.clickSoundCustomPath = url.path
+        statusMessage = "Custom click sound selected."
+    }
+
+    func clearClickSoundSample() {
+        guard !settings.clickSoundCustomPath.isEmpty else { return }
+        checkpoint()
+        settings.clickSoundCustomPath = ""
+        statusMessage = "Custom click sound cleared."
     }
 
     func measureCameraDelay() {

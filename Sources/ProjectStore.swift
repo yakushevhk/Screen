@@ -74,6 +74,9 @@ enum ProjectStore {
         if !packaged.settings.cursorCustomImagePath.isEmpty {
             packaged.settings.cursorCustomImagePath = try packagePath(for: packaged.settings.cursorCustomImagePath)
         }
+        if !packaged.settings.clickSoundCustomPath.isEmpty {
+            packaged.settings.clickSoundCustomPath = try packagePath(for: packaged.settings.clickSoundCustomPath)
+        }
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -153,6 +156,9 @@ enum ProjectStore {
         }
         if !resolved.settings.cursorCustomImagePath.isEmpty {
             resolved.settings.cursorCustomImagePath = absolute(resolved.settings.cursorCustomImagePath)
+        }
+        if !resolved.settings.clickSoundCustomPath.isEmpty {
+            resolved.settings.clickSoundCustomPath = absolute(resolved.settings.clickSoundCustomPath)
         }
         return resolved
     }

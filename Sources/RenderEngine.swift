@@ -752,6 +752,34 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         }
         var layer = transformedCursor.transformed(by: CGAffineTransform(translationX: layerX, y: layerY))
 
+        let emphasis = model.settings.cursorEmphasis.lowercased()
+        if emphasis == "halo" || emphasis == "spotlight" {
+            let radius = max(24, min(model.outputSize.width, model.outputSize.height) * CGFloat(max(0.03, min(0.35, model.settings.cursorEmphasisRadius))))
+            let center = CIVector(x: sourcePoint.x, y: sourcePoint.y)
+            let emphasisImage: CIImage
+            if emphasis == "spotlight" {
+                let dim = max(0, min(0.85, model.settings.cursorEmphasisDim))
+                emphasisImage = CIImage(color: .clear).cropped(to: outputRect).applyingFilter("CIRadialGradient", parameters: [
+                    "inputCenter": center,
+                    "inputRadius0": radius * 0.72,
+                    "inputRadius1": radius,
+                    "inputColor0": CIColor(red: 0, green: 0, blue: 0, alpha: 0),
+                    "inputColor1": CIColor(red: 0, green: 0, blue: 0, alpha: dim)
+                ]).cropped(to: outputRect)
+            } else {
+                let haloColor = ciColor(hex: model.settings.cursorEmphasisColorHex)
+                let alpha = max(0.08, min(0.9, model.settings.cursorEmphasisDim))
+                emphasisImage = CIImage(color: .clear).cropped(to: outputRect).applyingFilter("CIRadialGradient", parameters: [
+                    "inputCenter": center,
+                    "inputRadius0": radius * 0.18,
+                    "inputRadius1": radius,
+                    "inputColor0": CIColor(red: haloColor.red, green: haloColor.green, blue: haloColor.blue, alpha: alpha),
+                    "inputColor1": CIColor(red: haloColor.red, green: haloColor.green, blue: haloColor.blue, alpha: 0)
+                ]).cropped(to: outputRect)
+            }
+            layer = layer.composited(over: emphasisImage)
+        }
+
         if model.settings.clickEffects,
            let click = playbackEvents.filter({ $0.type == .click && time >= $0.time && time <= $0.time + 0.62 }).last,
            let effect = RenderBitmaps.clickEffect(progress: CGFloat((time - click.time) / 0.62), style: model.settings.clickEffectStyle, colorHex: model.settings.clickEffectColorHex) {

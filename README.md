@@ -18,7 +18,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Display, window and area recording through ScreenCaptureKit
 - Pause/resume/restart/cancel, countdown, markers and crash-resilient fragmented capture files
 - Floating recording controls with speaker notes/teleprompter
-- Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 40 built-in vector styles, custom PNG artwork/hotspots and click effects
+- Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 40 built-in vector styles, custom PNG artwork/hotspots, click effects, cursor halo/spotlight emphasis and soft/tick/pop/wood or custom click sounds
 - Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume and fades
 - Shot-planner automatic zooms from clicks, typing, dwell, scroll and pixel-level hover analysis
 - Camera overlay/fullscreen/split/hidden/person-cutout layouts
@@ -28,7 +28,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Vision OCR screen-text search and sensitive-data masks
 - Music/voiceover tracks, waveform inspection, click sounds and FFmpeg audio enhancement
 - `.cube` LUT grading, flat or perspective/angled device mockups, procedural backgrounds, motion blur and click rings
-- Hardware-accelerated MP4/H.264, HEVC, ProRes MOV, GIF and SRT export with aspect/resolution/fps/bitrate/keyframe controls, true two-pass x264 quality mode and shared-composition batch export
+- Hardware-accelerated MP4/H.264, HEVC, ProRes MOV, WebM/VP9, APNG, GIF and SRT export with aspect/resolution/fps/bitrate/keyframe controls, true two-pass x264 quality mode and shared-composition batch export
 - Portable `.openstudio` project packages
 - Local-network sharing, self-hosted share/preset server, configurable webhook destinations and executable upload plugins
 - Text, arrow, line, rectangle, ellipse, freehand and spotlight annotations with timing, fades and editable geometry
@@ -70,6 +70,15 @@ Pen, rectangle, arrow, privacy-blur and spotlight drawing tools are available in
 
 ![40 built-in cursor styles](assets/renders/cursor-style-library.png)
 
+### Cursor emphasis and click sounds
+
+| Cursor spotlight render | Emphasis controls | Click sound controls |
+| --- | --- | --- |
+| ![Cursor spotlight render](assets/renders/cursor-spotlight-frame.png) | ![Cursor emphasis controls](assets/screenshots/cursor-emphasis-controls.png) | ![Click sound controls](assets/screenshots/click-sound-controls.png) |
+
+The cursor can carry a colored halo (also manually verified in preview) or an attention spotlight that dims everything outside a configurable radius. Click feedback supports four synthesized sound styles or a short custom audio sample packaged with the project.
+
+
 ## Requirements
 
 - macOS 14+
@@ -77,7 +86,7 @@ Pen, rectangle, arrow, privacy-blur and spotlight drawing tools are available in
 - Screen Recording permission for capture
 - Input Monitoring permission for cursor/keyboard events
 - Microphone/camera permissions for narration and presenter video
-- Optional: `ffmpeg`/`ffprobe` for GIF, silence detection and audio enhancement
+- Optional: `ffmpeg`/`ffprobe` for GIF, WebM, APNG, two-pass x264, silence detection and audio enhancement
 - Optional: `whisper-cli` for fully local open-source transcription fallback
 
 ```bash
@@ -116,15 +125,21 @@ It validates:
 - OCR search
 - deterministic automatic zoom planning
 - text/arrow/line/rectangle/ellipse/spotlight annotation persistence
-- composed playback frame capture, including perspective device-frame rendering and real rotated-device export
-- custom cursor packaging/rendering and smart vertical reframing
+- composed playback frame capture, including cursor spotlight dimming, perspective device-frame rendering and real rotated-device export
+- custom cursor packaging/rendering, click-sound sample packaging/mixing and smart vertical reframing
 - shape annotations and two-pass x264 bitrate targeting
 - export settings, dimensions, bitrate estimation and chapter sidecars
-- MP4 export and shared-composition MP4+HEVC batch export
+- MP4 export and shared-composition MP4+HEVC+WebM+APNG batch export
 - project archive creation
 - self-hosted share links, preset synchronization, multipart webhook direct-share upload and executable plugin upload
 
 The current smoke output ends with `SMOKE TEST PASSED`. See [docs/verification.md](docs/verification.md) for the complete manual verification matrix.
+
+## WebM and APNG delivery
+
+![WebM and APNG export controls](assets/screenshots/export-webm-apng-controls.png)
+
+In addition to hardware-encoded MP4/HEVC/ProRes and GIF, exports can target WebM (VP9 video + Opus audio) or looping lossless APNG through the open-source FFmpeg executable. Batch delivery reuses one rendered ProRes master for WebM/APNG so compression does not repeat the visual render.
 
 ## MCP / agent automation
 

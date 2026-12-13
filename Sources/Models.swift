@@ -615,10 +615,17 @@ struct ProjectSettings: Codable, Hashable {
     var cursorCustomImagePath: String = ""
     var cursorHotspotX: Double = 0.12
     var cursorHotspotY: Double = 0.12
+    var cursorEmphasis: String = "none"
+    var cursorEmphasisRadius: Double = 0.11
+    var cursorEmphasisDim: Double = 0.38
+    var cursorEmphasisColorHex: String = "#FFD166"
     var clickEffects: Bool = true
     var clickEffectStyle: String = "ripple"
     var clickEffectColorHex: String = "#FFFFFF"
     var clickSoundsEnabled: Bool = false
+    var clickSoundStyle: String = "soft"
+    var clickSoundCustomPath: String = ""
+    var clickSoundVolume: Double = 0.8
     var keyboardOverlayEnabled: Bool = true
     var enhanceAudio: Bool = false
     var motionBlur: Bool = true
@@ -645,7 +652,7 @@ struct ProjectSettings: Codable, Hashable {
         case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, deviceFrameRotation, deviceFrameYaw, deviceFramePitch, padding, cornerRadius, shadow
         case microphoneEnabled, microphoneDeviceID, cameraDeviceID, cameraEnabled, cameraDelay, systemAudioEnabled, recordingMode, recordingDisplayID, recordingWindowID
         case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, pushToTalkEnabled, pushToTalkKeyCode, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
-        case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled
+        case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, cursorEmphasis, cursorEmphasisRadius, cursorEmphasisDim, cursorEmphasisColorHex, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, clickSoundStyle, clickSoundCustomPath, clickSoundVolume, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled
         case exportWidth, exportHeight, exportFrameRate, exportCodec, exportEncoder, exportQuality, exportAspectRatio, exportSmartVerticalReframe, exportResolution, exportBitrateMbps, exportAudioBitrateKbps, exportKeyframeSeconds, exportHardwareAcceleration, exportGIFLoop, exportChaptersEnabled, exportPreset, visualPreset
     }
 
@@ -705,10 +712,17 @@ struct ProjectSettings: Codable, Hashable {
         cursorCustomImagePath = try container.decodeIfPresent(String.self, forKey: .cursorCustomImagePath) ?? ""
         cursorHotspotX = try container.decodeIfPresent(Double.self, forKey: .cursorHotspotX) ?? 0.12
         cursorHotspotY = try container.decodeIfPresent(Double.self, forKey: .cursorHotspotY) ?? 0.12
+        cursorEmphasis = try container.decodeIfPresent(String.self, forKey: .cursorEmphasis) ?? "none"
+        cursorEmphasisRadius = try container.decodeIfPresent(Double.self, forKey: .cursorEmphasisRadius) ?? 0.11
+        cursorEmphasisDim = try container.decodeIfPresent(Double.self, forKey: .cursorEmphasisDim) ?? 0.38
+        cursorEmphasisColorHex = try container.decodeIfPresent(String.self, forKey: .cursorEmphasisColorHex) ?? "#FFD166"
         clickEffects = try container.decodeIfPresent(Bool.self, forKey: .clickEffects) ?? true
         clickEffectStyle = try container.decodeIfPresent(String.self, forKey: .clickEffectStyle) ?? "ripple"
         clickEffectColorHex = try container.decodeIfPresent(String.self, forKey: .clickEffectColorHex) ?? "#FFFFFF"
         clickSoundsEnabled = try container.decodeIfPresent(Bool.self, forKey: .clickSoundsEnabled) ?? false
+        clickSoundStyle = try container.decodeIfPresent(String.self, forKey: .clickSoundStyle) ?? "soft"
+        clickSoundCustomPath = try container.decodeIfPresent(String.self, forKey: .clickSoundCustomPath) ?? ""
+        clickSoundVolume = try container.decodeIfPresent(Double.self, forKey: .clickSoundVolume) ?? 0.8
         keyboardOverlayEnabled = try container.decodeIfPresent(Bool.self, forKey: .keyboardOverlayEnabled) ?? true
         enhanceAudio = try container.decodeIfPresent(Bool.self, forKey: .enhanceAudio) ?? false
         motionBlur = try container.decodeIfPresent(Bool.self, forKey: .motionBlur) ?? true

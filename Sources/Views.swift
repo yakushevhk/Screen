@@ -1071,6 +1071,18 @@ struct CursorInspector: View {
             Toggle("Hide while idle", isOn: $state.settings.cursorHideWhenIdle)
             SliderRow(title: "Idle delay", value: $state.settings.cursorIdleDelay, range: 0.5...8)
             Toggle("Tilt with motion", isOn: $state.settings.cursorTiltWithMotion)
+            Picker("Cursor emphasis", selection: $state.settings.cursorEmphasis) {
+                Text("Off").tag("none")
+                Text("Halo").tag("halo")
+                Text("Spotlight").tag("spotlight")
+            }
+            if state.settings.cursorEmphasis != "none" {
+                SliderRow(title: "Emphasis radius", value: $state.settings.cursorEmphasisRadius, range: 0.04...0.3)
+                SliderRow(title: state.settings.cursorEmphasis == "spotlight" ? "Dim amount" : "Halo strength", value: $state.settings.cursorEmphasisDim, range: 0...0.85)
+                if state.settings.cursorEmphasis == "halo" {
+                    ColorField(title: "Halo color", hex: $state.settings.cursorEmphasisColorHex)
+                }
+            }
             Toggle("Click effects", isOn: $state.settings.clickEffects)
             Picker("Click style", selection: $state.settings.clickEffectStyle) {
                 Text("Ripple").tag("ripple")
@@ -1079,6 +1091,28 @@ struct CursorInspector: View {
             }.pickerStyle(.segmented)
             ColorField(title: "Click color", hex: $state.settings.clickEffectColorHex)
             Toggle("Click sounds", isOn: $state.settings.clickSoundsEnabled)
+            if state.settings.clickSoundsEnabled {
+                Picker("Click sound", selection: $state.settings.clickSoundStyle) {
+                    Text("Soft").tag("soft")
+                    Text("Tick").tag("tick")
+                    Text("Pop").tag("pop")
+                    Text("Wood").tag("wood")
+                }
+                SliderRow(title: "Sound volume", value: $state.settings.clickSoundVolume, range: 0...2)
+                HStack {
+                    Button("Custom sound", action: state.chooseClickSoundSample)
+                        .buttonStyle(StudioButtonStyle(compact: true))
+                    Button("Clear sound", action: state.clearClickSoundSample)
+                        .buttonStyle(StudioButtonStyle(compact: true))
+                        .disabled(state.settings.clickSoundCustomPath.isEmpty)
+                }
+                if !state.settings.clickSoundCustomPath.isEmpty {
+                    Text(URL(fileURLWithPath: state.settings.clickSoundCustomPath).lastPathComponent)
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
             HStack {
                 Button("Custom cursor", action: state.chooseCustomCursorImage)
                     .buttonStyle(StudioButtonStyle(compact: true))
@@ -1325,8 +1359,17 @@ struct ExportInspector: View {
                 Text("GIF social").tag("gif-social")
             }
             Picker("Format", selection: $state.exportFormat) {
-                ForEach(StudioExportFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented)
+                ForEach(StudioExportFormat.allCases, id: \.self) { Text($0.rawValue.uppercased()).tag($0) }
+            }.pickerStyle(.menu)
+            if state.exportFormat == .webm {
+                Text("WebM uses VP9 video + Opus audio through FFmpeg; Quality controls VP9 CRF/speed.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            } else if state.exportFormat == .apng {
+                Text("APNG is a looping lossless animated image without audio; FPS strongly affects file size.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
             Picker("Quality", selection: $state.settings.exportQuality) {
                 Text("Draft").tag("low")
                 Text("Balanced").tag("medium")

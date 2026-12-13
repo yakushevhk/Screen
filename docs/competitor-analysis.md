@@ -36,13 +36,13 @@ This document distills the feature and implementation research used to evolve Op
 | --- | --- | --- |
 | P0 | Deterministic GPU render/export, display/window/area capture, timeline editing | already implemented |
 | P0 | Shot-planner automatic zoom with click/typing/dwell detection and no yo-yo timing | implemented |
-| P0 | Cursor smoothing amount, spline path, idle hide, dynamic tilt, click styles | implemented |
+| P0 | Cursor smoothing amount, spline path, idle hide, dynamic tilt, click styles | implemented, including persistent halo/spotlight emphasis |
 | P0 | Recording fps/resolution scale/codec/quality controls | implemented |
-| P0 | Export aspect/resolution/fps/codec/quality/estimated bitrate, hardware writer path | implemented |
+| P0 | Export aspect/resolution/fps/codec/quality/estimated bitrate, hardware writer path | implemented across MP4/HEVC/ProRes plus WebM/APNG delivery |
 | P1 | Text, arrow and spotlight annotations with timing/fades | implemented |
 | P1 | Static backdrop/shadow caching and reduced redundant blur work | implemented |
 | P1 | Timed recording/auto-stop | implemented |
-| P2 | Custom cursor packs, full 40-style library, click sound pack editor | custom PNG artwork/hotspots + full 40-vector-style library implemented; click sound pack editor future |
+| P2 | Custom cursor packs, full 40-style library, click sound pack editor | custom PNG artwork/hotspots + full 40-vector-style library implemented; built-in click sound styles plus portable custom click samples implemented |
 | P2 | Drawing/freehand while recording, spotlight mode during capture | capture-time pen/rectangle/arrow/privacy blur/spotlight implemented as editable telemetry; push-to-talk implemented |
 | P2 | 3D/perspective device mockups | implemented with Core Image perspective rotation/yaw/pitch for browser/Mac/iPhone frames; smart vertical crop and portable chapter sidecars implemented |
 | P2 | Direct upload plugins | implemented as user-level multipart webhook destinations plus executable upload plugins; true two-pass x264 and shared-composition batch export implemented |

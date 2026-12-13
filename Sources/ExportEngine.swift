@@ -8,12 +8,16 @@ enum StudioExportFormat: String, Codable, CaseIterable, Hashable {
     case hevc
     case proRes
     case gif
+    case webm
+    case apng
 
     var fileExtension: String {
         switch self {
         case .mp4, .hevc: return "mp4"
         case .proRes: return "mov"
         case .gif: return "gif"
+        case .webm: return "webm"
+        case .apng: return "apng"
         }
     }
 }
@@ -37,6 +41,10 @@ enum ExportEngine {
         }
 
         let studioComposition = try await CompositionEngine.compose(document: document)
+        if format == .webm || format == .apng {
+            try await exportFFmpegDelivery(document: document, composition: studioComposition, output: output, format: format, progress: progress)
+            return
+        }
         try await exportNonGIF(document: document, composition: studioComposition, output: output, format: format, progress: progress)
     }
 
@@ -58,10 +66,24 @@ enum ExportEngine {
         let composition = try await CompositionEngine.compose(document: document)
         var outputs: [URL] = []
         let cleanBaseName = baseName.isEmpty ? "openstudio-export" : baseName
+        let usesFFmpegDelivery = uniqueFormats.contains(.webm) || uniqueFormats.contains(.apng)
+        var sharedFFmpegMaster: URL?
+        var sharedFFmpegMasterCleanup: URL?
+        defer { if let sharedFFmpegMasterCleanup { try? FileManager.default.removeItem(at: sharedFFmpegMasterCleanup) } }
+        if usesFFmpegDelivery {
+            let master = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-delivery-master-\(UUID().uuidString).mov")
+            try await exportNonGIF(document: document, composition: composition, output: master, format: .proRes) { value in
+                progress(value * 0.34)
+            }
+            sharedFFmpegMaster = master
+            sharedFFmpegMasterCleanup = master
+        }
+        let formatProgressSpan = usesFFmpegDelivery ? 0.66 / Double(uniqueFormats.count) : 1.0 / Double(uniqueFormats.count)
+        let formatProgressOffset = usesFFmpegDelivery ? 0.34 : 0.0
         for (index, format) in uniqueFormats.enumerated() {
             let output = outputDirectory.appendingPathComponent("\(cleanBaseName)-\(format.rawValue).\(format.fileExtension)")
-            let offset = Double(index) / Double(uniqueFormats.count)
-            let span = 1.0 / Double(uniqueFormats.count)
+            let offset = formatProgressOffset + Double(index) * formatProgressSpan
+            let span = formatProgressSpan
             if format == .gif {
                 let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-batch-\(UUID().uuidString).mp4")
                 defer { try? FileManager.default.removeItem(at: temporary) }
@@ -70,6 +92,10 @@ enum ExportEngine {
                 }
                 try await GIFExporter.export(document: document, output: output, renderedSource: temporary) { value in
                     progress(offset + span * (0.72 + value * 0.28))
+                }
+            } else if format == .webm || format == .apng {
+                try await exportFFmpegDelivery(document: document, composition: composition, output: output, format: format, master: sharedFFmpegMaster) { value in
+                    progress(offset + value * span)
                 }
             } else {
                 try await exportNonGIF(document: document, composition: composition, output: output, format: format) { value in
@@ -150,6 +176,74 @@ enum ExportEngine {
             settings: settings
         )
         try await export(document: document, output: output, format: .mp4, progress: progress)
+    }
+
+    /// FFmpeg delivery formats. WebM and APNG are encoded from the same fully composited
+    /// ProRes master used by batch delivery, avoiding a second pass through the Core Image
+    /// render pipeline. WebM uses VP9/Opus for broad browser support; APNG is a lossless
+    /// alpha-capable animated image format and intentionally carries no audio.
+    private static func exportFFmpegDelivery(
+        document: ProjectDocument,
+        composition: StudioComposition,
+        output: URL,
+        format: StudioExportFormat,
+        master suppliedMaster: URL? = nil,
+        progress: @escaping (Double) -> Void
+    ) async throws {
+        guard format == .webm || format == .apng else { return }
+        guard let ffmpeg = ffmpegPath() else {
+            throw StudioError.exportFailed("WebM and APNG export require the open-source FFmpeg executable. Install it with `brew install ffmpeg`.")
+        }
+        try? FileManager.default.removeItem(at: output)
+        var temporaryMaster: URL?
+        let master: URL
+        if let suppliedMaster {
+            master = suppliedMaster
+        } else {
+            let rendered = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-delivery-\(UUID().uuidString).mov")
+            temporaryMaster = rendered
+            try await exportNonGIF(document: document, composition: composition, output: rendered, format: .proRes) { value in
+                progress(value * 0.72)
+            }
+            master = rendered
+        }
+        defer { if let temporaryMaster { try? FileManager.default.removeItem(at: temporaryMaster) } }
+
+        let fps = max(10, min(120, Int(document.settings.exportFrameRate.rounded())))
+        let rates = estimatedBitrates(settings: document.settings, outputSize: composition.outputSize)
+        let quality = qualityValue(document.settings.exportQuality)
+        var arguments: [String]
+        if format == .webm {
+            let crf = Int((42 - quality * 27).rounded())
+            let cpuUsed: Int
+            switch document.settings.exportQuality.lowercased() {
+            case "draft", "low": cpuUsed = 4
+            case "medium", "balanced": cpuUsed = 2
+            case "studio", "maximum", "max": cpuUsed = 0
+            default: cpuUsed = 1
+            }
+            arguments = [ffmpeg, "-hide_banner", "-y", "-i", master.path,
+                "-map", "0:v:0", "-map", "0:a?",
+                "-c:v", "libvpx-vp9", "-crf", "\(crf)", "-b:v", "0",
+                "-deadline", "good", "-cpu-used", "\(cpuUsed)", "-row-mt", "1",
+                "-pix_fmt", "yuv420p", "-r", "\(fps)",
+                "-c:a", "libopus", "-b:a", "\(rates.audio)",
+                output.path
+            ]
+        } else {
+            arguments = [ffmpeg, "-hide_banner", "-y", "-i", master.path,
+                "-map", "0:v:0",
+                "-vf", "fps=\(fps),scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos",
+                "-c:v", "apng", "-pred", "mixed", "-plays", "0", "-an",
+                output.path
+            ]
+        }
+        progress(0.8)
+        try runFFmpeg(arguments, failure: "FFmpeg \(format.rawValue) export failed")
+        guard FileManager.default.fileExists(atPath: output.path) else {
+            throw StudioError.exportFailed("FFmpeg did not create the \(format.rawValue.uppercased()) output file.")
+        }
+        progress(0.98)
     }
 
     /// High-quality software H.264 path. The visual timeline is rendered once to a ProRes

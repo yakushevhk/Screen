@@ -90,6 +90,7 @@ def main():
     source = work / "two-video-audio.mp4"
     cursor_png = work / "custom-cursor.png"
     arrow_cursor_png(cursor_png)
+    click_sample = work / "click-sample.wav"
     run([
         FFMPEG, "-hide_banner", "-loglevel", "error",
         "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=3",
@@ -98,6 +99,11 @@ def main():
         "-map", "0:v", "-map", "1:v", "-map", "2:a",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-y", str(source)
     ], 30)
+    run([
+        FFMPEG, "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", "sine=frequency=2400:duration=0.08",
+        "-af", "volume=0.8", "-ac", "1", "-ar", "48000", "-y", str(click_sample)
+    ], 20)
 
     share_root = work / "share-server-files"
     sock = socket.socket()
@@ -246,6 +252,32 @@ def main():
         print("playback-frame ok")
 
         client.tool("project_config_update", {
+            "projectPath": str(project), "cursorEmphasis": "spotlight",
+            "cursorEmphasisRadius": 0.12, "cursorEmphasisDim": 0.5,
+        }, 10)
+        cursor_spotlight_frame = work / "cursor-spotlight-frame.png"
+        client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.6, "outputPath": str(cursor_spotlight_frame)}, 20)
+        require(cursor_spotlight_frame.exists() and cursor_spotlight_frame.read_bytes() != frame_path.read_bytes(), "cursor spotlight had no visual effect")
+        def corner_luma(path):
+            probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "stream=width,height", "-of", "json", str(path)]))
+            stream = probe["streams"][0]
+            width, height = int(stream["width"]), int(stream["height"])
+            raw = subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-i", str(path), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"], capture_output=True, check=True).stdout
+            total = count = 0
+            size = min(48, width // 4, height // 4)
+            for yy in range(size):
+                for xx in range(size):
+                    offset = (yy * width + xx) * 4
+                    total += int(raw[offset]) * 0.2126 + int(raw[offset + 1]) * 0.7152 + int(raw[offset + 2]) * 0.0722
+                    count += 1
+            return total / max(1, count)
+        normal_luma = corner_luma(frame_path)
+        spotlight_luma = corner_luma(cursor_spotlight_frame)
+        require(spotlight_luma < normal_luma * 0.82, f"cursor spotlight did not dim outside corners enough ({spotlight_luma:.1f} vs {normal_luma:.1f})")
+        client.tool("project_config_update", {"projectPath": str(project), "cursorEmphasis": "none"}, 10)
+        print("cursor-spotlight ok (corner dimming verified)")
+
+        client.tool("project_config_update", {
             "projectPath": str(project), "deviceFrame": "macBook",
             "deviceFrameRotation": -8, "deviceFrameYaw": 0.45, "deviceFramePitch": 0.22,
         }, 10)
@@ -275,6 +307,10 @@ def main():
             "cursorHotspotX": 0.12,
             "cursorHotspotY": 0.12,
             "clickEffectStyle": "pulse",
+            "clickSoundsEnabled": True,
+            "clickSoundStyle": "pop",
+            "clickSoundCustomPath": str(click_sample),
+            "clickSoundVolume": 1.2,
             "exportAspectRatio": "16:9",
             "exportResolution": "720p",
             "exportFrameRate": 30,
@@ -314,6 +350,27 @@ def main():
         require(red_cursor_pixels > 12, f"custom cursor pixels were not visible in export ({red_cursor_pixels})")
         print("custom-cursor ok (packaged asset rendered)")
 
+        click_window = work / "click-window.wav"
+        baseline_window = work / "click-baseline.wav"
+        run([FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", "0.965", "-t", "0.09", "-i", str(output), "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-y", str(click_window)], 20)
+        run([FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", "0.50", "-t", "0.09", "-i", str(output), "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-y", str(baseline_window)], 20)
+        import wave
+        def pcm_rms(path):
+            with wave.open(str(path), "rb") as wav:
+                frames = wav.readframes(wav.getnframes())
+                width = wav.getsampwidth()
+            if width == 2:
+                values = struct.unpack("<" + "h" * (len(frames) // 2), frames)
+                scale = 32768.0
+            else:
+                values = frames
+                scale = 255.0
+            return math.sqrt(sum((value / scale) ** 2 for value in values) / max(1, len(values)))
+        click_rms = pcm_rms(click_window)
+        baseline_rms = pcm_rms(baseline_window)
+        require(click_rms > max(0.006, baseline_rms * 2.5), f"custom click sample was not audible (click {click_rms:.5f}, baseline {baseline_rms:.5f})")
+        print("click-sound-pack ok (custom sample packaged/mixed)")
+
         client.tool("project_config_update", {
             "projectPath": str(project), "deviceFrame": "macBook",
             "deviceFrameRotation": -8, "deviceFrameYaw": 0.45, "deviceFramePitch": 0.22,
@@ -331,16 +388,16 @@ def main():
         print("perspective-device-export ok (MacBook rotated in real export)")
 
         batch_dir = work / "batch"
-        batch = json.loads(client.tool("export_batch", {"projectPath": str(project), "outputDirectory": str(batch_dir), "baseName": "smoke", "formats": ["mp4", "hevc"]}, 90))
-        require(batch.get("count") == 2, f"batch export returned unexpected result: {batch}")
+        batch = json.loads(client.tool("export_batch", {"projectPath": str(project), "outputDirectory": str(batch_dir), "baseName": "smoke", "formats": ["mp4", "hevc", "webm", "apng"]}, 180))
+        require(batch.get("count") == 4, f"batch export returned unexpected result: {batch}")
         batch_codecs = []
         for output_name in batch.get("outputs", []):
             probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height", "-of", "json", output_name]))
             video = next(stream for stream in probe["streams"] if stream["codec_type"] == "video")
             require((video["width"], video["height"]) == (1280, 720), f"unexpected batch dimensions: {video}")
             batch_codecs.append(video["codec_name"])
-        require(sorted(batch_codecs) == ["h264", "hevc"], f"unexpected batch codecs: {batch_codecs}")
-        print("batch-export ok (mp4+hevc, shared composition)")
+        require(sorted(batch_codecs) == ["apng", "h264", "hevc", "vp9"], f"unexpected batch codecs: {batch_codecs}")
+        print("batch-export ok (mp4+hevc+webm+apng, shared delivery master)")
 
         client.tool("project_config_update", {"projectPath": str(project), "exportEncoder": "x264-2pass"}, 10)
         x264_output = work / "export-x264.mp4"

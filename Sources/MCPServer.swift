@@ -1480,10 +1480,17 @@ enum MCPServer {
         if let value = arguments["cursorCustomImagePath"] as? String { settings.cursorCustomImagePath = value }
         if let value = numberValue(arguments["cursorHotspotX"]) { settings.cursorHotspotX = value }
         if let value = numberValue(arguments["cursorHotspotY"]) { settings.cursorHotspotY = value }
+        if let value = arguments["cursorEmphasis"] as? String { settings.cursorEmphasis = value }
+        if let value = numberValue(arguments["cursorEmphasisRadius"]) { settings.cursorEmphasisRadius = value }
+        if let value = numberValue(arguments["cursorEmphasisDim"]) { settings.cursorEmphasisDim = value }
+        if let value = arguments["cursorEmphasisColorHex"] as? String { settings.cursorEmphasisColorHex = value }
         if let value = boolValue(arguments["clickEffects"]) { settings.clickEffects = value }
         if let value = arguments["clickEffectStyle"] as? String { settings.clickEffectStyle = value }
         if let value = arguments["clickEffectColorHex"] as? String { settings.clickEffectColorHex = value }
         if let value = boolValue(arguments["clickSoundsEnabled"]) { settings.clickSoundsEnabled = value }
+        if let value = arguments["clickSoundStyle"] as? String { settings.clickSoundStyle = value }
+        if let value = arguments["clickSoundCustomPath"] as? String { settings.clickSoundCustomPath = value }
+        if let value = numberValue(arguments["clickSoundVolume"]) { settings.clickSoundVolume = value }
         if let value = boolValue(arguments["keyboardOverlayEnabled"]) { settings.keyboardOverlayEnabled = value }
         if let value = boolValue(arguments["captionsEnabled"]) { settings.captionsEnabled = value }
         if let value = boolValue(arguments["enhanceAudio"]) { settings.enhanceAudio = value }

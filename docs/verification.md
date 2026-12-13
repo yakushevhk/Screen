@@ -18,14 +18,16 @@ annotations/cursor-style-library ok
 timeline-mutations ok
 ocr-search ok (3 matches)
 playback-frame ok
+cursor-spotlight ok (corner dimming verified)
 perspective-device-frame ok (macBook, rotation/yaw/pitch)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 2.6s render, 1280x720 h264)
+export ok (3.00s media, 2.8s render, 1280x720 h264)
 chapter-sidecar ok
 custom-cursor ok (packaged asset rendered)
+click-sound-pack ok (custom sample packaged/mixed)
 perspective-device-export ok (MacBook rotated in real export)
-batch-export ok (mp4+hevc, shared composition)
+batch-export ok (mp4+hevc+webm+apng, shared delivery master)
 x264-two-pass ok (manual bitrate, software encode)
 project-archive ok
 self-hosted-share/preset-sync ok
@@ -60,7 +62,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | OCR | timestamp/text search finds matching frames |
 | LUT | `.cube` grading visibly changes exported video content |
 | Packages | media/metadata/thumbnail/interactions/LUT assets round-trip |
-| GIF/MP4/MOV/SRT | export paths exercised |
+| GIF/MP4/MOV/WebM/APNG/SRT | export paths exercised |
 | Capture-time drawing | live pen/rectangle/arrow/privacy/spotlight feedback, undo, click-through inactive mode, clear and editable timeline conversion verified in real captures |
 | Perspective device mockup | rotated/yawed MacBook playback frame and exported video verified through the real composition pipeline; manual UI verified conditional sliders and debounced live preview refresh |
 | Sharing | local HTTP, token-authenticated self-hosted upload/download, multipart webhook direct share and executable plugin upload verified; destination/plugin rows and keychain-token prompt flow manually checked |
@@ -76,7 +78,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Countdown/teleprompter/floating controls | implemented |
 | Hide editor/Dock icon/desktop content | implemented |
 | Multi-clip editing/speed/volume/fades | implemented |
-| Cursor capture/smoothing/scaling/tilt/idle hiding/40 styles/custom PNG artwork/hotspots/click effects | implemented; all 40 styles render-validated, hotspot-aware positioning implemented |
+| Cursor capture/smoothing/scaling/tilt/idle hiding/40 styles/custom PNG artwork/hotspots/click effects/halo/spotlight | implemented; all 40 styles render-validated, hotspot-aware positioning implemented; spotlight smoke-verified by corner dimming and halo manually verified |
 | Automatic zooms | shot planner implemented with click/typing/dwell/scroll + pixel-hover analysis, wide opening/closing beats, merge/minimum-hold and cursor-follow dead zones |
 | Camera overlay/fullscreen/split/cutout | implemented; synthetic render verified |
 | Face-aware camera framing | implemented through Vision |
@@ -84,7 +86,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Transcription/captions/SRT | implemented; word-level Whisper path verified |
 | OCR/privacy masks | implemented and smoke-tested |
 | Audio mix/voiceover/music/enhancement | implemented; hardware input pending validation |
-| MP4/HEVC/ProRes/GIF/SRT | implemented with custom writer, explicit quality controls, estimates, hardware acceleration, true two-pass x264 and shared-composition batch export |
+| MP4/HEVC/ProRes/GIF/WebM/APNG/SRT | implemented with custom writer, explicit quality controls, estimates, hardware acceleration, true two-pass x264 and shared-composition/shared-master batch export; batch smoke validates h264/hevc/vp9/apng streams |
 | Device frames/backgrounds/LUTs/presets | implemented, including perspective rotation/yaw/pitch device mockups verified in playback-frame and real export paths |
 | Package/archive/copy | implemented and smoke-tested |
 | Local/self-hosted share links | implemented and smoke-tested |

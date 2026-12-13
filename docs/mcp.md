@@ -58,6 +58,14 @@ finally:
 
 `project_config_update` accepts `cursorCustomImagePath`, `cursorHotspotX` and `cursorHotspotY`. Paths are copied into `.openstudio` packages on save and resolved back to absolute paths on load. Use transparent PNG artwork; hotspots are normalized from the artwork's top-left corner.
 
+### Cursor emphasis
+
+`project_config_update` accepts `cursorEmphasis` (`none`, `halo`, `spotlight`), `cursorEmphasisRadius` (`0.04…0.3` normalized), `cursorEmphasisDim` (`0…0.85`) and `cursorEmphasisColorHex` for halos. The emphasis follows the same smoothed cursor position as the rendered cursor and is part of the actual composition pipeline.
+
+### Click sound packs
+
+`project_config_update` accepts `clickSoundsEnabled`, `clickSoundStyle` (`soft`, `tick`, `pop`, `wood`), `clickSoundVolume` (`0…2`) and `clickSoundCustomPath`. A custom sample is copied into `.openstudio/media` when the project is saved and is inserted at remapped click/mouse-down playback times during composition. Built-in styles are synthesized locally and need no asset.
+
 ### Smart vertical export
 
 Set these fields together:
@@ -111,11 +119,11 @@ client.tool("export_batch", {
     "projectPath": "/tmp/demo.openstudio",
     "outputDirectory": "/tmp/delivery",
     "baseName": "demo",
-    "formats": ["mp4", "hevc", "gif"]
+    "formats": ["mp4", "hevc", "webm", "apng", "gif"]
 })
 ```
 
-Outputs are named `demo-mp4.mp4`, `demo-hevc.mov`, `demo-gif.gif` and so on. Non-GIF formats share one composition; GIF reuses the batch MP4 intermediate instead of rendering the timeline twice.
+Outputs are named `demo-mp4.mp4`, `demo-hevc.mp4`, `demo-webm.webm`, `demo-apng.apng`, `demo-gif.gif` and so on. AVFoundation formats share one composition; WebM/APNG share one rendered ProRes delivery master; GIF reuses the batch MP4 intermediate instead of rendering the timeline twice. WebM uses VP9 + Opus. APNG loops, is lossless and intentionally drops audio.
 
 ## Environment variables
 

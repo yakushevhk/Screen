@@ -82,7 +82,14 @@ Cursor controls include:
 - offline non-causal smoothing
 - velocity-based tilt
 - hide-when-idle behavior
+- persistent cursor emphasis: subtle halo or attention spotlight that dims outside the cursor region
 - click press shrink, rings/pulses/dots and click sounds
+
+![Cursor halo preview](../assets/screenshots/cursor-halo-preview.png)
+
+Cursor **Spotlight** is useful for dense interfaces: it follows the smoothed cursor position and dims everything outside a configurable radius. **Halo** is a lighter colored glow for presentations where dimming the interface would be distracting.
+
+Click sounds can use four built-in synthesized styles (**Soft**, **Tick**, **Pop**, **Wood**) or a custom short audio sample. Custom samples are copied into the project package, so the edit remains portable. Use low volume for dense clicking; samples are mixed as separate aligned audio events rather than destructively changing microphone/system audio.
 
 For a custom cursor, use a transparent PNG drawn around its logical click point. Choose **Cursor inspector → Custom cursor**, then adjust **Hotspot X/Y** until the visible artwork aligns with click effects. Hotspots are normalized (`0` = left/top edge, `1` = right/bottom edge). The asset is copied into the project package.
 
@@ -132,13 +139,14 @@ Audio tools include music/voiceover tracks, per-clip volume/fades, waveform insp
 
 The Export inspector exposes concrete output parameters:
 
-- container/codec: MP4 H.264, HEVC, ProRes MOV and GIF
+- container/codec: MP4 H.264, HEVC, ProRes MOV, WebM/VP9+Opus, APNG and GIF
 - aspect: source, 16:9, 4:3, 1:1, 4:5 and 9:16
 - resolution: source, 720p, 1080p, 1440p or 4K
 - frame rate, bitrate, audio bitrate and keyframe interval
 - encoder choice: automatic/hardware VideoToolbox or true two-pass software x264
 - hardware acceleration and fast-start/network optimization
 - GIF loop behavior
+- WebM quality through VP9 constant-quality encoding; APNG is lossless, loops and carries no audio
 - chapter sidecar generation
 
 Use the estimate row before export: it shows actual composed dimensions and approximate output size. Manual bitrate zero means the encoder uses the quality-based automatic bitrate model. Choose **x264 two-pass** for final H.264 delivery when compression efficiency matters more than speed; it renders a ProRes intermediate once and then runs FFmpeg/libx264 analysis + encode passes. Use hardware encoding for rapid iteration.
@@ -149,9 +157,9 @@ Markers are exported as `video-name.chapters.txt` in the common `MM:SS Marker N`
 
 ### Batch export
 
-Use **Batch MP4+HEVC** to choose a folder and produce both delivery files from one shared composition. This avoids rebuilding the timeline and render model for each codec. Automation can request any combination of MP4, HEVC, ProRes and GIF through `export_batch`.
+Use **Batch MP4+HEVC** to choose a folder and produce both delivery files from one shared composition. This avoids rebuilding the timeline and render model for each codec. Automation can request any combination of MP4, HEVC, ProRes, WebM, APNG and GIF through `export_batch`.
 
-GIF batch export uses the MP4 produced inside the same batch as its intermediate, avoiding a duplicate visual render.
+GIF batch export uses the MP4 produced inside the same batch as its intermediate, avoiding a duplicate visual render. WebM and APNG share one rendered ProRes delivery master, so VP9/APNG compression does not repeat the Core Image visual render.
 
 ### Direct-share destinations and plugins
 
@@ -272,7 +280,7 @@ The smoke test validates capture-independent editor/export systems, exact MCP su
 | Recording sheet does not capture | Screen Recording denied or stale signing identity | Re-grant permission; rebuild with stable identity |
 | Cursor/keys missing | Input Monitoring denied | Grant permission, then restart app |
 | No microphone/camera devices | VM or hardware does not expose devices | Test on a physical Mac |
-| GIF export fails | `ffmpeg` missing | `brew install ffmpeg` |
+| GIF/WebM/APNG export fails | `ffmpeg` missing | `brew install ffmpeg` |
 | Whisper fallback missing | `whisper-cli` missing | `brew install whisper-cpp` or use native Speech |
 | Exported vertical video looks letterboxed | Smart vertical reframe disabled | Enable it in Export inspector |
 | Custom cursor click point is offset | Hotspot does not match artwork | Adjust Hotspot X/Y |

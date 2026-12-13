@@ -260,9 +260,11 @@ private final class DrawingOverlayView: NSView {
     }
 
     private func normalized(_ point: NSPoint) -> NormalizedPoint {
-        NormalizedPoint(
-            x: min(1, max(0, point.x / max(1, bounds.width))),
-            y: min(1, max(0, 1 - point.y / max(1, bounds.height)))
+        let x = Double(point.x / max(1, bounds.width))
+        let y = 1 - Double(point.y / max(1, bounds.height))
+        return NormalizedPoint(
+            x: min(1, max(0, x)),
+            y: min(1, max(0, y))
         )
     }
 

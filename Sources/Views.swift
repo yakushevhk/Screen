@@ -630,7 +630,8 @@ struct ClipBlock: View {
                     guard let initial = leftDragInitial else { return }
                     let delta = Double(value.translation.width / dragWidth) * initial.sourceDuration
                     let proposed = min(max(0, initial.sourceStart + delta), initial.sourceEnd - 0.05)
-                    let threshold = min(0.22, max(0.035, 8 / max(1, dragWidth) * initial.sourceDuration))
+                    let clipWidth = Double(max(CGFloat(1), dragWidth))
+                    let threshold = min(0.22, max(0.035, 8 * initial.sourceDuration / clipWidth))
                     let snapped = state.snapClipEdge(clipID: clip.id, proposedSourceTime: proposed, threshold: threshold)
                     state.updateClip(clip.id) { editable in
                         editable.sourceStart = snapped
@@ -644,7 +645,8 @@ struct ClipBlock: View {
                     guard let initial = rightDragInitial else { return }
                     let delta = Double(value.translation.width / dragWidth) * initial.sourceDuration
                     let proposed = max(initial.sourceStart + 0.05, initial.sourceEnd + delta)
-                    let threshold = min(0.22, max(0.035, 8 / max(1, dragWidth) * initial.sourceDuration))
+                    let clipWidth = Double(max(CGFloat(1), dragWidth))
+                    let threshold = min(0.22, max(0.035, 8 * initial.sourceDuration / clipWidth))
                     let snapped = state.snapClipEdge(clipID: clip.id, proposedSourceTime: proposed, threshold: threshold)
                     state.updateClip(clip.id) { editable in
                         editable.sourceEnd = snapped

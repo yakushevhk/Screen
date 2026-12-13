@@ -198,7 +198,7 @@ Run the MCP server over stdio:
 ./OpenStudioNative.app/Contents/MacOS/OpenStudioNative --mcp
 ```
 
-The server uses `Content-Length` JSON-RPC framing and exposes 118 tools, including exact-name coverage for all 78 tool names discovered in the original product analysis. It can create/edit/search/export projects, control recording, inspect playback, manage presets, transcribe media, scan sensitive content and run QA capture workflows.
+The server uses `Content-Length` JSON-RPC framing and exposes 121 tools, including exact-name coverage for all 78 tool names discovered in the original product analysis. It can create/edit/search/export projects, control recording, inspect playback, manage presets, transcribe media, scan sensitive content and run QA capture workflows.
 
 See [docs/mcp.md](docs/mcp.md) and [Scripts/mcp_client.py](Scripts/mcp_client.py).
 

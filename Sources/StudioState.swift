@@ -1201,6 +1201,10 @@ final class StudioState: ObservableObject {
     func removeTitleCard(_ id: UUID) {
         checkpoint()
         titleCards.removeAll { $0.id == id }
+        // Title cards are composited output overlays rather than document-only
+        // metadata. Refresh immediately so deletion cannot leave a stale rendered
+        // overlay behind even though the saved/exported model is already correct.
+        refreshComposition()
     }
 
     func updateAnnotation(_ id: UUID, _ mutate: (inout AnnotationSegment) -> Void) {

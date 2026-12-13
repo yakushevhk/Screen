@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — title cards, audio mastering, snapping and visual preset polish
 
 - Expanded one-click visual presets to twelve coordinated original looks controlling canvas, device motion, cursor emphasis, click styling and transitions, with identical SwiftUI/MCP behavior
 - Timeline trim snapping: clip-edge dragging now aligns to playhead, zoom boundaries and capture markers with a visible guide and pixel-scaled snap threshold

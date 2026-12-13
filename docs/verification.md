@@ -75,6 +75,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Motion/stock pack UI | Float/Orbit controls, conditional sliders, Neon/Paper visual application and the eight-style click sound menu manually verified without layout defects |
 | Clip transitions | Cut/Dip/Flash/Blur controls and visible Flash boundary rendering manually verified; dip-to-black dimming smoke-verified |
 | Release-candidate regression | launch/open, inspector navigation, timeline split/undo/redo, automatic zoom, cursor/canvas/annotation/mask/export/share controls, save/reopen, real MP4 export and short capture manually verified; Save overwrite and automatic-zoom preservation defects found then fixed/retested |
+| Timeline snapping | trim-edge snapping to zoom boundaries/playhead, escape behavior, release clearing and undo manually verified; initial hidden-guide visual defect fixed and halo retested |
 | Audio mastering UI | conditional controls, save/reopen persistence and real MP4 export manually verified; measured export loudness matched the configured target within ≈0.02 LUFS in the manual QA fixture |
 | Perspective device mockup | rotated/yawed MacBook playback frame and exported video verified through the real composition pipeline; manual UI verified conditional sliders and debounced live preview refresh |
 | Sharing | local HTTP, token-authenticated self-hosted upload/download, multipart webhook direct share and executable plugin upload verified; destination/plugin rows and keychain-token prompt flow manually checked |

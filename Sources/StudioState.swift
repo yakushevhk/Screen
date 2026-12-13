@@ -57,6 +57,7 @@ final class StudioState: ObservableObject {
     @Published var availableCameras: [CapturableDeviceInfo] = []
     @Published var availableDisplays: [CapturableDisplayInfo] = []
     @Published var waveformSamples: [Float] = []
+    @Published var snappingGuideTime: Double?
     @Published var canUndo = false
     @Published var canRedo = false
     @Published var recoverableRecordingURL: URL?
@@ -1097,6 +1098,49 @@ final class StudioState: ObservableObject {
         clips[index].sourceEnd = max(clips[index].sourceStart + 0.05, clips[index].sourceEnd)
         clips[index].speed = max(0.1, min(8, clips[index].speed))
         refreshComposition()
+    }
+
+    /// Snap a dragged source-time clip edge to meaningful timeline alignments.
+    /// The threshold is deliberately supplied by the view in source seconds because the
+    /// correct snap distance is spatial (a few pixels), not a fixed number of seconds.
+    /// Candidates are intentionally semantic rather than pixel-based: playhead, zoom
+    /// boundaries and capture markers. Returning the nearest candidate keeps trim edits
+    /// precise while still allowing the user to pull past the snap zone.
+    func snapClipEdge(clipID: UUID, proposedSourceTime: Double, threshold: Double) -> Double {
+        var candidates: [(source: Double, playback: Double)] = []
+        if let playhead = TimelineMapper.sourceTime(at: currentTime, in: clips), playhead.clip.id == clipID {
+            candidates.append((playhead.sourceTime, currentTime))
+        }
+        for zoom in zooms {
+            for playback in [zoom.start, zoom.end] {
+                if let mapped = TimelineMapper.sourceTime(at: playback, in: clips), mapped.clip.id == clipID {
+                    candidates.append((mapped.sourceTime, playback))
+                }
+            }
+        }
+        for marker in interactionEvents where marker.type == .marker {
+            if let playback = TimelineMapper.playbackTime(forSourceTime: marker.time, clipID: clipID, in: clips) {
+                candidates.append((marker.time, playback))
+            }
+        }
+        var best: (source: Double, playback: Double, distance: Double)?
+        for candidate in candidates {
+            let distance = abs(candidate.source - proposedSourceTime)
+            guard distance <= max(0.01, threshold) else { continue }
+            if best == nil || distance < best!.distance {
+                best = (candidate.source, candidate.playback, distance)
+            }
+        }
+        if let best {
+            snappingGuideTime = best.playback
+            return best.source
+        }
+        snappingGuideTime = nil
+        return proposedSourceTime
+    }
+
+    func clearSnappingGuide() {
+        snappingGuideTime = nil
     }
 
     func moveSelectedClip(by offset: Int) {

@@ -19,7 +19,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Pause/resume/restart/cancel, countdown, markers and crash-resilient fragmented capture files
 - Floating recording controls with speaker notes/teleprompter
 - Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 40 built-in vector styles, custom PNG artwork/hotspots, click effects, cursor halo/spotlight emphasis and soft/tick/pop/wood or custom click sounds
-- Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume and fades
+- Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume, fades and snap-to-playhead/zoom/marker alignment guides
 - Shot-planner automatic zooms from clicks, typing, dwell, scroll and pixel-level hover analysis
 - Camera overlay/fullscreen/split/hidden/person-cutout layouts
 - Vision face-aware camera framing and person segmentation
@@ -68,6 +68,12 @@ Device frames can stay flat for classic product demos or use rotation/yaw/pitch 
 | Canvas/device regression | Real MP4 export completed | Save overwrite behavior |
 | --- | --- | --- |
 | ![Canvas regression](assets/screenshots/release-canvas-regression.png) | ![Export completed](assets/screenshots/release-export-complete.png) | ![Save overwrite](assets/screenshots/save-overwrite.png) |
+
+### Timeline snapping
+
+![Timeline snap guide](assets/screenshots/timeline-snap-guide.png)
+
+Clip-edge trimming snaps to meaningful timeline alignment points — playhead, zoom boundaries and capture markers — with a visible yellow halo. The snap threshold is pixel-scaled rather than time-fixed, so it stays useful across short and long timelines.
 
 ### Audio mastering
 

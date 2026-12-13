@@ -450,6 +450,7 @@ struct TimelineTracks: View {
             if state.duration > 0 {
                 clipLane
                 overlayLane
+                snapGuide
                 playhead
             }
         }
@@ -496,6 +497,18 @@ struct TimelineTracks: View {
             }
             ForEach(state.interactionEvents.filter { $0.type == .marker }) { marker in
                 LanePill(color: red, x: xPosition(TimelineMapper.playbackTime(forSourceTime: marker.time, in: state.clips) ?? marker.time), width: 12, y: 5, label: "!")
+            }
+        }
+    }
+
+    private var snapGuide: some View {
+        Group {
+            if let guideTime = state.snappingGuideTime {
+                Rectangle()
+                    .fill(Color.yellow.opacity(0.48))
+                    .frame(width: 5, height: 104)
+                    .shadow(color: .yellow, radius: 5)
+                    .offset(x: xPosition(guideTime) - 2.5, y: 0)
             }
         }
     }
@@ -616,8 +629,11 @@ struct ClipBlock: View {
                     }
                     guard let initial = leftDragInitial else { return }
                     let delta = Double(value.translation.width / dragWidth) * initial.sourceDuration
+                    let proposed = min(max(0, initial.sourceStart + delta), initial.sourceEnd - 0.05)
+                    let threshold = min(0.22, max(0.035, 8 / max(1, dragWidth) * initial.sourceDuration))
+                    let snapped = state.snapClipEdge(clipID: clip.id, proposedSourceTime: proposed, threshold: threshold)
                     state.updateClip(clip.id) { editable in
-                        editable.sourceStart = min(max(0, initial.sourceStart + delta), initial.sourceEnd - 0.05)
+                        editable.sourceStart = snapped
                     }
                 } else {
                     if rightDragInitial == nil {
@@ -627,13 +643,17 @@ struct ClipBlock: View {
                     }
                     guard let initial = rightDragInitial else { return }
                     let delta = Double(value.translation.width / dragWidth) * initial.sourceDuration
+                    let proposed = max(initial.sourceStart + 0.05, initial.sourceEnd + delta)
+                    let threshold = min(0.22, max(0.035, 8 / max(1, dragWidth) * initial.sourceDuration))
+                    let snapped = state.snapClipEdge(clipID: clip.id, proposedSourceTime: proposed, threshold: threshold)
                     state.updateClip(clip.id) { editable in
-                        editable.sourceEnd = max(initial.sourceStart + 0.05, initial.sourceEnd + delta)
+                        editable.sourceEnd = snapped
                     }
                 }
             }.onEnded { _ in
                 leftDragInitial = nil
                 rightDragInitial = nil
+                state.clearSnappingGuide()
             })
     }
 

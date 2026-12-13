@@ -46,6 +46,8 @@ Save overwrites the currently open package; use **File → Save Project As…** 
 
 ## 4. Timeline editing
 
+Drag the left/right edge of a clip to trim it. Edges snap within a small spatial threshold to the playhead, zoom boundaries and capture markers; a yellow alignment guide appears while the snap is active. Drag farther to move past the snap zone.
+
 The timeline is clip-based rather than destructive.
 
 - Trim clip edges to remove dead time.

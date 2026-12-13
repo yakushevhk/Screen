@@ -1385,6 +1385,11 @@ struct AudioInspector: View {
             Toggle("System audio", isOn: $state.settings.systemAudioEnabled)
             Toggle("Microphone", isOn: $state.settings.microphoneEnabled)
             Toggle("Enhance voice/noise", isOn: $state.settings.enhanceAudio)
+            Toggle("Loudness normalization", isOn: $state.settings.audioLoudnessNormalizationEnabled)
+            if state.settings.audioLoudnessNormalizationEnabled {
+                SliderRow(title: "Target LUFS", value: $state.settings.audioLoudnessTargetLUFS, range: -24 ... -8)
+            }
+            SliderRow(title: "Noise reduction", value: $state.settings.audioNoiseReductionStrength, range: 0...1)
             HStack {
                 Button("Add music") { state.importAudioSegment(kind: .music) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
                 Button("Voiceover") { state.importAudioSegment(kind: .voiceover) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)

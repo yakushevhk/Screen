@@ -696,6 +696,9 @@ struct ProjectSettings: Codable, Hashable {
     var clickSoundVolume: Double = 0.8
     var keyboardOverlayEnabled: Bool = true
     var enhanceAudio: Bool = false
+    var audioLoudnessNormalizationEnabled: Bool = false
+    var audioLoudnessTargetLUFS: Double = -14
+    var audioNoiseReductionStrength: Double = 0
     var motionBlur: Bool = true
     var captionsEnabled: Bool = false
     var clipTransitionStyle: String = "cut"
@@ -722,7 +725,7 @@ struct ProjectSettings: Codable, Hashable {
         case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, deviceFrameRotation, deviceFrameYaw, deviceFramePitch, deviceFrameMotion, deviceFrameMotionAmount, deviceFrameMotionSpeed, padding, cornerRadius, shadow
         case microphoneEnabled, microphoneDeviceID, cameraDeviceID, cameraEnabled, cameraDelay, systemAudioEnabled, recordingMode, recordingDisplayID, recordingWindowID
         case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, pushToTalkEnabled, pushToTalkKeyCode, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
-        case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, cursorEmphasis, cursorEmphasisRadius, cursorEmphasisDim, cursorEmphasisColorHex, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, clickSoundStyle, clickSoundCustomPath, clickSoundVolume, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled, clipTransitionStyle, clipTransitionDuration
+        case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, cursorEmphasis, cursorEmphasisRadius, cursorEmphasisDim, cursorEmphasisColorHex, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, clickSoundStyle, clickSoundCustomPath, clickSoundVolume, keyboardOverlayEnabled, enhanceAudio, audioLoudnessNormalizationEnabled, audioLoudnessTargetLUFS, audioNoiseReductionStrength, motionBlur, captionsEnabled, clipTransitionStyle, clipTransitionDuration
         case exportWidth, exportHeight, exportFrameRate, exportCodec, exportEncoder, exportQuality, exportAspectRatio, exportSmartVerticalReframe, exportResolution, exportBitrateMbps, exportAudioBitrateKbps, exportKeyframeSeconds, exportHardwareAcceleration, exportGIFLoop, exportChaptersEnabled, exportPreset, visualPreset
     }
 
@@ -798,6 +801,9 @@ struct ProjectSettings: Codable, Hashable {
         clickSoundVolume = try container.decodeIfPresent(Double.self, forKey: .clickSoundVolume) ?? 0.8
         keyboardOverlayEnabled = try container.decodeIfPresent(Bool.self, forKey: .keyboardOverlayEnabled) ?? true
         enhanceAudio = try container.decodeIfPresent(Bool.self, forKey: .enhanceAudio) ?? false
+        audioLoudnessNormalizationEnabled = try container.decodeIfPresent(Bool.self, forKey: .audioLoudnessNormalizationEnabled) ?? false
+        audioLoudnessTargetLUFS = try container.decodeIfPresent(Double.self, forKey: .audioLoudnessTargetLUFS) ?? -14
+        audioNoiseReductionStrength = try container.decodeIfPresent(Double.self, forKey: .audioNoiseReductionStrength) ?? 0
         motionBlur = try container.decodeIfPresent(Bool.self, forKey: .motionBlur) ?? true
         captionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .captionsEnabled) ?? false
         clipTransitionStyle = try container.decodeIfPresent(String.self, forKey: .clipTransitionStyle) ?? "cut"

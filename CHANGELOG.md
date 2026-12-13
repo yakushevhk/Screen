@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Configurable audio mastering: explicit LUFS loudness normalization and noise-reduction strength using open-source FFmpeg filters, applied once to final MP4/HEVC/ProRes/WebM delivery while internal intermediates bypass duplicate processing
 - Branded title cards: editable intro, lower-third, centered, minimal, glass, bold and outro templates with subtitle/accent/placement/backdrop-dim controls, deterministic preview/export rendering, project persistence and MCP automation
 
 ## 0.4.0 — cinematic delivery, semantic hover and release-candidate regression fixes

@@ -152,7 +152,7 @@ Annotations and masks are transformed by the same content geometry as the record
 
 Camera layouts can be overlay, fullscreen, split, hidden or person cutout. Vision face detection biases the crop toward the presenter. Use split mode for sections where the presenter is the primary subject and overlay mode during product demonstration.
 
-Audio tools include music/voiceover tracks, per-clip volume/fades, waveform inspection, click sounds and optional FFmpeg enhancement. Hardware validation still depends on the host Mac because some virtual machines do not expose camera or microphone devices.
+Audio tools include music/voiceover tracks, per-clip volume/fades, waveform inspection and click sounds. Export finishing uses open-source FFmpeg filters: **Enhance voice/noise** applies conservative rumble/steady-noise cleanup and legacy −16 LUFS normalization, **Loudness normalization** exposes an explicit −24…−8 LUFS target, and **Noise reduction** adds a user-controlled frequency-domain noise-reduction pass. These filters are applied once to final delivery files; intermediate ProRes masters used by x264/WebM/APNG batch pipelines are intentionally left unprocessed so filters are never stacked twice. Hardware validation still depends on the host Mac because some virtual machines do not expose camera or microphone devices.
 
 ## 11. Export workflow
 

@@ -54,6 +54,16 @@ finally:
 
 ## Useful automation operations
 
+### Audio mastering
+
+`project_config_update` accepts export audio-finishing fields:
+
+- `enhanceAudio` — conservative speech cleanup plus legacy −16 LUFS normalization.
+- `audioLoudnessNormalizationEnabled` / `audioLoudnessTargetLUFS` — explicit loudness target (`−24…−8` is the UI range).
+- `audioNoiseReductionStrength` — `0…1`, mapped to a measured FFmpeg `afftdn` reduction strength.
+
+Finishing is applied once to final MP4/HEVC/ProRes/WebM audio outputs. GIF/APNG carry no audio; intermediate ProRes masters used internally by two-pass x264 or shared batch delivery are deliberately not pre-processed.
+
 ### Title cards
 
 `title_card_add`, `title_card_update` and `title_card_remove` manage branded overlay cards. Fields are `template` (`intro`, `outro`, `lowerThird`, `centered`, `minimal`, `glass`, `bold`), `title`, `subtitle`, `start`, `end`, normalized `x`/`y`, `size`, `accentHex` and `dim` for intro/outro backdrop shading. Example:

@@ -48,6 +48,10 @@ enum ExportEngine {
         try await exportNonGIF(document: document, composition: studioComposition, output: output, format: format, progress: progress)
     }
 
+    private static func audioFinishingNeeded(_ settings: ProjectSettings) -> Bool {
+        settings.enhanceAudio || settings.audioLoudnessNormalizationEnabled || settings.audioNoiseReductionStrength > 0.01
+    }
+
     /// Export several delivery formats from one composition. Sharing the composition is an
     /// intentional performance optimization: timeline construction and render-model setup happen
     /// once, while each hardware encode still receives exactly the same frame source.
@@ -72,7 +76,7 @@ enum ExportEngine {
         defer { if let sharedFFmpegMasterCleanup { try? FileManager.default.removeItem(at: sharedFFmpegMasterCleanup) } }
         if usesFFmpegDelivery {
             let master = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-delivery-master-\(UUID().uuidString).mov")
-            try await exportNonGIF(document: document, composition: composition, output: master, format: .proRes) { value in
+            try await exportNonGIF(document: document, composition: composition, output: master, format: .proRes, applyAudioFinishing: false) { value in
                 progress(value * 0.34)
             }
             sharedFFmpegMaster = master
@@ -87,7 +91,7 @@ enum ExportEngine {
             if format == .gif {
                 let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-batch-\(UUID().uuidString).mp4")
                 defer { try? FileManager.default.removeItem(at: temporary) }
-                try await exportNonGIF(document: document, composition: composition, output: temporary, format: .mp4) { value in
+                try await exportNonGIF(document: document, composition: composition, output: temporary, format: .mp4, applyAudioFinishing: false) { value in
                     progress(offset + value * span * 0.72)
                 }
                 try await GIFExporter.export(document: document, output: output, renderedSource: temporary) { value in
@@ -113,6 +117,7 @@ enum ExportEngine {
         composition: StudioComposition,
         output: URL,
         format: StudioExportFormat,
+        applyAudioFinishing: Bool = true,
         progress: @escaping (Double) -> Void
     ) async throws {
         try? FileManager.default.removeItem(at: output)
@@ -149,8 +154,14 @@ enum ExportEngine {
             )
         }
         }
-        if effectiveDocument.settings.enhanceAudio {
-            try MediaTools.enhanceAudioInPlace(url: output)
+        if applyAudioFinishing, audioFinishingNeeded(effectiveDocument.settings) {
+            try MediaTools.enhanceAudioInPlace(
+                url: output,
+                enhanceSpeech: effectiveDocument.settings.enhanceAudio,
+                loudnessNormalizationEnabled: effectiveDocument.settings.audioLoudnessNormalizationEnabled,
+                loudnessTargetLUFS: effectiveDocument.settings.audioLoudnessTargetLUFS,
+                noiseReductionStrength: effectiveDocument.settings.audioNoiseReductionStrength
+            )
         }
         if effectiveDocument.settings.exportChaptersEnabled {
             embedMarkerChapters(document: effectiveDocument, output: output, duration: composition.duration)
@@ -202,7 +213,7 @@ enum ExportEngine {
         } else {
             let rendered = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-delivery-\(UUID().uuidString).mov")
             temporaryMaster = rendered
-            try await exportNonGIF(document: document, composition: composition, output: rendered, format: .proRes) { value in
+            try await exportNonGIF(document: document, composition: composition, output: rendered, format: .proRes, applyAudioFinishing: false) { value in
                 progress(value * 0.72)
             }
             master = rendered
@@ -243,6 +254,15 @@ enum ExportEngine {
         guard FileManager.default.fileExists(atPath: output.path) else {
             throw StudioError.exportFailed("FFmpeg did not create the \(format.rawValue.uppercased()) output file.")
         }
+        if format == .webm, audioFinishingNeeded(document.settings) {
+            try MediaTools.enhanceAudioInPlace(
+                url: output,
+                enhanceSpeech: document.settings.enhanceAudio,
+                loudnessNormalizationEnabled: document.settings.audioLoudnessNormalizationEnabled,
+                loudnessTargetLUFS: document.settings.audioLoudnessTargetLUFS,
+                noiseReductionStrength: document.settings.audioNoiseReductionStrength
+            )
+        }
         progress(0.98)
     }
 
@@ -263,7 +283,7 @@ enum ExportEngine {
         try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: workDirectory) }
         let intermediate = workDirectory.appendingPathComponent("master.mov")
-        try await exportNonGIF(document: document, composition: composition, output: intermediate, format: .proRes) { value in
+        try await exportNonGIF(document: document, composition: composition, output: intermediate, format: .proRes, applyAudioFinishing: false) { value in
             progress(value * 0.58)
         }
 

@@ -26,7 +26,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Whisper.cpp word-level transcription with native Speech fallback
 - Captions, transcript editing, filler removal, pause tightening and SRT export
 - Vision OCR screen-text search and sensitive-data masks
-- Music/voiceover tracks, waveform inspection, click sounds and FFmpeg audio enhancement
+- Music/voiceover tracks, waveform inspection, click sounds, FFmpeg speech cleanup, configurable noise reduction and LUFS loudness normalization
 - `.cube` LUT grading, flat or perspective/angled device mockups, procedural backgrounds, motion blur and click rings
 - Hardware-accelerated MP4/H.264, HEVC, ProRes MOV, WebM/VP9, APNG, GIF and SRT export with aspect/resolution/fps/bitrate/keyframe controls, true two-pass x264 quality mode and shared-composition batch export
 - Portable `.openstudio` project packages
@@ -68,6 +68,12 @@ Device frames can stay flat for classic product demos or use rotation/yaw/pitch 
 | Canvas/device regression | Real MP4 export completed | Save overwrite behavior |
 | --- | --- | --- |
 | ![Canvas regression](assets/screenshots/release-canvas-regression.png) | ![Export completed](assets/screenshots/release-export-complete.png) | ![Save overwrite](assets/screenshots/save-overwrite.png) |
+
+### Audio mastering
+
+![Audio mastering controls](assets/screenshots/audio-mastering-controls.png)
+
+Export finishing includes speech cleanup, explicit LUFS loudness normalization and adjustable noise reduction. Filters are applied once to final delivery files and are bypassed on internal intermediate masters, preventing double processing in x264/WebM/APNG pipelines.
 
 ### Branded title cards
 

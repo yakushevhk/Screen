@@ -1543,6 +1543,9 @@ enum MCPServer {
         if let value = boolValue(arguments["keyboardOverlayEnabled"]) { settings.keyboardOverlayEnabled = value }
         if let value = boolValue(arguments["captionsEnabled"]) { settings.captionsEnabled = value }
         if let value = boolValue(arguments["enhanceAudio"]) { settings.enhanceAudio = value }
+        if let value = boolValue(arguments["audioLoudnessNormalizationEnabled"]) { settings.audioLoudnessNormalizationEnabled = value }
+        if let value = numberValue(arguments["audioLoudnessTargetLUFS"]) { settings.audioLoudnessTargetLUFS = value }
+        if let value = numberValue(arguments["audioNoiseReductionStrength"]) { settings.audioNoiseReductionStrength = value }
         if let value = boolValue(arguments["motionBlur"]) { settings.motionBlur = value }
         if let value = arguments["clipTransitionStyle"] as? String { settings.clipTransitionStyle = value }
         if let value = numberValue(arguments["clipTransitionDuration"]) { settings.clipTransitionDuration = value }

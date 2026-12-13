@@ -33,7 +33,7 @@ enum MediaTools {
         }
     }
 
-    static func enhanceAudioInPlace(url: URL) throws {
+    static func enhanceAudioInPlace(url: URL, enhanceSpeech: Bool = true, loudnessNormalizationEnabled: Bool = false, loudnessTargetLUFS: Double = -16, noiseReductionStrength: Double = 0) throws {
         guard let ffmpeg = ffmpegPath() else {
             throw StudioError.exportFailed("Audio enhancement requires the open-source FFmpeg executable. Install it with `brew install ffmpeg`.")
         }
@@ -50,7 +50,28 @@ enum MediaTools {
 
         let inputs = (0..<audioCount).map { "[0:a:\($0)]" }.joined()
         let mix = audioCount == 1 ? "" : "amix=inputs=\(audioCount):normalize=0,"
-        let filter = "\(inputs)\(mix)highpass=f=70,afftdn=nf=-24,loudnorm=I=-16:TP=-1.5:LRA=11[aout]"
+        var chain: [String] = []
+        if enhanceSpeech {
+            // Broad cleanup remains intentionally conservative: remove rumble and steady
+            // recorder noise without imposing a heavy voice-over-artifact sound.
+            chain += ["highpass=f=70", "afftdn=nf=-24"]
+        }
+        let noiseStrength = max(0, min(1, noiseReductionStrength))
+        if noiseStrength > 0.01 {
+            let reductionDb = 5 + noiseStrength * 15
+            chain.append("afftdn=nr=\(String(format: "%.1f", reductionDb))")
+        }
+        if loudnessNormalizationEnabled {
+            let target = max(-30, min(-6, loudnessTargetLUFS))
+            chain.append("loudnorm=I=\(String(format: "%.1f", target)):TP=-1.5:LRA=11")
+        } else if enhanceSpeech {
+            chain.append("loudnorm=I=-16:TP=-1.5:LRA=11")
+        }
+        guard !chain.isEmpty else {
+            try? FileManager.default.moveItem(at: backup, to: url)
+            return
+        }
+        let filter = "\(inputs)\(mix)\(chain.joined(separator: ","))[aout]"
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ffmpeg)
         process.arguments = [
@@ -58,7 +79,9 @@ enum MediaTools {
             "-i", backup.path,
             "-filter_complex", filter,
             "-map", "0:v:0", "-map", "[aout]",
-            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+            "-c:v", "copy",
+            "-c:a", url.pathExtension.lowercased() == "webm" ? "libopus" : "aac",
+            "-b:a", url.pathExtension.lowercased() == "webm" ? "160k" : "192k",
             temporary.path
         ]
         let stderr = Pipe()

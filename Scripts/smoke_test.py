@@ -7,6 +7,7 @@ project package/export behavior, OCR search, undo/redo and playback frame captur
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -410,6 +411,28 @@ def main():
         require((video["width"], video["height"]) == (1280, 720), f"unexpected export dimensions: {video}")
         require(video["codec_name"] == "h264", f"unexpected export codec: {video}")
         print(f"export ok ({duration:.2f}s media, {export_seconds:.1f}s render, {video['width']}x{video['height']} {video['codec_name']})")
+
+        def mean_volume_db(path):
+            result = subprocess.run([FFMPEG, "-hide_banner", "-i", str(path), "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, check=True)
+            matched = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?) dB", result.stderr)
+            require(matched, f"ffmpeg volumedetect did not report mean volume for {path}")
+            return float(matched.group(1))
+        original_mean_volume = mean_volume_db(output)
+        client.tool("project_config_update", {
+            "projectPath": str(project), "audioLoudnessNormalizationEnabled": True,
+            "audioLoudnessTargetLUFS": -8, "audioNoiseReductionStrength": 0.55,
+        }, 10)
+        mastered_output = work / "export-audio-mastered.mp4"
+        client.tool("project_export", {"projectPath": str(project), "outputPath": str(mastered_output)}, 60)
+        mastered_mean_volume = mean_volume_db(mastered_output)
+        require(mastered_mean_volume > original_mean_volume + 5, f"loudness mastering did not raise program level enough ({mastered_mean_volume:.1f} vs {original_mean_volume:.1f})")
+        mastered_probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", str(mastered_output)]))
+        require(any(stream.get("codec_type") == "audio" and stream.get("codec_name") == "aac" for stream in mastered_probe["streams"]), "mastered export lost its AAC audio stream")
+        client.tool("project_config_update", {
+            "projectPath": str(project), "audioLoudnessNormalizationEnabled": False,
+            "audioLoudnessTargetLUFS": -14, "audioNoiseReductionStrength": 0,
+        }, 10)
+        print("audio-mastering ok (loudness raised measured program level, noise-reduction chain accepted)")
         chapters = output.with_suffix(".chapters.txt")
         require(chapters.exists() and "00:01 Marker 1" in chapters.read_text(), "chapter sidecar was not written")
         print("chapter-sidecar ok")
@@ -469,6 +492,24 @@ def main():
             batch_codecs.append(video["codec_name"])
         require(sorted(batch_codecs) == ["apng", "h264", "hevc", "vp9"], f"unexpected batch codecs: {batch_codecs}")
         print("batch-export ok (mp4+hevc+webm+apng, shared delivery master)")
+
+        client.tool("project_config_update", {
+            "projectPath": str(project), "exportQuality": "draft",
+            "audioLoudnessNormalizationEnabled": True, "audioLoudnessTargetLUFS": -10,
+            "audioNoiseReductionStrength": 0.4,
+        }, 10)
+        mastered_webm = work / "export-audio-mastered.webm"
+        client.tool("project_export", {"projectPath": str(project), "outputPath": str(mastered_webm), "format": "webm"}, 120)
+        webm_probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", str(mastered_webm)]))
+        require(any(stream.get("codec_type") == "audio" and stream.get("codec_name") == "opus" for stream in webm_probe["streams"]), f"mastered WebM lost its Opus audio stream: {webm_probe}")
+        webm_mean_volume = mean_volume_db(mastered_webm)
+        require(webm_mean_volume > -45, f"mastered WebM audio is unexpectedly silent: {webm_mean_volume:.1f} dB")
+        client.tool("project_config_update", {
+            "projectPath": str(project), "exportQuality": "high",
+            "audioLoudnessNormalizationEnabled": False, "audioLoudnessTargetLUFS": -14,
+            "audioNoiseReductionStrength": 0,
+        }, 10)
+        print("webm-audio-mastering ok (Opus preserved after final mastering pass)")
 
         client.tool("project_config_update", {"projectPath": str(project), "exportEncoder": "x264-2pass"}, 10)
         x264_output = work / "export-x264.mp4"

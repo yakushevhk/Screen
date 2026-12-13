@@ -28,12 +28,14 @@ perspective-device-frame ok (macBook, rotation/yaw/pitch)
 stock-backgrounds ok (6 procedural styles rendered distinct frames)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 2.8s render, 1280x720 h264)
+export ok (3.00s media, 2.9s render, 1280x720 h264)
+audio-mastering ok (loudness raised measured program level, noise-reduction chain accepted)
 chapter-sidecar ok
 custom-cursor ok (packaged asset rendered)
 click-sound-pack ok (custom sample packaged/mixed)
 perspective-device-export ok (MacBook rotated in real export)
 batch-export ok (mp4+hevc+webm+apng, shared delivery master)
+webm-audio-mastering ok (Opus preserved after final mastering pass)
 x264-two-pass ok (manual bitrate, software encode)
 project-archive ok
 self-hosted-share/preset-sync ok
@@ -73,6 +75,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Motion/stock pack UI | Float/Orbit controls, conditional sliders, Neon/Paper visual application and the eight-style click sound menu manually verified without layout defects |
 | Clip transitions | Cut/Dip/Flash/Blur controls and visible Flash boundary rendering manually verified; dip-to-black dimming smoke-verified |
 | Release-candidate regression | launch/open, inspector navigation, timeline split/undo/redo, automatic zoom, cursor/canvas/annotation/mask/export/share controls, save/reopen, real MP4 export and short capture manually verified; Save overwrite and automatic-zoom preservation defects found then fixed/retested |
+| Audio mastering UI | conditional controls, save/reopen persistence and real MP4 export manually verified; measured export loudness matched the configured target within ≈0.02 LUFS in the manual QA fixture |
 | Perspective device mockup | rotated/yawed MacBook playback frame and exported video verified through the real composition pipeline; manual UI verified conditional sliders and debounced live preview refresh |
 | Sharing | local HTTP, token-authenticated self-hosted upload/download, multipart webhook direct share and executable plugin upload verified; destination/plugin rows and keychain-token prompt flow manually checked |
 
@@ -94,7 +97,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Lip-sync delay | audiovisual transient detection + track-start fallback |
 | Transcription/captions/SRT | implemented; word-level Whisper path verified |
 | OCR/privacy masks | implemented and smoke-tested |
-| Audio mix/voiceover/music/enhancement | implemented; hardware input pending validation |
+| Audio mix/voiceover/music/enhancement | implemented; configurable loudness normalization/noise reduction smoke-verified by measured program-level increase and WebM Opus preservation; physical hardware input pending validation |
 | MP4/HEVC/ProRes/GIF/WebM/APNG/SRT | implemented with custom writer, explicit quality controls, estimates, hardware acceleration, true two-pass x264 and shared-composition/shared-master batch export; batch smoke validates h264/hevc/vp9/apng streams |
 | Device frames/backgrounds/LUTs/presets | implemented, including perspective rotation/yaw/pitch plus float/orbit motion device mockups verified in playback-frame and real export paths; six additional procedural stock backdrops render-validated as distinct frames |
 | Package/archive/copy | implemented and smoke-tested |

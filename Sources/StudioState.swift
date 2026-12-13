@@ -851,9 +851,29 @@ final class StudioState: ObservableObject {
 
     func saveProject() {
         guard canEdit else { return }
+        // Save means overwrite when a project package already exists. Presenting a Save As
+        // panel every time is not merely inconvenient: because `.openstudio` is a directory
+        // package, the panel can default inside the open package and invite nested projects.
+        if let projectURL {
+            do {
+                try ProjectStore.save(document: currentDocument(), to: projectURL)
+                hasUnsavedChanges = false
+                registerRecentProject(projectURL)
+                statusMessage = "Saved \(projectURL.lastPathComponent)"
+            } catch {
+                lastError = error.localizedDescription
+            }
+            return
+        }
+        saveProjectAs()
+    }
+
+    func saveProjectAs() {
+        guard canEdit else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = []
         panel.nameFieldStringValue = (projectURL?.deletingPathExtension().lastPathComponent ?? mediaURL?.deletingPathExtension().lastPathComponent ?? "Untitled") + ".openstudio"
+        panel.directoryURL = projectURL?.deletingLastPathComponent() ?? FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, var url = panel.url else { return }
         if url.pathExtension != "openstudio" {
@@ -1160,11 +1180,18 @@ final class StudioState: ObservableObject {
             )
             await MainActor.run {
                 guard let self else { return }
-                self.checkpoint()
-                self.zooms.removeAll { $0.origin == .automatic }
-                self.zooms.append(contentsOf: generated)
-                self.zooms.sort { $0.start < $1.start }
-                self.statusMessage = generated.isEmpty ? "No automatic zoom moments were strong enough." : "Planned \(generated.count) automatic zoom shots."
+                if generated.isEmpty {
+                    // Regeneration is not a destructive clear operation. When overlapping manual
+                    // zooms or weak telemetry produce no new shots, keep prior automatic shots so
+                    // one exploratory click cannot silently flatten an existing edit.
+                    self.statusMessage = self.zooms.contains(where: { $0.origin == .automatic }) ? "No new automatic zoom moments were strong enough; existing automatic zooms preserved." : "No automatic zoom moments were strong enough."
+                } else {
+                    self.checkpoint()
+                    self.zooms.removeAll { $0.origin == .automatic }
+                    self.zooms.append(contentsOf: generated)
+                    self.zooms.sort { $0.start < $1.start }
+                    self.statusMessage = "Planned \(generated.count) automatic zoom shots."
+                }
                 self.refreshComposition()
             }
         }

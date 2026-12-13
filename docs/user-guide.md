@@ -42,7 +42,7 @@ Open Studio Native saves `.openstudio` packages. A package contains:
 - `metadata.json` — quick package metadata
 - `thumbnail.png` — project browser thumbnail
 
-Packages are portable inside the app: media, backgrounds, LUTs and custom cursor artwork are copied into `media/` and re-resolved when the project is opened elsewhere. The format is open and documented in [project-format.md](project-format.md); it is not binary-compatible with proprietary `.screenstudio` files.
+Save overwrites the currently open package; use **File → Save Project As…** only when intentionally creating a copy. Packages are portable inside the app: media, backgrounds, LUTs and custom cursor artwork are copied into `media/` and re-resolved when the project is opened elsewhere. The format is open and documented in [project-format.md](project-format.md); it is not binary-compatible with proprietary `.screenstudio` files.
 
 ## 4. Timeline editing
 
@@ -111,7 +111,7 @@ The planner:
 5. avoids manual zoom overlaps and recording start/stop clicks;
 6. gives automatic zooms logarithmic transition timing and optional follow-cursor movement.
 
-Use **Zoom inspector → Generate automatic zooms** after editing. Adjust sensitivity and preferred depth before generation. Manual zooms remain available for deliberate emphasis. Hover analysis uses compact connected pixel-change regions that look like control state changes; it does not inspect private accessibility trees or application internals.
+Use **Zoom inspector → Generate automatic zooms** after editing. If regeneration finds no stronger replacement shots, existing automatic zooms are preserved rather than silently deleted. Adjust sensitivity and preferred depth before generation. Manual zooms remain available for deliberate emphasis. Hover analysis uses compact connected pixel-change regions that look like control state changes; it does not inspect private accessibility trees or application internals.
 
 Important controls:
 

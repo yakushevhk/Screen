@@ -27,7 +27,7 @@ perspective-device-frame ok (macBook, rotation/yaw/pitch)
 stock-backgrounds ok (6 procedural styles rendered distinct frames)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 3.2s render, 1280x720 h264)
+export ok (3.00s media, 2.8s render, 1280x720 h264)
 chapter-sidecar ok
 custom-cursor ok (packaged asset rendered)
 click-sound-pack ok (custom sample packaged/mixed)
@@ -71,6 +71,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Capture-time drawing | live pen/rectangle/arrow/privacy/spotlight feedback, undo, click-through inactive mode, clear and editable timeline conversion verified in real captures |
 | Motion/stock pack UI | Float/Orbit controls, conditional sliders, Neon/Paper visual application and the eight-style click sound menu manually verified without layout defects |
 | Clip transitions | Cut/Dip/Flash/Blur controls and visible Flash boundary rendering manually verified; dip-to-black dimming smoke-verified |
+| Release-candidate regression | launch/open, inspector navigation, timeline split/undo/redo, automatic zoom, cursor/canvas/annotation/mask/export/share controls, save/reopen, real MP4 export and short capture manually verified; Save overwrite and automatic-zoom preservation defects found then fixed/retested |
 | Perspective device mockup | rotated/yawed MacBook playback frame and exported video verified through the real composition pipeline; manual UI verified conditional sliders and debounced live preview refresh |
 | Sharing | local HTTP, token-authenticated self-hosted upload/download, multipart webhook direct share and executable plugin upload verified; destination/plugin rows and keychain-token prompt flow manually checked |
 
@@ -113,4 +114,4 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 4. Hover detection uses control-shaped connected components and confidence metadata; it is not accessibility-tree semantic understanding, but it is materially more localized than global pixel-diff bounding boxes.
 5. Electron DOM QA operations cannot apply to a native app.
 6. Commercial-level asset breadth can always grow, but the built-in resolution-independent procedural backdrop/sound pack and deterministic device-frame motion are implemented and verified.
-7. Push-to-talk still needs physical-microphone validation because the VM lacks input hardware. Live capture-time drawing and perspective mockups have been validated on this VM; orbit-camera animation and the first procedural stock asset pack are implemented; broader asset breadth remains a continuous open-source expansion area.
+7. Push-to-talk still needs physical-microphone validation because the VM lacks input hardware. Rebuilt locally signed binaries can make macOS show the Screen Recording permission prompt again; that is normal TCC behavior, not a product regression. Live capture-time drawing and perspective mockups have been validated on this VM; orbit-camera animation and the first procedural stock asset pack are implemented; broader asset breadth remains a continuous open-source expansion area.

@@ -6,6 +6,7 @@
 - Open procedural stock pack: Studio/Forest/Neon/Monochrome/Paper/Waves resolution-independent backdrops plus four additional synthesized click sound styles (Bubble/Mechanical/Deep/Snap)
 - Control-shaped hover analysis: connected-component UI-change detection with fill/confidence metadata feeding automatic zoom interest, validated against a controlled synthetic hover video
 - Project-wide clip transitions: cut/dip-to-black/flash/blur styles with duration control, rendered in the real composition pipeline and smoke-verified at a continuous split boundary
+- Release-candidate regression fixes: Save now overwrites the open package (with separate Save As), prevents nested-package defaults, and automatic-zoom regeneration preserves existing automatic shots when no stronger replacement plan exists
 
 ## 0.3.0 — capture drawing, perspective mockups and share plugins
 

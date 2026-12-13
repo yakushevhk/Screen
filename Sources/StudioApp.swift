@@ -29,7 +29,8 @@ struct OpenStudioNativeApp: App {
             CommandGroup(after: .newItem) {
                 Button("Import Media…", action: state.importMedia).keyboardShortcut("i", modifiers: [.command])
                 Button("Open Project…", action: state.openProject).keyboardShortcut("o", modifiers: [.command])
-                Button("Save Project…", action: state.saveProject).keyboardShortcut("s", modifiers: [.command]).disabled(!state.canEdit)
+                Button("Save Project", action: state.saveProject).keyboardShortcut("s", modifiers: [.command]).disabled(!state.canEdit)
+                Button("Save Project As…", action: state.saveProjectAs).keyboardShortcut("s", modifiers: [.command, .shift]).disabled(!state.canEdit)
                 Divider()
                 Button("Play/Pause", action: state.togglePlayback).keyboardShortcut(.space, modifiers: []).disabled(!state.canEdit)
                 Button("Split at Playhead", action: state.splitClipAtPlayhead).keyboardShortcut("b", modifiers: [.command]).disabled(!state.canEdit)

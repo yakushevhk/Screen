@@ -62,6 +62,12 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 
 Device frames can stay flat for classic product demos or use rotation/yaw/pitch plus subtle float/orbit motion for a floating presentation-style mockup. The same transform is applied consistently to the recording, frame, cursor and annotations in preview and export.
 
+### Release-candidate QA evidence
+
+| Canvas/device regression | Real MP4 export completed | Save overwrite behavior |
+| --- | --- | --- |
+| ![Canvas regression](assets/screenshots/release-canvas-regression.png) | ![Export completed](assets/screenshots/release-export-complete.png) | ![Save overwrite](assets/screenshots/save-overwrite.png) |
+
 ### Clip transitions
 
 | Transition controls | Flash at split boundary |

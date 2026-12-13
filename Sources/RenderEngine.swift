@@ -16,6 +16,7 @@ struct StudioRenderModel: Sendable {
     var cameraLayouts: [CameraLayout]
     var masks: [MaskSegment]
     var captions: [CaptionSegment]
+    var titleCards: [TitleCardSegment]
     var annotations: [AnnotationSegment]
     var shortcuts: [ShortcutOverlay]
     var cursorSegments: [CursorSegment]
@@ -265,8 +266,34 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
             }
         }
 
+        canvas = renderTitleCards(at: time, model: model, over: canvas, outputRect: outputRect)
         canvas = applyClipTransition(to: canvas, at: time, model: model, outputRect: outputRect)
         return canvas.cropped(to: outputRect)
+    }
+
+    private func renderTitleCards(at time: Double, model: StudioRenderModel, over input: CIImage, outputRect: CGRect) -> CIImage {
+        var canvas = input
+        for card in model.titleCards where time >= card.start && time <= card.end {
+            let opacity = CGFloat(card.opacity(at: time))
+            guard opacity > 0.001 else { continue }
+            if (card.template == .intro || card.template == .outro), card.dim > 0.01 {
+                let dim = CIImage(color: CIColor(red: 0.005, green: 0.008, blue: 0.018, alpha: CGFloat(max(0, min(0.86, card.dim))) * opacity)).cropped(to: outputRect)
+                canvas = dim.composited(over: canvas)
+            }
+            guard var cardImage = RenderBitmaps.titleCardImage(card: card, outputWidth: outputRect.width) else { continue }
+            let entrance = min(1, max(0, (time - card.start) / 0.34))
+            let easedEntrance = entrance * entrance * (3 - 2 * entrance)
+            let scale = 0.94 + 0.06 * easedEntrance
+            cardImage = cardImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            cardImage = cardImage.applyingFilter("CIColorMatrix", parameters: [
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity)
+            ]).cropped(to: cardImage.extent)
+            let extent = cardImage.extent
+            let x = outputRect.width * CGFloat(max(0.04, min(0.96, card.x))) - extent.width / 2
+            let y = outputRect.height * CGFloat(1 - max(0.04, min(0.96, card.y))) - extent.height / 2 + (1 - easedEntrance) * 12
+            canvas = cardImage.transformed(by: CGAffineTransform(translationX: x, y: y)).composited(over: canvas)
+        }
+        return canvas
     }
 
     private func applyClipTransition(to input: CIImage, at time: Double, model: StudioRenderModel, outputRect: CGRect) -> CIImage {
@@ -1282,6 +1309,104 @@ private enum RenderBitmaps {
                 NSGraphicsContext.saveGraphicsState()
                 NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
                 (trimmed as NSString).draw(at: NSPoint(x: 22, y: 14), withAttributes: attributes)
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            return rep.flatMap { CIImage(bitmapImageRep: $0) }
+        }
+    }
+
+    static func titleCardImage(card: TitleCardSegment, outputWidth: CGFloat) -> CIImage? {
+        let title = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let subtitle = card.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+        let key = "title-card-\(card.template.rawValue)-\(Int(outputWidth))-\(card.size)-\(card.accentHex)-\(title)-\(subtitle)"
+        return cached(key) {
+            let scale = CGFloat(max(0.55, min(2.2, card.size)))
+            let titleSize = max(22, outputWidth * 0.045 * scale)
+            let subtitleSize = max(13, outputWidth * 0.019 * scale)
+            let accent = ciColor(hex: card.accentHex)
+            let accentCG = CGColor(red: accent.red, green: accent.green, blue: accent.blue, alpha: 1)
+            let titleFont: NSFont
+            switch card.template {
+            case .bold, .intro: titleFont = NSFont.systemFont(ofSize: titleSize * (card.template == .bold ? 1.18 : 1.08), weight: .heavy)
+            case .minimal: titleFont = NSFont.systemFont(ofSize: titleSize * 0.92, weight: .semibold)
+            default: titleFont = NSFont.systemFont(ofSize: titleSize, weight: .bold)
+            }
+            let subtitleFont = NSFont.systemFont(ofSize: subtitleSize, weight: .medium)
+            let titleColor: NSColor = .white
+            let subtitleColor = NSColor(white: 0.88, alpha: 1)
+            let titleAttributes: [NSAttributedString.Key: Any] = [.font: titleFont, .foregroundColor: titleColor]
+            let subtitleAttributes: [NSAttributedString.Key: Any] = [.font: subtitleFont, .foregroundColor: subtitleColor]
+            let titleMeasured = (title as NSString).size(withAttributes: titleAttributes)
+            let subtitleMeasured = subtitle.isEmpty ? .zero : (subtitle as NSString).size(withAttributes: subtitleAttributes)
+            let horizontalPadding = titleSize * (card.template == .minimal ? 0.25 : 0.72)
+            let verticalPadding = titleSize * (card.template == .minimal ? 0.18 : 0.48)
+            let contentWidth = max(titleMeasured.width, subtitleMeasured.width)
+            let width = ceil(min(outputWidth * 0.9, contentWidth + horizontalPadding * 2 + (card.template == .lowerThird ? titleSize * 0.32 : 0)))
+            let contentHeight = titleMeasured.height + (subtitle.isEmpty ? 0 : subtitleMeasured.height + subtitleSize * 0.44)
+            let height = ceil(contentHeight + verticalPadding * 2 + (card.template == .bold ? titleSize * 0.18 : 0))
+            let rep = bitmap(size: CGSize(width: max(8, width), height: max(8, height)))
+            draw(in: rep) { context, rect in
+                let pill = rect.insetBy(dx: 2, dy: 2)
+                let corner = min(22, pill.height * 0.22)
+                switch card.template {
+                case .glass:
+                    context.setFillColor(CGColor(gray: 1, alpha: 0.16))
+                    let path = CGPath(roundedRect: pill, cornerWidth: corner, cornerHeight: corner, transform: nil)
+                    context.addPath(path); context.fillPath()
+                    context.setStrokeColor(CGColor(gray: 1, alpha: 0.32)); context.setLineWidth(1.2)
+                    context.addPath(path); context.strokePath()
+                case .minimal:
+                    context.setFillColor(CGColor(gray: 0, alpha: 0.2))
+                    context.fill(CGRect(x: pill.minX, y: pill.minY, width: pill.width, height: max(3, titleSize * 0.08)))
+                case .bold, .intro, .outro, .centered:
+                    context.setFillColor(CGColor(red: 0.015, green: 0.02, blue: 0.05, alpha: card.template == .centered ? 0.76 : 0.86))
+                    let path = CGPath(roundedRect: pill, cornerWidth: corner, cornerHeight: corner, transform: nil)
+                    context.addPath(path); context.fillPath()
+                    context.setStrokeColor(CGColor(gray: 1, alpha: 0.13)); context.setLineWidth(1)
+                    context.addPath(path); context.strokePath()
+                case .lowerThird:
+                    context.setFillColor(CGColor(red: 0.015, green: 0.02, blue: 0.05, alpha: 0.82))
+                    let path = CGPath(roundedRect: pill, cornerWidth: corner, cornerHeight: corner, transform: nil)
+                    context.addPath(path); context.fillPath()
+                    context.setFillColor(accentCG)
+                    let bar = CGRect(x: pill.minX, y: pill.minY + corner * 0.35, width: max(5, titleSize * 0.13), height: pill.height - corner * 0.7)
+                    context.fill(bar)
+                }
+                if card.template == .intro || card.template == .outro || card.template == .bold {
+                    context.setStrokeColor(accentCG)
+                    context.setLineWidth(max(3, titleSize * 0.07))
+                    context.setLineCap(.round)
+                    let lineWidth = min(pill.width * 0.32, titleMeasured.width * 0.68)
+                    let lineX = pill.midX - lineWidth / 2
+                    context.move(to: CGPoint(x: lineX, y: pill.minY + verticalPadding * 0.36))
+                    context.addLine(to: CGPoint(x: lineX + lineWidth, y: pill.minY + verticalPadding * 0.36))
+                    context.strokePath()
+                }
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+                let titleX: CGFloat
+                if card.template == .lowerThird {
+                    titleX = pill.minX + horizontalPadding + titleSize * 0.18
+                } else if card.template == .minimal {
+                    titleX = pill.minX + horizontalPadding * 0.35
+                } else {
+                    titleX = pill.midX - titleMeasured.width / 2
+                }
+                var textY = pill.maxY - verticalPadding - titleMeasured.height
+                (title as NSString).draw(at: NSPoint(x: titleX, y: textY), withAttributes: titleAttributes)
+                if !subtitle.isEmpty {
+                    textY -= subtitleMeasured.height + subtitleSize * 0.42
+                    let subtitleX: CGFloat
+                    if card.template == .lowerThird {
+                        subtitleX = titleX
+                    } else if card.template == .minimal {
+                        subtitleX = titleX
+                    } else {
+                        subtitleX = pill.midX - subtitleMeasured.width / 2
+                    }
+                    (subtitle as NSString).draw(at: NSPoint(x: subtitleX, y: textY), withAttributes: subtitleAttributes)
+                }
                 NSGraphicsContext.restoreGraphicsState()
             }
             return rep.flatMap { CIImage(bitmapImageRep: $0) }

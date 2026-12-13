@@ -11,7 +11,7 @@ Current validation coverage:
 ```text
 capture-drawing-converter ok
 click-sound-styles ok (8 synthesized styles non-silent/distinct)
-mcp-surface ok (118 tools, 0 missing of 78)
+mcp-surface ok (121 tools, 0 missing of 78)
 camera-sync ok (audiovisual-transient, offset 0.292s)
 semantic-hover ok (control-shaped component, center/confidence metadata)
 project-package ok
@@ -20,6 +20,7 @@ annotations/cursor-style-library ok
 timeline-mutations ok
 ocr-search ok (3 matches)
 playback-frame ok
+title-cards ok (lower-third persisted and rendered)
 cursor-spotlight ok (corner dimming verified)
 clip-transition ok (dip-to-black boundary dimming verified)
 device-frame-motion ok (orbit transform changed composed frame)
@@ -100,6 +101,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Local/self-hosted share links | implemented and smoke-tested |
 | Team/custom presets | local + self-hosted sync implemented |
 | Shape/freehand annotations | text/arrow/line/rectangle/ellipse/freehand/spotlight persistence and composed rendering smoke-tested |
+| Branded title cards | intro/lower-third/outro UI, template/accent/subtitle/dim editing, preview rendering, save/reopen persistence and lower-third smoke rendering verified |
 | Push-to-talk | implemented for microphone capture through real-time key-state sample gating; physical microphone validation still required |
 | Capture-time drawing/privacy | pen/rectangle/arrow/privacy/spotlight controls implemented as editable telemetry; pure converter runtime-tested; live capture manually verified after normal macOS Screen Recording permission grant |
 | Smart vertical reframing | implemented; 720×1280 smoke frame and left/right action-focus crops visually verified |

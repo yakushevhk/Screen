@@ -31,10 +31,11 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Hardware-accelerated MP4/H.264, HEVC, ProRes MOV, WebM/VP9, APNG, GIF and SRT export with aspect/resolution/fps/bitrate/keyframe controls, true two-pass x264 quality mode and shared-composition batch export
 - Portable `.openstudio` project packages
 - Local-network sharing, self-hosted share/preset server, configurable webhook destinations and executable upload plugins
+- Branded intro, lower-third, centered, glass, bold and outro title cards with accent colors/subtitles/backdrop dimming
 - Text, arrow, line, rectangle, ellipse, freehand and spotlight annotations with timing, fades and editable geometry
 - Smart vertical reframing that follows cursor/action telemetry for 9:16 social exports
 - Timed recording, push-to-talk microphone gating, capture-time pen/rectangle/arrow/privacy-blur/spotlight drawing, capture resolution scaling and H.264/HEVC capture-quality controls
-- stdio MCP/agent automation with 118 tools
+- stdio MCP/agent automation with 121 tools
 
 ## Screenshots
 
@@ -67,6 +68,14 @@ Device frames can stay flat for classic product demos or use rotation/yaw/pitch 
 | Canvas/device regression | Real MP4 export completed | Save overwrite behavior |
 | --- | --- | --- |
 | ![Canvas regression](assets/screenshots/release-canvas-regression.png) | ![Export completed](assets/screenshots/release-export-complete.png) | ![Save overwrite](assets/screenshots/save-overwrite.png) |
+
+### Branded title cards
+
+| Intro template | Lower-third and outro templates | Inspector controls |
+| --- | --- | --- |
+| ![Intro title card](assets/screenshots/title-card-intro.png) | ![Lower-third and outro title cards](assets/screenshots/title-card-lower-outro.png) | ![Title card controls](assets/screenshots/title-card-controls.png) |
+
+Title cards are editable timeline segments rather than flattened video. Intro/outro templates can dim the underlying frame, while lower-third, centered, minimal, glass and bold templates carry title/subtitle/accent-color/placement/size controls through preview, export, project packages and MCP automation.
 
 ### Clip transitions
 

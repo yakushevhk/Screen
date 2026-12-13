@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Branded title cards: editable intro, lower-third, centered, minimal, glass, bold and outro templates with subtitle/accent/placement/backdrop-dim controls, deterministic preview/export rendering, project persistence and MCP automation
+
 ## 0.4.0 — cinematic delivery, semantic hover and release-candidate regression fixes
 
 - Application bundle metadata corrected to report release version 0.4.0

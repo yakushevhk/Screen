@@ -10,7 +10,7 @@ The server speaks JSON-RPC over stdio with `Content-Length` headers. A small dep
 
 ## Surface
 
-The server currently exposes **118 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
+The server currently exposes **121 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
 
 Major groups:
 
@@ -53,6 +53,21 @@ finally:
 ```
 
 ## Useful automation operations
+
+### Title cards
+
+`title_card_add`, `title_card_update` and `title_card_remove` manage branded overlay cards. Fields are `template` (`intro`, `outro`, `lowerThird`, `centered`, `minimal`, `glass`, `bold`), `title`, `subtitle`, `start`, `end`, normalized `x`/`y`, `size`, `accentHex` and `dim` for intro/outro backdrop shading. Example:
+
+```python
+client.tool("title_card_add", {
+    "projectPath": "/tmp/demo.openstudio",
+    "template": "lowerThird",
+    "start": 0.4, "end": 3.0,
+    "title": "New editor workflow",
+    "subtitle": "Native Swift build",
+    "accentHex": "#FFD166"
+})
+```
 
 ### Cursor artwork
 

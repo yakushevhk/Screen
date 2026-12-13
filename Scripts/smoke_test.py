@@ -277,6 +277,19 @@ def main():
         require(frame_path.exists() and frame_path.stat().st_size > 1000, "playback frame was not captured")
         print("playback-frame ok")
 
+        client.tool("title_card_add", {
+            "projectPath": str(project), "template": "lowerThird", "start": 0.2, "end": 1.1,
+            "title": "Smoke title", "subtitle": "Branded lower third", "accentHex": "#FFD166",
+        }, 10)
+        contents = json.loads(client.tool("project_get_contents", {"projectPath": str(project)}))
+        require(any(card.get("template") == "lowerThird" and card.get("title") == "Smoke title" for card in contents.get("titleCards", [])), "title card was not saved")
+        title_frame = work / "title-card-frame.png"
+        client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.65, "outputPath": str(title_frame)}, 20)
+        require(title_frame.exists() and title_frame.read_bytes() != frame_path.read_bytes(), "title card had no visual effect")
+        client.tool("title_card_update", {"projectPath": str(project), "index": 0, "subtitle": "Updated subtitle"}, 10)
+        client.tool("title_card_update", {"projectPath": str(project), "index": 0, "subtitle": "Branded lower third"}, 10)
+        print("title-cards ok (lower-third persisted and rendered)")
+
         client.tool("project_config_update", {
             "projectPath": str(project), "cursorEmphasis": "spotlight",
             "cursorEmphasisRadius": 0.12, "cursorEmphasisDim": 0.5,

@@ -183,6 +183,9 @@ enum MCPServer {
             ["name": "cursor_add", "description": "Add a cursor visibility/style segment", "inputSchema": schema(project, ["projectPath"])],
             ["name": "cursor_update", "description": "Update a cursor segment", "inputSchema": schema(project, ["projectPath"])],
             ["name": "cursor_remove", "description": "Remove a cursor segment", "inputSchema": schema(project, ["projectPath"])],
+            ["name": "title_card_add", "description": "Add a branded intro, lower-third or outro title card", "inputSchema": schema(project, ["projectPath"])],
+            ["name": "title_card_update", "description": "Update a branded title card", "inputSchema": schema(project, ["projectPath"])],
+            ["name": "title_card_remove", "description": "Remove a branded title card", "inputSchema": schema(project, ["projectPath"])],
             ["name": "annotation_add", "description": "Add a text, arrow or spotlight annotation", "inputSchema": schema(project, ["projectPath"])],
             ["name": "annotation_update", "description": "Update an annotation segment", "inputSchema": schema(project, ["projectPath"])],
             ["name": "annotation_remove", "description": "Remove an annotation segment", "inputSchema": schema(project, ["projectPath"])],
@@ -245,6 +248,7 @@ enum MCPServer {
                 "layouts": document.cameraLayouts.count,
                 "masks": document.masks.count,
                 "captions": document.captions.count,
+                "titleCards": document.titleCards.count,
                 "audioSegments": document.audioSegments.count,
                 "transcriptWords": document.transcript.count,
                 "interactionEvents": document.interactionEvents.count
@@ -814,6 +818,48 @@ enum MCPServer {
                 guard let index = itemIndex(in: document.cursorSegments, arguments: arguments) else { throw MCPError.failed("Cursor segment not found") }
                 document.cursorSegments.remove(at: index)
                 return "Cursor segment removed"
+            }
+        case "title_card_add":
+            return try mutateProject(arguments) { document in
+                let start = numberValue(arguments["start"]) ?? 0
+                var card = TitleCardSegment(
+                    start: start,
+                    end: numberValue(arguments["end"]) ?? start + 3,
+                    title: arguments["title"] as? String ?? "Title",
+                    subtitle: arguments["subtitle"] as? String ?? "",
+                    template: TitleCardTemplate(rawValue: arguments["template"] as? String ?? "lowerThird") ?? .lowerThird,
+                    x: numberValue(arguments["x"]) ?? 0.5,
+                    y: numberValue(arguments["y"]) ?? 0.72,
+                    size: numberValue(arguments["size"]) ?? 1,
+                    accentHex: arguments["accentHex"] as? String ?? "#5E7CFF",
+                    dim: numberValue(arguments["dim"]) ?? 0.42
+                )
+                if card.end <= card.start { card.end = card.start + 0.5 }
+                document.titleCards.append(card)
+                document.titleCards.sort { $0.start < $1.start }
+                return "Title card added"
+            }
+        case "title_card_update":
+            return try mutateProject(arguments) { document in
+                guard let index = itemIndex(in: document.titleCards, arguments: arguments) else { throw MCPError.failed("Title card not found") }
+                if let value = numberValue(arguments["start"]) { document.titleCards[index].start = value }
+                if let value = numberValue(arguments["end"]) { document.titleCards[index].end = value }
+                if let value = arguments["title"] as? String { document.titleCards[index].title = value }
+                if let value = arguments["subtitle"] as? String { document.titleCards[index].subtitle = value }
+                if let value = arguments["template"] as? String, let template = TitleCardTemplate(rawValue: value) { document.titleCards[index].template = template }
+                if let value = numberValue(arguments["x"]) { document.titleCards[index].x = value }
+                if let value = numberValue(arguments["y"]) { document.titleCards[index].y = value }
+                if let value = numberValue(arguments["size"]) { document.titleCards[index].size = value }
+                if let value = arguments["accentHex"] as? String { document.titleCards[index].accentHex = value }
+                if let value = numberValue(arguments["dim"]) { document.titleCards[index].dim = value }
+                document.titleCards.sort { $0.start < $1.start }
+                return "Title card updated"
+            }
+        case "title_card_remove":
+            return try mutateProject(arguments) { document in
+                guard let index = itemIndex(in: document.titleCards, arguments: arguments) else { throw MCPError.failed("Title card not found") }
+                document.titleCards.remove(at: index)
+                return "Title card removed"
             }
         case "annotation_add":
             return try mutateProject(arguments) { document in

@@ -382,6 +382,7 @@ enum CompositionEngine {
             cameraLayouts: document.cameraLayouts,
             masks: document.masks,
             captions: document.captions,
+            titleCards: document.titleCards,
             annotations: document.annotations,
             shortcuts: document.shortcuts,
             cursorSegments: document.cursorSegments,

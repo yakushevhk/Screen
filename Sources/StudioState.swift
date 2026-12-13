@@ -19,6 +19,7 @@ final class StudioState: ObservableObject {
     @Published var cameraLayouts: [CameraLayout] = []
     @Published var masks: [MaskSegment] = []
     @Published var captions: [CaptionSegment] = []
+    @Published var titleCards: [TitleCardSegment] = []
     @Published var annotations: [AnnotationSegment] = []
     @Published var shortcuts: [ShortcutOverlay] = []
     @Published var cursorSegments: [CursorSegment] = []
@@ -201,6 +202,7 @@ final class StudioState: ObservableObject {
             cameraLayouts: cameraLayouts,
             masks: masks,
             captions: captions,
+            titleCards: titleCards,
             annotations: annotations,
             shortcuts: shortcuts,
             cursorSegments: cursorSegments,
@@ -352,6 +354,7 @@ final class StudioState: ObservableObject {
         cameraLayouts = document.cameraLayouts
         masks = document.masks
         captions = document.captions
+        titleCards = document.titleCards
         annotations = document.annotations
         shortcuts = document.shortcuts
         cursorSegments = document.cursorSegments
@@ -1129,6 +1132,31 @@ final class StudioState: ObservableObject {
         annotations.append(annotation)
         annotations.sort { $0.start < $1.start }
         statusMessage = "Annotation added."
+    }
+
+    func addTitleCard(template: TitleCardTemplate = .lowerThird) {
+        guard canEdit else { return }
+        checkpoint()
+        let start = template == .outro ? max(0, duration - 2.6) : min(currentTime, max(0, duration - 0.1))
+        let end = template == .outro ? duration : min(duration, start + (template == .intro ? 2.8 : 3.2))
+        let card = TitleCardSegment(
+            start: start,
+            end: max(start + 0.5, end),
+            title: template == .outro ? "Thanks for watching" : template == .intro ? "Product walkthrough" : "Title",
+            subtitle: template == .lowerThird ? "Add a concise subtitle" : "",
+            template: template,
+            x: template == .lowerThird ? 0.28 : 0.5,
+            y: template == .lowerThird ? 0.78 : 0.5,
+            size: template == .intro || template == .outro ? 1.08 : 1
+        )
+        titleCards.append(card)
+        titleCards.sort { $0.start < $1.start }
+        statusMessage = "Title card added."
+    }
+
+    func removeTitleCard(_ id: UUID) {
+        checkpoint()
+        titleCards.removeAll { $0.id == id }
     }
 
     func updateAnnotation(_ id: UUID, _ mutate: (inout AnnotationSegment) -> Void) {

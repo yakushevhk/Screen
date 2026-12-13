@@ -394,6 +394,67 @@ struct CaptionSegment: Identifiable, Codable, Hashable {
     }
 }
 
+
+enum TitleCardTemplate: String, Codable, Hashable, CaseIterable {
+    case intro
+    case outro
+    case lowerThird
+    case centered
+    case minimal
+    case glass
+    case bold
+}
+
+struct TitleCardSegment: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var title: String
+    var subtitle: String = ""
+    var template: TitleCardTemplate = .lowerThird
+    var x: Double = 0.5
+    var y: Double = 0.72
+    var size: Double = 1
+    var accentHex: String = "#5E7CFF"
+    var dim: Double = 0.42
+
+    enum CodingKeys: String, CodingKey { case id, start, end, title, subtitle, template, x, y, size, accentHex, dim }
+
+    init(id: UUID = UUID(), start: Double, end: Double, title: String, subtitle: String = "", template: TitleCardTemplate = .lowerThird, x: Double = 0.5, y: Double = 0.72, size: Double = 1, accentHex: String = "#5E7CFF", dim: Double = 0.42) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.title = title
+        self.subtitle = subtitle
+        self.template = template
+        self.x = x
+        self.y = y
+        self.size = size
+        self.accentHex = accentHex
+        self.dim = dim
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try container.decodeIfPresent(Double.self, forKey: .start) ?? 0
+        end = try container.decodeIfPresent(Double.self, forKey: .end) ?? 0
+        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        subtitle = try container.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
+        template = try container.decodeIfPresent(TitleCardTemplate.self, forKey: .template) ?? .lowerThird
+        x = try container.decodeIfPresent(Double.self, forKey: .x) ?? 0.5
+        y = try container.decodeIfPresent(Double.self, forKey: .y) ?? 0.72
+        size = try container.decodeIfPresent(Double.self, forKey: .size) ?? 1
+        accentHex = try container.decodeIfPresent(String.self, forKey: .accentHex) ?? "#5E7CFF"
+        dim = try container.decodeIfPresent(Double.self, forKey: .dim) ?? 0.42
+    }
+
+    func opacity(at time: Double) -> Double {
+        let fade = min(0.34, max(0.08, (end - start) / 4))
+        return max(0, min(1, min((time - start) / fade, (end - time) / fade)))
+    }
+}
+
 struct ShortcutOverlay: Identifiable, Codable, Hashable {
     var id = UUID()
     var start: Double
@@ -771,6 +832,7 @@ struct ProjectDocument: Codable {
     var cameraLayouts: [CameraLayout]
     var masks: [MaskSegment]
     var captions: [CaptionSegment]
+    var titleCards: [TitleCardSegment]
     var annotations: [AnnotationSegment]
     var shortcuts: [ShortcutOverlay]
     var cursorSegments: [CursorSegment]
@@ -789,6 +851,7 @@ struct ProjectDocument: Codable {
         cameraLayouts: [CameraLayout] = [],
         masks: [MaskSegment] = [],
         captions: [CaptionSegment] = [],
+        titleCards: [TitleCardSegment] = [],
         annotations: [AnnotationSegment] = [],
         shortcuts: [ShortcutOverlay] = [],
         cursorSegments: [CursorSegment] = [],
@@ -806,6 +869,7 @@ struct ProjectDocument: Codable {
         self.cameraLayouts = cameraLayouts
         self.masks = masks
         self.captions = captions
+        self.titleCards = titleCards
         self.annotations = annotations
         self.shortcuts = shortcuts
         self.cursorSegments = cursorSegments
@@ -816,7 +880,7 @@ struct ProjectDocument: Codable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case version, mediaPath, trimStart, trimEnd, clips, zooms, cameraLayouts, masks, captions, annotations, shortcuts, cursorSegments, audioSegments, transcript, interactionEvents, settings
+        case version, mediaPath, trimStart, trimEnd, clips, zooms, cameraLayouts, masks, captions, titleCards, annotations, shortcuts, cursorSegments, audioSegments, transcript, interactionEvents, settings
     }
 
     init(from decoder: Decoder) throws {
@@ -830,6 +894,7 @@ struct ProjectDocument: Codable {
         cameraLayouts = try container.decodeIfPresent([CameraLayout].self, forKey: .cameraLayouts) ?? []
         masks = try container.decodeIfPresent([MaskSegment].self, forKey: .masks) ?? []
         captions = try container.decodeIfPresent([CaptionSegment].self, forKey: .captions) ?? []
+        titleCards = try container.decodeIfPresent([TitleCardSegment].self, forKey: .titleCards) ?? []
         annotations = try container.decodeIfPresent([AnnotationSegment].self, forKey: .annotations) ?? []
         shortcuts = try container.decodeIfPresent([ShortcutOverlay].self, forKey: .shortcuts) ?? []
         cursorSegments = try container.decodeIfPresent([CursorSegment].self, forKey: .cursorSegments) ?? []

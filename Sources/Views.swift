@@ -185,6 +185,7 @@ struct LeftRail: View {
                 RailButton(icon: "cursorarrow", title: "Cursor", subtitle: "Style/hide range", active: false, action: { state.addCursorSegment() }).disabled(!state.canEdit)
                 RailButton(icon: "text.bubble", title: "Caption", subtitle: "Add text", active: false, action: state.addCaption).disabled(!state.canEdit)
                 RailButton(icon: "keyboard", title: "Keys", subtitle: "Shortcut overlay", active: false, action: state.addShortcutOverlay).disabled(!state.canEdit)
+                RailButton(icon: "rectangle.and.text.magnifyingglass", title: "Title", subtitle: "Intro/outro card", active: false, action: { state.addTitleCard(template: .lowerThird) }).disabled(!state.canEdit)
                 RailButton(icon: "text.bubble.fill", title: "Callout", subtitle: "Text annotation", active: false, action: { state.addAnnotation(kind: .text) }).disabled(!state.canEdit)
                 RailButton(icon: "arrow.up.right", title: "Arrow", subtitle: "Point at UI", active: false, action: { state.addAnnotation(kind: .arrow) }).disabled(!state.canEdit)
                 RailButton(icon: "light.max", title: "Spotlight", subtitle: "Focus region", active: false, action: { state.addAnnotation(kind: .spotlight) }).disabled(!state.canEdit)
@@ -700,6 +701,7 @@ struct InspectorView: View {
                 CameraInspector()
                 MaskInspector()
                 CursorInspector()
+                TitleCardInspector()
                 AnnotationInspector()
                 ShortcutInspector()
                 CaptionInspector()
@@ -1178,6 +1180,49 @@ struct CursorInspector: View {
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
                 }
                 Button("Apply cursor") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
+            }
+        }
+    }
+}
+
+struct TitleCardInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Title cards") {
+            HStack {
+                Button("Intro") { state.addTitleCard(template: .intro) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+                Button("Lower") { state.addTitleCard(template: .lowerThird) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+                Button("Outro") { state.addTitleCard(template: .outro) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+            }
+            if state.titleCards.isEmpty {
+                EmptyInspectorText("No branded intro, lower-third or outro cards yet.")
+            } else {
+                ForEach($state.titleCards) { $card in
+                    VStack(alignment: .leading, spacing: 8) {
+                        InspectorItemHeader(icon: "rectangle.and.text.magnifyingglass", color: orange, title: "\(formatTime(card.start)) – \(formatTime(card.end))") {
+                            state.removeTitleCard(card.id)
+                        }
+                        Picker("Template", selection: $card.template) {
+                            ForEach(TitleCardTemplate.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        TextField("Title", text: $card.title)
+                            .textFieldStyle(.roundedBorder)
+                        TextField("Subtitle", text: $card.subtitle)
+                            .textFieldStyle(.roundedBorder)
+                        ColorField(title: "Accent", hex: $card.accentHex)
+                        SliderRow(title: "Start", value: $card.start, range: 0...max(state.duration, 0.01))
+                        SliderRow(title: "End", value: $card.end, range: 0...max(state.duration, 0.01))
+                        SliderRow(title: "X", value: $card.x, range: 0...1)
+                        SliderRow(title: "Y", value: $card.y, range: 0...1)
+                        SliderRow(title: "Size", value: $card.size, range: 0.55...2.2)
+                        if card.template == .intro || card.template == .outro {
+                            SliderRow(title: "Backdrop dim", value: $card.dim, range: 0...0.86)
+                        }
+                    }
+                    .padding(9)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                }
+                Button("Apply title cards") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
             }
         }
     }

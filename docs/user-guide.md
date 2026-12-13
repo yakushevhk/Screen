@@ -120,7 +120,18 @@ Important controls:
 - **Stay inside recording** clamps the zoom window to source content.
 - **Transition in/out** can be overridden per zoom; zero uses the automatic cinematic duration.
 
-## 8. Clip transitions, annotations and privacy
+## 8. Branded title cards
+
+Use **Title** in the left rail or the **Title cards** inspector for ready-made open-source branding templates:
+
+- **Intro** — centered product/walkthrough card with dimmed backdrop and accent underline.
+- **Lower third** — compact speaker/product label with an accent rail, title and subtitle.
+- **Outro** — closing card timed near the end of the project.
+- **Centered, minimal, glass and bold** — additional looks for chapter breaks and social edits.
+
+Cards have editable start/end, position, scale, accent color and (for intro/outro) backdrop dimming. They remain vector-rendered overlay metadata in `.openstudio` packages rather than baked pixels, so they can be edited after recording and are composited identically in preview and export. Use **Apply title cards** after changing numeric/text fields.
+
+## 9. Clip transitions, annotations and privacy
 
 Multi-clip projects can use project-wide transitions from the Canvas inspector: **Cut**, **Dip to black**, **Flash** or **Blur**, plus a duration control. Transitions render symmetrically around each clip boundary in the same preview/export composition pipeline. Use short values (`0.2–0.45 s`) for product demos; longer blurs are better suited to chapter-like scene changes.
 
@@ -137,13 +148,13 @@ Text, arrow, line, rectangle, ellipse, freehand and spotlight annotations live o
 
 Annotations and masks are transformed by the same content geometry as the recording, including smart vertical reframing.
 
-## 9. Camera and audio polish
+## 10. Camera and audio polish
 
 Camera layouts can be overlay, fullscreen, split, hidden or person cutout. Vision face detection biases the crop toward the presenter. Use split mode for sections where the presenter is the primary subject and overlay mode during product demonstration.
 
 Audio tools include music/voiceover tracks, per-clip volume/fades, waveform inspection, click sounds and optional FFmpeg enhancement. Hardware validation still depends on the host Mac because some virtual machines do not expose camera or microphone devices.
 
-## 10. Export workflow
+## 11. Export workflow
 
 The Export inspector exposes concrete output parameters:
 
@@ -189,7 +200,7 @@ A plugin prints the resulting `https://` URL or a short status line to stdout. T
 
 Automation tools: `share_destination_list`, `share_destination_configure`, `share_destination_remove` and `share_upload_destination`.
 
-## 11. Smart vertical reframing
+## 12. Smart vertical reframing
 
 When the export aspect is vertical (`9:16`) and the source recording is landscape, **Smart vertical reframe** changes the export from a tiny letterboxed horizontal strip into a full-height social-video crop.
 
@@ -203,7 +214,7 @@ The renderer:
 
 Disable it when you want the traditional fit/letterboxed layout or when the recording is already vertical. For best results, enable cursor smoothing and avoid extremely large padding.
 
-## 12. Recommended quality recipes
+## 13. Recommended quality recipes
 
 ### Product demo for YouTube/website
 
@@ -232,7 +243,7 @@ Disable it when you want the traditional fit/letterboxed layout or when the reco
 - quality: balanced/high; Studio is slower but cleaner
 - keep duration short; GIF files grow quickly
 
-## 12. Automation quick start
+## 14. Automation quick start
 
 Run the agent/MCP server:
 
@@ -270,7 +281,7 @@ client.close()
 
 The server exposes 118 tools. See [mcp.md](mcp.md) and [Scripts/mcp_client.py](../Scripts/mcp_client.py).
 
-## 13. Verification workflow
+## 15. Verification workflow
 
 Before distributing a build:
 
@@ -281,7 +292,7 @@ python3 Scripts/smoke_test.py
 
 The smoke test validates capture-independent editor/export systems, exact MCP surface coverage, automatic zooms, annotations, custom cursor packaging/rendering, smart vertical output dimensions, batch MP4+HEVC export, chapter sidecars and self-hosted sharing. On physical hardware, additionally perform the manual checklist in [verification.md](verification.md): real display/window/area capture, microphone, camera, permissions, pause/resume and long recording stability.
 
-## 14. Troubleshooting
+## 16. Troubleshooting
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |

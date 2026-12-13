@@ -1,5 +1,9 @@
 # Open Studio Native
 
+[![build](https://github.com/yakushevhk/Screen/actions/workflows/build.yml/badge.svg)](https://github.com/yakushevhk/Screen/actions/workflows/build.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-black.svg)](docs/architecture.md)
+
 **Open-source native macOS screen recorder and polished video editor written in Swift/SwiftUI.**
 
 Open Studio Native is an independent, clean-room reconstruction of the Screen Studio-style workflow: capture a display/window/area with cursor and keyboard context, edit the timeline visually, add cinematic zooms/captions/camera layouts/privacy masks, then export or share the result.
@@ -52,6 +56,10 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 ```bash
 brew install ffmpeg whisper-cpp
 ```
+
+## Download
+
+Prebuilt macOS app archives are published on the [Releases](https://github.com/yakushevhk/Screen/releases) page when available. They are locally signed rather than notarized; building from source below is the recommended path, and macOS may require right-click → Open for a downloaded prebuilt app.
 
 ## Build and run
 

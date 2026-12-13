@@ -72,6 +72,13 @@ When a device frame is enabled, three extra presentation controls are available:
 
 The transform is rendered by Core Image in the actual preview/export composition, not by a separate marketing-image path. Recording content, device frame, cursor, masks and annotations move together; captions and keyboard overlays remain stable interface-level overlays. Use the built-in **Presentation** visual preset as a starting point, then reduce yaw/pitch if the angled screen crops too aggressively. Large perspective values are cinematic but can make small UI text harder to read; for dense product demos use flat frames or subtle values such as rotation `-4…-8`, yaw `0.2…0.45` and pitch `0.1…0.25`.
 
+
+### One-click visual presets
+
+The Canvas preset picker contains twelve original coordinated looks. They intentionally adjust more than wallpaper: a preset can coordinate background style/colors, padding/radius/shadow, browser or device chrome, presentation motion, cursor scale/emphasis, click effect color/sound and clip-transition style. This mirrors the polished one-click workflow of commercial recorders while keeping every element editable afterward.
+
+Built-in families include the original Studio/Clean/Social/Minimal/Presentation/Warm looks plus Paper Docs, Neon Launch, Forest Webinar, Mono Minimal, Waves Creator and Orbit Launch. Switching presets deterministically resets only this preset-owned visual subset; transcript, captions, masks, zooms, clips and export dimensions are not rewritten. Use **Save preset** after refining a built-in look if you want a reusable custom brand preset.
+
 ## 6. Cursor system
 
 The cursor is not merely baked into the recording. It is captured as telemetry and re-rendered during preview/export.

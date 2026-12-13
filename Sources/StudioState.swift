@@ -1717,73 +1717,7 @@ final class StudioState: ObservableObject {
 
     func applyVisualPreset(_ preset: String) {
         checkpoint()
-        settings.visualPreset = preset
-        settings.deviceFrameRotation = 0
-        settings.deviceFrameYaw = 0
-        settings.deviceFramePitch = 0
-        settings.deviceFrameMotion = "none"
-        switch preset {
-        case "clean-light":
-            settings.backgroundHex = "#F4F1EA"
-            settings.backgroundGradientHex = "#C9D7F2"
-            settings.backgroundStyle = .gradient
-            settings.backgroundImagePath = nil
-            settings.deviceFrame = .browser
-            settings.padding = 86
-            settings.cornerRadius = 18
-            settings.shadow = 0.24
-        case "social-bold":
-            settings.backgroundHex = "#21002E"
-            settings.backgroundGradientHex = "#FF3D68"
-            settings.backgroundStyle = .mesh
-            settings.backgroundImagePath = nil
-            settings.deviceFrame = .none
-            settings.padding = 110
-            settings.cornerRadius = 42
-            settings.shadow = 0.5
-        case "minimal":
-            settings.backgroundHex = "#0B0B0D"
-            settings.backgroundGradientHex = "#0B0B0D"
-            settings.backgroundStyle = .solid
-            settings.backgroundImagePath = nil
-            settings.deviceFrame = .none
-            settings.padding = 42
-            settings.cornerRadius = 8
-            settings.shadow = 0
-        case "presentation":
-            settings.backgroundHex = "#061522"
-            settings.backgroundGradientHex = "#123D63"
-            settings.backgroundStyle = .ocean
-            settings.backgroundImagePath = nil
-            settings.deviceFrame = .macBook
-            settings.padding = 96
-            settings.cornerRadius = 24
-            settings.shadow = 0.4
-            settings.deviceFrameRotation = -6
-            settings.deviceFrameYaw = 0.32
-            settings.deviceFramePitch = 0.12
-            settings.deviceFrameMotion = "float"
-            settings.deviceFrameMotionAmount = 0.28
-            settings.deviceFrameMotionSpeed = 0.24
-        case "warm-sunset":
-            settings.backgroundHex = "#2A0E24"
-            settings.backgroundGradientHex = "#D9506A"
-            settings.backgroundStyle = .sunset
-            settings.backgroundImagePath = nil
-            settings.deviceFrame = .none
-            settings.padding = 82
-            settings.cornerRadius = 34
-            settings.shadow = 0.38
-        default:
-            settings.backgroundHex = "#101014"
-            settings.backgroundGradientHex = "#1D2240"
-            settings.backgroundStyle = .aurora
-            settings.backgroundImagePath = nil
-            settings.deviceFrame = .none
-            settings.padding = 72
-            settings.cornerRadius = 28
-            settings.shadow = 0.36
-        }
+        settings.applyVisualPresetLook(preset)
         statusMessage = "Visual preset applied."
         refreshComposition()
     }

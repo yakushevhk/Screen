@@ -841,6 +841,12 @@ struct CanvasInspector: View {
                 Text("Minimal").tag("minimal")
                 Text("Presentation").tag("presentation")
                 Text("Warm sunset").tag("warm-sunset")
+                Text("Paper docs").tag("paper-docs")
+                Text("Neon launch").tag("neon-launch")
+                Text("Forest webinar").tag("forest-webinar")
+                Text("Mono minimal").tag("mono-minimal")
+                Text("Waves creator").tag("waves-creator")
+                Text("Orbit launch").tag("orbit-launch")
             }
             HStack {
                 Button("Save preset", action: state.saveCurrentSettingsAsPreset).buttonStyle(StudioButtonStyle(compact: true))

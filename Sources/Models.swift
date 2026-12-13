@@ -828,6 +828,204 @@ struct ProjectSettings: Codable, Hashable {
     }
 }
 
+
+extension ProjectSettings {
+    /// Applies a complete, original visual look in one action.
+    ///
+    /// The presets are intentionally more than background swatches: commercial
+    /// screen-recording products make their strongest first impression through
+    /// coordinated canvas, device, cursor, click and transition choices. This
+    /// method first resets the preset-owned subset to deterministic defaults so
+    /// switching between looks does not inherit stale styling, then applies the
+    /// selected look. Content-oriented settings such as captions, transcript,
+    /// masks, zooms and export dimensions are deliberately untouched.
+    mutating func applyVisualPresetLook(_ preset: String) {
+        visualPreset = preset
+        backgroundImagePath = nil
+        deviceFrameRotation = 0
+        deviceFrameYaw = 0
+        deviceFramePitch = 0
+        deviceFrameMotion = "none"
+        deviceFrameMotionAmount = 0.45
+        deviceFrameMotionSpeed = 0.35
+        cursorScale = 1.5
+        cursorEmphasis = "none"
+        cursorEmphasisRadius = 0.11
+        cursorEmphasisDim = 0.38
+        cursorEmphasisColorHex = "#FFD166"
+        clickEffectStyle = "ripple"
+        clickEffectColorHex = "#FFFFFF"
+        clickSoundsEnabled = false
+        clickSoundStyle = "soft"
+        clickSoundVolume = 0.8
+        clipTransitionStyle = "cut"
+        clipTransitionDuration = 0.35
+
+        switch preset {
+        case "clean-light":
+            backgroundHex = "#F4F1EA"
+            backgroundGradientHex = "#C9D7F2"
+            backgroundStyle = .gradient
+            deviceFrame = .browser
+            padding = 86
+            cornerRadius = 18
+            shadow = 0.24
+            cursorScale = 1.3
+            clickEffectColorHex = "#3D5AFE"
+        case "social-bold":
+            backgroundHex = "#21002E"
+            backgroundGradientHex = "#FF3D68"
+            backgroundStyle = .mesh
+            deviceFrame = .none
+            padding = 110
+            cornerRadius = 42
+            shadow = 0.5
+            cursorScale = 1.7
+            clickEffectStyle = "pulse"
+            clickEffectColorHex = "#FF8BCB"
+            clipTransitionStyle = "flash"
+            clipTransitionDuration = 0.28
+        case "minimal":
+            backgroundHex = "#0B0B0D"
+            backgroundGradientHex = "#0B0B0D"
+            backgroundStyle = .solid
+            deviceFrame = .none
+            padding = 42
+            cornerRadius = 8
+            shadow = 0
+            cursorScale = 1.18
+        case "presentation":
+            backgroundHex = "#061522"
+            backgroundGradientHex = "#123D63"
+            backgroundStyle = .ocean
+            deviceFrame = .macBook
+            padding = 96
+            cornerRadius = 24
+            shadow = 0.4
+            deviceFrameRotation = -6
+            deviceFrameYaw = 0.32
+            deviceFramePitch = 0.12
+            deviceFrameMotion = "float"
+            deviceFrameMotionAmount = 0.28
+            deviceFrameMotionSpeed = 0.24
+            cursorScale = 1.42
+            clipTransitionStyle = "fade"
+            clipTransitionDuration = 0.32
+        case "warm-sunset":
+            backgroundHex = "#2A0E24"
+            backgroundGradientHex = "#D9506A"
+            backgroundStyle = .sunset
+            deviceFrame = .none
+            padding = 82
+            cornerRadius = 34
+            shadow = 0.38
+            cursorScale = 1.45
+            clickEffectColorHex = "#FFB86B"
+        case "paper-docs":
+            backgroundHex = "#F7F3E8"
+            backgroundGradientHex = "#D8CBB1"
+            backgroundStyle = .paper
+            deviceFrame = .browser
+            padding = 92
+            cornerRadius = 16
+            shadow = 0.2
+            cursorScale = 1.24
+            clickEffectColorHex = "#7A5A2D"
+        case "neon-launch":
+            backgroundHex = "#020617"
+            backgroundGradientHex = "#00E5FF"
+            backgroundStyle = .neon
+            deviceFrame = .none
+            padding = 118
+            cornerRadius = 44
+            shadow = 0.55
+            cursorScale = 1.72
+            cursorEmphasis = "halo"
+            cursorEmphasisColorHex = "#00E5FF"
+            cursorEmphasisDim = 0.28
+            clickEffectStyle = "pulse"
+            clickEffectColorHex = "#7DF9FF"
+            clickSoundsEnabled = true
+            clickSoundStyle = "pop"
+            clipTransitionStyle = "flash"
+            clipTransitionDuration = 0.24
+        case "forest-webinar":
+            backgroundHex = "#071A12"
+            backgroundGradientHex = "#315C3E"
+            backgroundStyle = .forest
+            deviceFrame = .macBook
+            padding = 104
+            cornerRadius = 20
+            shadow = 0.32
+            deviceFrameMotion = "float"
+            deviceFrameMotionAmount = 0.16
+            deviceFrameMotionSpeed = 0.18
+            cursorScale = 1.35
+            clickEffectColorHex = "#B7E4A7"
+            clipTransitionStyle = "fade"
+            clipTransitionDuration = 0.36
+        case "mono-minimal":
+            backgroundHex = "#101010"
+            backgroundGradientHex = "#3B3B3B"
+            backgroundStyle = .monochrome
+            deviceFrame = .browser
+            padding = 54
+            cornerRadius = 8
+            shadow = 0.08
+            cursorScale = 1.16
+            cursorEmphasis = "spotlight"
+            cursorEmphasisDim = 0.24
+            clickEffectColorHex = "#FFFFFF"
+        case "waves-creator":
+            backgroundHex = "#071A33"
+            backgroundGradientHex = "#4B7BFF"
+            backgroundStyle = .waves
+            deviceFrame = .none
+            padding = 126
+            cornerRadius = 48
+            shadow = 0.45
+            cursorScale = 1.75
+            cursorEmphasis = "halo"
+            cursorEmphasisColorHex = "#7DDCFF"
+            cursorEmphasisDim = 0.22
+            clickEffectStyle = "pulse"
+            clickEffectColorHex = "#8AD7FF"
+            clickSoundsEnabled = true
+            clickSoundStyle = "tick"
+            clipTransitionStyle = "flash"
+            clipTransitionDuration = 0.3
+        case "orbit-launch":
+            backgroundHex = "#111318"
+            backgroundGradientHex = "#3D465A"
+            backgroundStyle = .studio
+            deviceFrame = .macBook
+            padding = 92
+            cornerRadius = 24
+            shadow = 0.42
+            deviceFrameRotation = -4
+            deviceFrameYaw = 0.24
+            deviceFramePitch = 0.1
+            deviceFrameMotion = "orbit"
+            deviceFrameMotionAmount = 0.42
+            deviceFrameMotionSpeed = 0.28
+            cursorScale = 1.5
+            clickEffectStyle = "pulse"
+            clickEffectColorHex = "#9AAEFF"
+            clipTransitionStyle = "blur"
+            clipTransitionDuration = 0.4
+        default:
+            visualPreset = "studio-dark"
+            backgroundHex = "#101014"
+            backgroundGradientHex = "#1D2240"
+            backgroundStyle = .aurora
+            deviceFrame = .none
+            padding = 72
+            cornerRadius = 28
+            shadow = 0.36
+        }
+    }
+}
+
 struct ProjectDocument: Codable {
     var version: Int = 2
     var mediaPath: String?

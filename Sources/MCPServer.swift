@@ -1565,7 +1565,12 @@ enum MCPServer {
         if let value = boolValue(arguments["exportGIFLoop"]) { settings.exportGIFLoop = value }
         if let value = boolValue(arguments["exportChaptersEnabled"]) { settings.exportChaptersEnabled = value }
         if let value = arguments["exportPreset"] as? String { settings.exportPreset = value }
-        if let value = arguments["visualPreset"] as? String { settings.visualPreset = value }
+        if let value = arguments["visualPreset"] as? String {
+            // Apply coordinated looks, not only the preset identifier. Keeping this
+            // logic in ProjectSettings makes automation and the SwiftUI canvas picker
+            // produce identical one-click results.
+            settings.applyVisualPresetLook(value)
+        }
         if let value = numberValue(arguments["cameraDelay"]) { settings.cameraDelay = max(-0.75, min(0.75, value)) }
         if let value = arguments["colorLUTPath"] as? String { settings.colorLUTPath = value.isEmpty ? nil : value }
         if let value = boolValue(arguments["microphoneEnabled"]) { settings.microphoneEnabled = value }

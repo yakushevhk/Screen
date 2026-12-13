@@ -163,3 +163,8 @@ Outputs are named `demo-mp4.mp4`, `demo-hevc.mp4`, `demo-webm.webm`, `demo-apng.
 - `OPENSTUDIO_SHARE_PLUGINS` — optional alternate executable share-plugin directory
 
 Prefer the Export inspector + Keychain token storage for interactive app use.
+
+
+## Visual presets
+
+`visualPreset` applies a coordinated built-in visual look (background/canvas/device/motion/cursor/click/transition styling), not merely a preset label. Available values include `studio-dark`, `clean-light`, `social-bold`, `minimal`, `presentation`, `warm-sunset`, `paper-docs`, `neon-launch`, `forest-webinar`, `mono-minimal`, `waves-creator` and `orbit-launch`.

@@ -363,6 +363,28 @@ def main():
         client.tool("project_config_update", {"projectPath": str(project), "backgroundStyle": "gradient"}, 10)
         print("stock-backgrounds ok (6 procedural styles rendered distinct frames)")
 
+        # One-click visual presets should produce coordinated deterministic looks rather
+        # than merely changing a label. Render every original preset look and inspect the
+        # strongest coordinated fields for two representative presets.
+        visual_preset_frames = []
+        visual_presets = ["paper-docs", "neon-launch", "forest-webinar", "mono-minimal", "waves-creator", "orbit-launch"]
+        for preset in visual_presets:
+            client.tool("project_config_update", {"projectPath": str(project), "visualPreset": preset}, 10)
+            preset_frame = work / f"visual-preset-{preset}.png"
+            client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.6, "outputPath": str(preset_frame)}, 20)
+            require(preset_frame.exists() and preset_frame.stat().st_size > 1000, f"visual preset {preset} did not render")
+            visual_preset_frames.append(preset_frame.read_bytes())
+        require(len(set(visual_preset_frames)) == len(visual_preset_frames), "one-click visual presets are not visually distinct")
+        document = json.loads(project_json.read_text())
+        require(document["settings"]["visualPreset"] == "orbit-launch", "visual preset was not persisted")
+        require(document["settings"]["deviceFrame"] == "macBook" and document["settings"]["deviceFrameMotion"] == "orbit", "orbit preset did not apply coordinated device motion")
+        require(document["settings"]["clipTransitionStyle"] == "blur", "orbit preset did not apply coordinated transition styling")
+        client.tool("project_config_update", {"projectPath": str(project), "visualPreset": "neon-launch"}, 10)
+        document = json.loads(project_json.read_text())
+        require(document["settings"]["cursorEmphasis"] == "halo" and document["settings"]["clickSoundStyle"] == "pop", "neon preset did not apply cursor/click styling")
+        client.tool("project_config_update", {"projectPath": str(project), "visualPreset": "studio-dark"}, 10)
+        print("visual-presets ok (6 coordinated original looks rendered distinctly)")
+
         client.tool("project_config_update", {"projectPath": str(project), "exportAspectRatio": "9:16", "exportResolution": "720p", "exportSmartVerticalReframe": True}, 10)
         vertical_frame = work / "vertical-frame.png"
         client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.6, "outputPath": str(vertical_frame)}, 20)

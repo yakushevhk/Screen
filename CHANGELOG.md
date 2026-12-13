@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Expanded one-click visual presets to twelve coordinated original looks controlling canvas, device motion, cursor emphasis, click styling and transitions, with identical SwiftUI/MCP behavior
 - Timeline trim snapping: clip-edge dragging now aligns to playhead, zoom boundaries and capture markers with a visible guide and pixel-scaled snap threshold
 - Configurable audio mastering: explicit LUFS loudness normalization and noise-reduction strength using open-source FFmpeg filters, applied once to final MP4/HEVC/ProRes/WebM delivery while internal intermediates bypass duplicate processing
 - Branded title cards: editable intro, lower-third, centered, minimal, glass, bold and outro templates with subtitle/accent/placement/backdrop-dim controls, deterministic preview/export rendering, project persistence and MCP automation

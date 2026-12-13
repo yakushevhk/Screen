@@ -69,6 +69,14 @@ Device frames can stay flat for classic product demos or use rotation/yaw/pitch 
 | --- | --- | --- |
 | ![Canvas regression](assets/screenshots/release-canvas-regression.png) | ![Export completed](assets/screenshots/release-export-complete.png) | ![Save overwrite](assets/screenshots/save-overwrite.png) |
 
+### One-click visual presets
+
+| Paper Docs | Neon Launch | Orbit Launch |
+|---|---|---|
+| ![Paper Docs preset](assets/screenshots/visual-preset-paper.png) | ![Neon Launch preset](assets/screenshots/visual-preset-neon.png) | ![Orbit Launch preset](assets/screenshots/visual-preset-orbit.png) |
+
+Twelve coordinated original looks combine background, canvas, device chrome/motion, cursor emphasis, click styling and transitions while leaving every parameter editable afterward.
+
 ### Timeline snapping
 
 ![Timeline snap guide](assets/screenshots/timeline-snap-guide.png)

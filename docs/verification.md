@@ -13,16 +13,17 @@ mcp-surface ok (114 tools, 0 missing of 78)
 camera-sync ok (audiovisual-transient, offset 0.292s)
 project-package ok
 automatic-zoom-planner ok
-annotations ok
+annotations/cursor-style-library ok
 timeline-mutations ok
 ocr-search ok (3 matches)
 playback-frame ok
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 2.6s render, 1280x720 h264)
+export ok (3.00s media, 2.7s render, 1280x720 h264)
 chapter-sidecar ok
 custom-cursor ok (packaged asset rendered)
 batch-export ok (mp4+hevc, shared composition)
+x264-two-pass ok (manual bitrate, software encode)
 project-archive ok
 self-hosted-share/preset-sync ok
 SMOKE TEST PASSED
@@ -69,7 +70,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Countdown/teleprompter/floating controls | implemented |
 | Hide editor/Dock icon/desktop content | implemented |
 | Multi-clip editing/speed/volume/fades | implemented |
-| Cursor capture/smoothing/scaling/tilt/idle hiding/8 styles/custom PNG artwork/hotspots/click effects | implemented and smoke-tested |
+| Cursor capture/smoothing/scaling/tilt/idle hiding/18 styles/custom PNG artwork/hotspots/click effects | implemented and smoke-tested |
 | Automatic zooms | shot planner implemented with click/typing/dwell/scroll + pixel-hover analysis, wide opening/closing beats, merge/minimum-hold and cursor-follow dead zones |
 | Camera overlay/fullscreen/split/cutout | implemented; synthetic render verified |
 | Face-aware camera framing | implemented through Vision |
@@ -77,11 +78,13 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Transcription/captions/SRT | implemented; word-level Whisper path verified |
 | OCR/privacy masks | implemented and smoke-tested |
 | Audio mix/voiceover/music/enhancement | implemented; hardware input pending validation |
-| MP4/HEVC/ProRes/GIF/SRT | implemented with custom writer, explicit quality controls, estimates, hardware-encoder acceleration and shared-composition batch export |
+| MP4/HEVC/ProRes/GIF/SRT | implemented with custom writer, explicit quality controls, estimates, hardware acceleration, true two-pass x264 and shared-composition batch export |
 | Device frames/backgrounds/LUTs/presets | implemented |
 | Package/archive/copy | implemented and smoke-tested |
 | Local/self-hosted share links | implemented and smoke-tested |
 | Team/custom presets | local + self-hosted sync implemented |
+| Shape annotations | text/arrow/line/rectangle/ellipse/spotlight persistence and composed rendering smoke-tested |
+| Push-to-talk | implemented for microphone capture through real-time key-state sample gating; physical microphone validation still required |
 | Smart vertical reframing | implemented; 720×1280 smoke frame and left/right action-focus crops visually verified |
 | MCP exact-name surface | 78/78 represented; 114 total tools |
 
@@ -93,4 +96,4 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 4. Pixel-hover detection is heuristic rather than semantic UI understanding.
 5. Electron DOM QA operations cannot apply to a native app.
 6. Commercial-level animation/preset/stock-asset polish requires further design iteration.
-7. Drawing/freehand capture-time annotation, push-to-talk, 3D device mockups/orbit camera, a full 40-style stock cursor library, direct upload plugins and multi-pass x264 remain open roadmap items.
+7. Drawing/freehand capture-time annotation, 3D device mockups/orbit camera, a full 40-style stock cursor library and direct upload plugins remain open roadmap items. Push-to-talk is implemented but still needs physical microphone validation.

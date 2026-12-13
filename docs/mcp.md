@@ -72,6 +72,14 @@ Set these fields together:
 
 The renderer scales landscape source video to fill the vertical viewport and pans horizontally toward cursor/action telemetry while clamping empty edges.
 
+### Encoder selection
+
+Set `exportEncoder` to `automatic`, `hardware` or `x264-2pass`. The x264 path requires FFmpeg, renders a ProRes intermediate from the same composition, then runs true libx264 pass 1/2 encoding. Manual `exportBitrateMbps` is used as the two-pass target.
+
+### Push-to-talk recording
+
+`recording_start` accepts `pushToTalkEnabled` and `pushToTalkKeyCode` (`61` Right Option, `58` Left Option, `49` Space). Microphone sample buffers are dropped while the key is up, preserving synchronized gaps in the written track.
+
 ### Batch export
 
 ```python

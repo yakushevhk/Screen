@@ -998,6 +998,7 @@ enum MCPServer {
                 "exportHeight": settings.exportHeight,
                 "exportFrameRate": settings.exportFrameRate,
                 "exportCodec": settings.exportCodec,
+                "exportEncoder": settings.exportEncoder,
                 "exportQuality": settings.exportQuality,
                 "exportAspectRatio": settings.exportAspectRatio,
                 "exportResolution": settings.exportResolution,
@@ -1278,7 +1279,9 @@ enum MCPServer {
                     frameRate: numberValue(arguments["frameRate"]) ?? 60,
                     resolutionScale: numberValue(arguments["resolutionScale"]) ?? 1,
                     codec: arguments["codec"] as? String ?? "h264",
-                    quality: numberValue(arguments["quality"]) ?? 0.85
+                    quality: numberValue(arguments["quality"]) ?? 0.85,
+                    pushToTalkEnabled: boolValue(arguments["pushToTalkEnabled"]) ?? false,
+                    pushToTalkKeyCode: numberValue(arguments["pushToTalkKeyCode"]) ?? 61
                 )
             }
         } catch {
@@ -1411,6 +1414,7 @@ enum MCPServer {
         if let value = numberValue(arguments["exportFrameRate"]) { settings.exportFrameRate = value }
         if let value = arguments["exportQuality"] as? String { settings.exportQuality = value }
         if let value = arguments["exportCodec"] as? String { settings.exportCodec = value }
+        if let value = arguments["exportEncoder"] as? String { settings.exportEncoder = value }
         if let value = arguments["exportAspectRatio"] as? String { settings.exportAspectRatio = value }
         if let value = boolValue(arguments["exportSmartVerticalReframe"]) { settings.exportSmartVerticalReframe = value }
         if let value = arguments["exportResolution"] as? String { settings.exportResolution = value }
@@ -1446,6 +1450,8 @@ enum MCPServer {
         if let value = arguments["recordingCodec"] as? String { settings.recordingCodec = value }
         if let value = numberValue(arguments["recordingQuality"]) { settings.recordingQuality = value }
         if let value = numberValue(arguments["recordingDurationLimit"]) { settings.recordingDurationLimit = value }
+        if let value = boolValue(arguments["pushToTalkEnabled"]) { settings.pushToTalkEnabled = value }
+        if let value = numberValue(arguments["pushToTalkKeyCode"]) { settings.pushToTalkKeyCode = value }
         if let value = numberValue(arguments["autoZoomSensitivity"]) { settings.autoZoomSensitivity = value }
         if let value = numberValue(arguments["autoZoomPreferredScale"]) { settings.autoZoomPreferredScale = value }
         if let value = boolValue(arguments["hideDesktopContent"]) { settings.hideDesktopContent = value }

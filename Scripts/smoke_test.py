@@ -151,9 +151,15 @@ def main():
         client.tool("annotation_add", {"projectPath": str(project), "kind": "text", "start": 0.3, "end": 2.4, "x": 0.5, "y": 0.18, "text": "Smoke annotation"}, 10)
         client.tool("annotation_add", {"projectPath": str(project), "kind": "arrow", "start": 0.4, "end": 2.2, "x": 0.3, "y": 0.3, "endX": 0.42, "endY": 0.43}, 10)
         client.tool("annotation_add", {"projectPath": str(project), "kind": "spotlight", "start": 1.4, "end": 2.8, "x": 0.58, "y": 0.52, "width": 0.3, "height": 0.28}, 10)
+        client.tool("annotation_add", {"projectPath": str(project), "kind": "rectangle", "start": 0.4, "end": 2.1, "x": 0.25, "y": 0.2, "width": 0.2, "height": 0.16, "style": "blue"}, 10)
+        client.tool("annotation_add", {"projectPath": str(project), "kind": "ellipse", "start": 0.4, "end": 2.1, "x": 0.75, "y": 0.64, "width": 0.18, "height": 0.16, "style": "light"}, 10)
+        client.tool("annotation_add", {"projectPath": str(project), "kind": "line", "start": 0.4, "end": 2.1, "x": 0.2, "y": 0.75, "endX": 0.48, "endY": 0.62, "style": "accent"}, 10)
+        client.tool("cursor_add", {"projectPath": str(project), "start": 0, "end": 1, "style": "target", "scale": 1.2}, 10)
         contents = json.loads(client.tool("project_get_contents", {"projectPath": str(project)}))
-        require(len(contents.get("annotations", [])) == 3, "annotations were not saved")
-        print("annotations ok")
+        require(len(contents.get("annotations", [])) == 6, "annotations were not saved")
+        require(any(item.get("kind") == "rectangle" for item in contents.get("annotations", [])), "shape annotations were not saved")
+        require(any(item.get("style") == "target" for item in contents.get("cursorSegments", [])), "expanded cursor style was not saved")
+        print("annotations/cursor-style-library ok")
 
         client.tool("zoom_add", {"projectPath": str(project), "start": 0.2, "end": 1.2, "scale": 1.5})
         client.tool("layout_add", {"projectPath": str(project), "start": 0, "end": 2, "mode": "overlay"})
@@ -238,6 +244,16 @@ def main():
             batch_codecs.append(video["codec_name"])
         require(sorted(batch_codecs) == ["h264", "hevc"], f"unexpected batch codecs: {batch_codecs}")
         print("batch-export ok (mp4+hevc, shared composition)")
+
+        client.tool("project_config_update", {"projectPath": str(project), "exportEncoder": "x264-2pass"}, 10)
+        x264_output = work / "export-x264.mp4"
+        client.tool("project_export", {"projectPath": str(project), "outputPath": str(x264_output)}, 120)
+        x264_probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,avg_frame_rate,bit_rate", "-of", "json", str(x264_output)]))
+        x264_video = next(stream for stream in x264_probe["streams"] if stream["codec_type"] == "video")
+        require(x264_video["codec_name"] == "h264" and x264_video["avg_frame_rate"] == "30/1", f"unexpected x264 output: {x264_video}")
+        require(int(x264_video.get("bit_rate", "0")) > 2_400_000, f"two-pass bitrate target was not approached: {x264_video}")
+        client.tool("project_config_update", {"projectPath": str(project), "exportEncoder": "automatic"}, 10)
+        print("x264-two-pass ok (manual bitrate, software encode)")
 
         archive = work / "smoke.zip"
         client.tool("project_copy_and_zip", {"projectPath": str(project), "outputPath": str(archive)}, 30)

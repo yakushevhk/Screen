@@ -18,7 +18,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Display, window and area recording through ScreenCaptureKit
 - Pause/resume/restart/cancel, countdown, markers and crash-resilient fragmented capture files
 - Floating recording controls with speaker notes/teleprompter
-- Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 8 built-in styles, custom PNG artwork/hotspots and click effects
+- Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 18 built-in vector styles, custom PNG artwork/hotspots and click effects
 - Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume and fades
 - Shot-planner automatic zooms from clicks, typing, dwell, scroll and pixel-level hover analysis
 - Camera overlay/fullscreen/split/hidden/person-cutout layouts
@@ -28,12 +28,12 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Vision OCR screen-text search and sensitive-data masks
 - Music/voiceover tracks, waveform inspection, click sounds and FFmpeg audio enhancement
 - `.cube` LUT grading, device frames, procedural backgrounds, motion blur and click rings
-- Hardware-accelerated MP4/H.264, HEVC, ProRes MOV, GIF and SRT export with aspect/resolution/fps/bitrate/keyframe controls plus shared-composition batch export
+- Hardware-accelerated MP4/H.264, HEVC, ProRes MOV, GIF and SRT export with aspect/resolution/fps/bitrate/keyframe controls, true two-pass x264 quality mode and shared-composition batch export
 - Portable `.openstudio` project packages
 - Local-network sharing plus an optional self-hosted share/preset server
-- Text, arrow and spotlight annotations with timing, fades and editable geometry
+- Text, arrow, line, rectangle, ellipse and spotlight annotations with timing, fades and editable geometry
 - Smart vertical reframing that follows cursor/action telemetry for 9:16 social exports
-- Timed recording, capture resolution scaling and H.264/HEVC capture-quality controls
+- Timed recording, push-to-talk microphone gating, capture resolution scaling and H.264/HEVC capture-quality controls
 - stdio MCP/agent automation with 114 tools
 
 ## Screenshots
@@ -48,7 +48,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 
 | Automatic zoom/cursor | Text and arrow annotation | Spotlight annotation |
 | --- | --- | --- |
-| ![Automatic zoom and cursor](assets/renders/auto-zoom-frame.png) | ![Text and arrow annotation](assets/renders/annotation-frame.png) | ![Spotlight annotation](assets/renders/spotlight-frame.png) |
+| ![Automatic zoom and cursor](assets/renders/auto-zoom-frame.png) | ![Text, arrow, line and shape annotations](assets/renders/shape-annotations-frame.png) | ![Spotlight annotation](assets/renders/spotlight-frame.png) |
 
 | Custom cursor artwork | Smart vertical crop — left focus | Smart vertical crop — right focus |
 | --- | --- | --- |
@@ -99,9 +99,10 @@ It validates:
 - timeline mutation/undo/redo
 - OCR search
 - deterministic automatic zoom planning
-- text/arrow/spotlight annotation persistence
+- text/arrow/line/rectangle/ellipse/spotlight annotation persistence
 - composed playback frame capture
 - custom cursor packaging/rendering and smart vertical reframing
+- shape annotations and two-pass x264 bitrate targeting
 - export settings, dimensions, bitrate estimation and chapter sidecars
 - MP4 export and shared-composition MP4+HEVC batch export
 - project archive creation

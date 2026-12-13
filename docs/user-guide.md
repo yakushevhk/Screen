@@ -22,6 +22,7 @@ The Recording inspector controls capture before the recording starts.
 - **Inputs**: screen, microphone, system audio and camera can be controlled independently.
 - **Cursor**: keep the operating-system cursor hidden when you want the editor's re-rendered cursor to be the only cursor.
 - **Quality**: choose capture frame rate, resolution scale, H.264/HEVC codec and quality. Use HEVC + high quality for detailed UI capture; use draft/medium for long recordings.
+- **Push-to-talk**: when enabled, microphone samples are written only while the selected key (Right Option, Left Option or Space) is physically held. System audio is not affected. Validate the chosen key on your physical Mac before an important recording.
 - **Countdown and timed stop**: useful for unattended or carefully staged recordings.
 - **Speaker notes**: floating notes remain visible to the presenter without being baked into the recording.
 - **Pause/resume**: pause for setup or private actions, then continue into the same timeline.
@@ -60,7 +61,7 @@ The cursor is not merely baked into the recording. It is captured as telemetry a
 
 Cursor controls include:
 
-- eight built-in vector styles
+- 18 built-in vector styles
 - custom PNG artwork with transparency
 - normalized hotspot X/Y correction for custom artwork
 - global and per-segment cursor scale
@@ -95,10 +96,11 @@ Important controls:
 
 ## 7. Annotations and privacy
 
-Text, arrow and spotlight annotations live on the timeline.
+Text, arrow, line, rectangle, ellipse and spotlight annotations live on the timeline.
 
 - Text is useful for short callouts.
-- Arrows are vector-rendered and follow zoomed/cropped content.
+- Arrows and simple lines are vector-rendered and follow zoomed/cropped content.
+- Rectangles and ellipses emphasize interface regions with translucent fills and crisp strokes.
 - Spotlight dims everything outside a rounded region.
 - Timing fades prevent hard visual pops.
 - Privacy masks can blur or pixelate sensitive regions and are attached to source coordinates.
@@ -119,11 +121,12 @@ The Export inspector exposes concrete output parameters:
 - aspect: source, 16:9, 4:3, 1:1, 4:5 and 9:16
 - resolution: source, 720p, 1080p, 1440p or 4K
 - frame rate, bitrate, audio bitrate and keyframe interval
+- encoder choice: automatic/hardware VideoToolbox or true two-pass software x264
 - hardware acceleration and fast-start/network optimization
 - GIF loop behavior
 - chapter sidecar generation
 
-Use the estimate row before export: it shows actual composed dimensions and approximate output size. Manual bitrate zero means the encoder uses the quality-based automatic bitrate model.
+Use the estimate row before export: it shows actual composed dimensions and approximate output size. Manual bitrate zero means the encoder uses the quality-based automatic bitrate model. Choose **x264 two-pass** for final H.264 delivery when compression efficiency matters more than speed; it renders a ProRes intermediate once and then runs FFmpeg/libx264 analysis + encode passes. Use hardware encoding for rapid iteration.
 
 ### Chapter sidecars
 

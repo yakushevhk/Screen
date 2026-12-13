@@ -26,6 +26,7 @@ The Export inspector and MCP `project_config_update` expose:
 - resolution tier: source, 720p, 1080p, 1440p, 2160p/4K
 - frame rate: 10–120 fps
 - codec: H.264, HEVC or ProRes 422
+- encoder: automatic/hardware VideoToolbox or true two-pass software x264
 - quality preset or manual video bitrate in Mb/s
 - audio bitrate in kb/s
 - keyframe interval in seconds
@@ -42,6 +43,7 @@ The resolution tier preserves the selected aspect ratio: for landscape output it
 3. Cursor interaction events are converted to playback time once per compositor and reused for every frame.
 4. Video and audio sample pumps run concurrently through `AVAssetReader`/`AVAssetWriter`.
 5. Batch export shares one composed timeline/render model across MP4, HEVC, ProRes and GIF outputs instead of rebuilding the project once per format. GIF batching also reuses the batch MP4 as its intermediate.
+   - Two-pass x264 deliberately trades wall time for compression efficiency: the shared composition is first rendered to a ProRes intermediate, then FFmpeg/libx264 performs analysis and encoding passes. The smoke test verifies that the manual bitrate target is approached closely.
 6. Hardware VideoToolbox encoding is requested by default; if the codec/machine combination is unsupported, export falls back to the compatibility `AVAssetExportSession` path.
 7. Smart vertical reframing uses the same affine content transform for pixels, cursor, masks, zooms and annotations. It does not render a separate intermediate canvas, but it does crop/scale more pixels than a letterboxed fit.
 8. Resolution scale, output resolution and frame rate are the largest practical render-time levers. ProRes is fast to encode but large; GIF palette generation is CPU-heavy and should be reserved for short clips.
@@ -59,6 +61,7 @@ Development VM measurements after the custom writer pipeline was implemented:
 | GIF | 8 s | 1280×720, 20 fps, high palette | ≈7.8 s | exact 1280×720 GIF, 20 fps |
 | Smoke MP4 | 3 s | 1280×720, 30 fps, manual 3 Mb/s | ≈2.6 s | CI smoke export passed |
 | Smoke batch | 3 s | shared composition MP4+H.264/HEVC | included in CI | both files created at correct dimensions/codecs |
+| Two-pass x264 | 8 s | 1280×720, 20 fps, manual 2 Mb/s | export succeeded | H.264 `20/1`, 160 frames, video bitrate ≈1.966 Mb/s |
 
 A real ScreenCaptureKit recording was started through MCP with HEVC, 30 fps and 50% resolution scale while an animated browser page was visible and real mouse/keyboard input was generated. The resulting 8.03 s file was HEVC 800×600 with 173 frames and 16 cursor/click/key/scroll events in the interaction sidecar. Importing that capture into a project loaded the sidecar, generated one automatic follow-cursor zoom shot and exported an 8.03 s 1280×720 HEVC edit in ≈1.5 s. ScreenCaptureKit still emits sparse frames when little changes; it does not need duplicate-frame synthesis for correctness.
 
@@ -71,3 +74,4 @@ A real ScreenCaptureKit recording was started through MCP with HEVC, 30 fps and 
 - Keep motion blur enabled for cinematic output; disable it or lower output resolution when render time matters more than motion smoothing.
 - Keep GIFs short. MP4/HEVC are substantially faster and smaller for long recordings.
 - Use batch export when the same edit must be delivered as both H.264 and HEVC; do not run two unrelated exports.
+- Use x264 two-pass for final compression-sensitive H.264 delivery. Use hardware encoding for interactive iteration because it is substantially faster.

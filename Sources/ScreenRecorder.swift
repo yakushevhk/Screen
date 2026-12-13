@@ -2,6 +2,7 @@ import Foundation
 import ScreenCaptureKit
 import AVFoundation
 import CoreMedia
+import CoreGraphics
 
 final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureAudioDataOutputSampleBufferDelegate, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private func captureDebugLog(_ message: String) {
@@ -30,6 +31,8 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
     private var totalPausedDuration = 0.0
     private var lastResumeSystemTime: CFTimeInterval?
     private var lastMediaPresentationTimes: [ObjectIdentifier: CMTime] = [:]
+    private var pushToTalkEnabled = false
+    private var pushToTalkKeyCode: Double = 61
 
     private func systemUptime() -> CFTimeInterval {
         var info = mach_timebase_info_data_t()
@@ -37,7 +40,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
         return CFTimeInterval(mach_absolute_time()) * CFTimeInterval(info.numer) / CFTimeInterval(info.denom) / 1_000_000_000
     }
 
-    func start(recordMicrophone: Bool = true, recordCamera: Bool = false, recordSystemAudio: Bool = true, mode: RecordingCaptureMode = .display, displayID: UInt32 = 0, windowID: UInt32 = 0, area: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), showSystemCursor: Bool = true, hideDesktopContent: Bool = false, microphoneDeviceID: String? = nil, cameraDeviceID: String? = nil, frameRate: Double = 60, resolutionScale: Double = 1, codec: String = "h264", quality: Double = 0.85) async throws {
+    func start(recordMicrophone: Bool = true, recordCamera: Bool = false, recordSystemAudio: Bool = true, mode: RecordingCaptureMode = .display, displayID: UInt32 = 0, windowID: UInt32 = 0, area: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), showSystemCursor: Bool = true, hideDesktopContent: Bool = false, microphoneDeviceID: String? = nil, cameraDeviceID: String? = nil, frameRate: Double = 60, resolutionScale: Double = 1, codec: String = "h264", quality: Double = 0.85, pushToTalkEnabled: Bool = false, pushToTalkKeyCode: Double = 61) async throws {
         stopStaleWriter()
         isPaused = false
         pauseWallStart = nil
@@ -45,6 +48,8 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
         lastResumeSystemTime = nil
         captureStartUptime = nil
         lastMediaPresentationTimes = [:]
+        self.pushToTalkEnabled = pushToTalkEnabled
+        self.pushToTalkKeyCode = pushToTalkKeyCode
         captureDebugLog("capture: fetching content")
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         captureDebugLog("capture: fetched content")
@@ -301,6 +306,13 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
                   let presentationTime = adjustedPresentationTime(for: sampleBuffer, input: cameraInput) else { return }
             _ = cameraPixelAdaptor?.append(pixelBuffer, withPresentationTime: presentationTime)
         } else {
+            // Push-to-talk deliberately drops microphone sample buffers while the key is up.
+            // Dropping buffers preserves real-time gaps in the written audio track, so speech
+            // remains synchronized when the key is pressed again.
+            if pushToTalkEnabled {
+                let keyCode = CGKeyCode(max(0, min(127, pushToTalkKeyCode)))
+                guard CGEventSource.keyState(.combinedSessionState, key: keyCode) else { return }
+            }
             appendIfStarted(sampleBuffer, to: audioInput)
         }
     }

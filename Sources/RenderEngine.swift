@@ -786,6 +786,49 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
                     ])
                 }
                 canvas = positioned.transformed(by: CGAffineTransform(translationX: bounds.minX, y: bounds.minY)).composited(over: canvas)
+            case .line:
+                let startPoint = sourcePoint(x: annotation.x, y: annotation.y)
+                let endPoint = sourcePoint(x: annotation.endX, y: annotation.endY)
+                guard startPoint.distance(to: endPoint) > 6 else { continue }
+                let padding = CGFloat(8 * annotation.size + 5)
+                let bounds = CGRect(
+                    x: min(startPoint.x, endPoint.x) - padding,
+                    y: min(startPoint.y, endPoint.y) - padding,
+                    width: abs(startPoint.x - endPoint.x) + padding * 2,
+                    height: abs(startPoint.y - endPoint.y) + padding * 2
+                ).integral.intersection(outputRect.insetBy(dx: -160, dy: -160))
+                guard bounds.width > 5, bounds.height > 5,
+                      var line = RenderBitmaps.lineImage(
+                        bounds: bounds,
+                        start: CGPoint(x: startPoint.x - bounds.minX, y: startPoint.y - bounds.minY),
+                        end: CGPoint(x: endPoint.x - bounds.minX, y: endPoint.y - bounds.minY),
+                        color: color,
+                        thickness: CGFloat(4.5 * annotation.size)
+                      ) else { continue }
+                if opacity < 0.999 {
+                    line = line.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))])
+                }
+                canvas = line.transformed(by: CGAffineTransform(translationX: bounds.minX, y: bounds.minY)).composited(over: canvas)
+            case .rectangle, .ellipse:
+                let lowerLeft = sourcePoint(x: annotation.x - annotation.width / 2, y: annotation.y + annotation.height / 2)
+                let upperRight = sourcePoint(x: annotation.x + annotation.width / 2, y: annotation.y - annotation.height / 2)
+                let rect = CGRect(
+                    x: min(lowerLeft.x, upperRight.x),
+                    y: min(lowerLeft.y, upperRight.y),
+                    width: abs(upperRight.x - lowerLeft.x),
+                    height: abs(upperRight.y - lowerLeft.y)
+                ).integral
+                guard rect.width > 5, rect.height > 5,
+                      var shape = RenderBitmaps.shapeImage(
+                        bounds: rect.size,
+                        kind: annotation.kind,
+                        color: color,
+                        thickness: CGFloat(4.5 * annotation.size)
+                      ) else { continue }
+                if opacity < 0.999 {
+                    shape = shape.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))])
+                }
+                canvas = shape.transformed(by: CGAffineTransform(translationX: rect.minX, y: rect.minY)).composited(over: canvas)
             case .spotlight:
                 let center = sourcePoint(x: annotation.x, y: annotation.y)
                 let width = model.videoRect.width * CGFloat(annotation.width) * CGFloat(zoom.scale)
@@ -1117,6 +1160,87 @@ private enum RenderBitmaps {
                     context.setFillColor(CGColor(gray: 1, alpha: 1))
                     context.fillEllipse(in: CGRect(x: 11, y: 11, width: 10, height: 10))
                     context.strokeEllipse(in: CGRect(x: 3, y: 3, width: 26, height: 26))
+                case .outlineArrow:
+                    context.setFillColor(CGColor(gray: 1, alpha: 0.08))
+                    context.setLineWidth(3)
+                    context.move(to: CGPoint(x: 4, y: 42))
+                    context.addLine(to: CGPoint(x: 4, y: 8))
+                    context.addLine(to: CGPoint(x: 25, y: 27))
+                    context.addLine(to: CGPoint(x: 16, y: 28))
+                    context.addLine(to: CGPoint(x: 21, y: 42))
+                    context.addLine(to: CGPoint(x: 16, y: 44))
+                    context.addLine(to: CGPoint(x: 11, y: 30))
+                    context.addLine(to: CGPoint(x: 4, y: 36))
+                    context.closePath()
+                    context.drawPath(using: .fillStroke)
+                case .boldArrow:
+                    context.move(to: CGPoint(x: 3, y: 44))
+                    context.addLine(to: CGPoint(x: 3, y: 7))
+                    context.addLine(to: CGPoint(x: 28, y: 28))
+                    context.addLine(to: CGPoint(x: 18, y: 29))
+                    context.addLine(to: CGPoint(x: 24, y: 44))
+                    context.addLine(to: CGPoint(x: 16, y: 45))
+                    context.addLine(to: CGPoint(x: 10, y: 31))
+                    context.addLine(to: CGPoint(x: 3, y: 38))
+                    context.closePath()
+                    context.drawPath(using: .fillStroke)
+                case .smallArrow:
+                    context.move(to: CGPoint(x: 9, y: 36))
+                    context.addLine(to: CGPoint(x: 9, y: 13))
+                    context.addLine(to: CGPoint(x: 23, y: 26))
+                    context.addLine(to: CGPoint(x: 17, y: 27))
+                    context.addLine(to: CGPoint(x: 20, y: 37))
+                    context.addLine(to: CGPoint(x: 16, y: 38))
+                    context.addLine(to: CGPoint(x: 13, y: 28))
+                    context.addLine(to: CGPoint(x: 9, y: 32))
+                    context.closePath()
+                    context.drawPath(using: .fillStroke)
+                case .largeArrow:
+                    context.setLineWidth(2)
+                    context.move(to: CGPoint(x: 2, y: 45))
+                    context.addLine(to: CGPoint(x: 2, y: 5))
+                    context.addLine(to: CGPoint(x: 30, y: 29))
+                    context.addLine(to: CGPoint(x: 19, y: 30))
+                    context.addLine(to: CGPoint(x: 26, y: 45))
+                    context.addLine(to: CGPoint(x: 17, y: 46))
+                    context.addLine(to: CGPoint(x: 10, y: 32))
+                    context.addLine(to: CGPoint(x: 2, y: 39))
+                    context.closePath()
+                    context.drawPath(using: .fillStroke)
+                case .circle:
+                    context.fillEllipse(in: CGRect(x: 3, y: 3, width: 26, height: 26))
+                    context.strokeEllipse(in: CGRect(x: 3, y: 3, width: 26, height: 26))
+                case .hollowDot:
+                    context.setLineWidth(3)
+                    context.strokeEllipse(in: CGRect(x: 5, y: 5, width: 22, height: 22))
+                    context.fillEllipse(in: CGRect(x: 13, y: 13, width: 6, height: 6))
+                case .target:
+                    context.setLineWidth(2)
+                    context.strokeEllipse(in: CGRect(x: 5, y: 5, width: 22, height: 22))
+                    context.strokeEllipse(in: CGRect(x: 10, y: 10, width: 12, height: 12))
+                    context.fillEllipse(in: CGRect(x: 14, y: 14, width: 4, height: 4))
+                case .precision:
+                    context.setLineWidth(1.4)
+                    context.move(to: CGPoint(x: 16, y: 2)); context.addLine(to: CGPoint(x: 16, y: 30))
+                    context.move(to: CGPoint(x: 2, y: 16)); context.addLine(to: CGPoint(x: 30, y: 16))
+                    context.strokePath()
+                    context.strokeEllipse(in: CGRect(x: 10, y: 10, width: 12, height: 12))
+                case .pen:
+                    context.move(to: CGPoint(x: 8, y: 8))
+                    context.addLine(to: CGPoint(x: 24, y: 24))
+                    context.addLine(to: CGPoint(x: 20, y: 31))
+                    context.addLine(to: CGPoint(x: 4, y: 15))
+                    context.closePath()
+                    context.drawPath(using: .fillStroke)
+                    context.setFillColor(CGColor(gray: 0, alpha: 0.9))
+                    context.fill(CGRect(x: 5, y: 5, width: 7, height: 7))
+                case .laser:
+                    context.setFillColor(CGColor(red: 1, green: 0.05, blue: 0.08, alpha: 0.28))
+                    context.fillEllipse(in: CGRect(x: 5, y: 5, width: 22, height: 22))
+                    context.setFillColor(CGColor(red: 1, green: 0.05, blue: 0.08, alpha: 1))
+                    context.fillEllipse(in: CGRect(x: 11, y: 11, width: 10, height: 10))
+                    context.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.9))
+                    context.strokeEllipse(in: CGRect(x: 11, y: 11, width: 10, height: 10))
                 }
             }
             return rep.flatMap { CIImage(bitmapImageRep: $0) }
@@ -1181,6 +1305,43 @@ private enum RenderBitmaps {
             }
             return rep.flatMap { CIImage(bitmapImageRep: $0) }
         }
+    }
+
+    static func shapeImage(bounds: CGSize, kind: AnnotationKind, color: CIColor, thickness: CGFloat) -> CIImage? {
+        cached("shape-\(kind.rawValue)-\(Int(bounds.width))x\(Int(bounds.height))-\(thickness)-\(color.red)-\(color.green)-\(color.blue)") {
+            let size = CGSize(width: max(4, bounds.width), height: max(4, bounds.height))
+            let rep = bitmap(size: size)
+            draw(in: rep) { context, rect in
+                let inset = max(2, thickness / 2 + 1)
+                let shapeRect = rect.insetBy(dx: inset, dy: inset)
+                context.setStrokeColor(CGColor(red: color.red, green: color.green, blue: color.blue, alpha: 1))
+                context.setFillColor(CGColor(red: color.red, green: color.green, blue: color.blue, alpha: 0.13))
+                context.setLineWidth(max(1, thickness))
+                if kind == .ellipse {
+                    context.fillEllipse(in: shapeRect)
+                    context.strokeEllipse(in: shapeRect)
+                } else {
+                    let path = CGPath(roundedRect: shapeRect, cornerWidth: min(12, shapeRect.width / 5), cornerHeight: min(12, shapeRect.height / 5), transform: nil)
+                    context.addPath(path)
+                    context.drawPath(using: .fillStroke)
+                }
+            }
+            return rep.flatMap { CIImage(bitmapImageRep: $0) }
+        }
+    }
+
+    static func lineImage(bounds: CGRect, start: CGPoint, end: CGPoint, color: CIColor, thickness: CGFloat) -> CIImage? {
+        let size = CGSize(width: max(4, bounds.width), height: max(4, bounds.height))
+        let rep = bitmap(size: size)
+        draw(in: rep) { context, _ in
+            context.setStrokeColor(CGColor(red: color.red, green: color.green, blue: color.blue, alpha: 1))
+            context.setLineWidth(max(1, thickness))
+            context.setLineCap(.round)
+            context.move(to: start)
+            context.addLine(to: end)
+            context.strokePath()
+        }
+        return rep.flatMap { CIImage(bitmapImageRep: $0) }
     }
 
     static func annotationTextImage(text: String, fontSize: CGFloat, style: AnnotationVisualStyle) -> CIImage? {

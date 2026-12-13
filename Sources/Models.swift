@@ -168,6 +168,16 @@ enum CursorVisualStyle: String, Codable, Hashable, CaseIterable {
     case hand
     case beam
     case touch
+    case outlineArrow
+    case boldArrow
+    case smallArrow
+    case largeArrow
+    case circle
+    case hollowDot
+    case target
+    case precision
+    case pen
+    case laser
 }
 
 struct CursorSegment: Identifiable, Codable, Hashable {
@@ -207,6 +217,9 @@ struct CursorSegment: Identifiable, Codable, Hashable {
 enum AnnotationKind: String, Codable, Hashable, CaseIterable {
     case text
     case arrow
+    case line
+    case rectangle
+    case ellipse
     case spotlight
 }
 
@@ -522,6 +535,8 @@ struct ProjectSettings: Codable, Hashable {
     var recordingCodec: String = "h264"
     var recordingQuality: Double = 0.85
     var recordingDurationLimit: Double = 0
+    var pushToTalkEnabled: Bool = false
+    var pushToTalkKeyCode: Double = 61
     var autoZoomSensitivity: Double = 0.5
     var autoZoomPreferredScale: Double = 1.8
     var colorLUTPath: String?
@@ -549,6 +564,7 @@ struct ProjectSettings: Codable, Hashable {
     var exportHeight: Double = 0
     var exportFrameRate: Double = 60
     var exportCodec: String = "h264"
+    var exportEncoder: String = "automatic"
     var exportQuality: String = "high"
     var exportAspectRatio: String = "source"
     var exportSmartVerticalReframe: Bool = true
@@ -565,9 +581,9 @@ struct ProjectSettings: Codable, Hashable {
     enum CodingKeys: String, CodingKey {
         case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, padding, cornerRadius, shadow
         case microphoneEnabled, microphoneDeviceID, cameraDeviceID, cameraEnabled, cameraDelay, systemAudioEnabled, recordingMode, recordingDisplayID, recordingWindowID
-        case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
+        case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, pushToTalkEnabled, pushToTalkKeyCode, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
         case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled
-        case exportWidth, exportHeight, exportFrameRate, exportCodec, exportQuality, exportAspectRatio, exportSmartVerticalReframe, exportResolution, exportBitrateMbps, exportAudioBitrateKbps, exportKeyframeSeconds, exportHardwareAcceleration, exportGIFLoop, exportChaptersEnabled, exportPreset, visualPreset
+        case exportWidth, exportHeight, exportFrameRate, exportCodec, exportEncoder, exportQuality, exportAspectRatio, exportSmartVerticalReframe, exportResolution, exportBitrateMbps, exportAudioBitrateKbps, exportKeyframeSeconds, exportHardwareAcceleration, exportGIFLoop, exportChaptersEnabled, exportPreset, visualPreset
     }
 
     init() {
@@ -606,6 +622,8 @@ struct ProjectSettings: Codable, Hashable {
         recordingCodec = try container.decodeIfPresent(String.self, forKey: .recordingCodec) ?? "h264"
         recordingQuality = try container.decodeIfPresent(Double.self, forKey: .recordingQuality) ?? 0.85
         recordingDurationLimit = try container.decodeIfPresent(Double.self, forKey: .recordingDurationLimit) ?? 0
+        pushToTalkEnabled = try container.decodeIfPresent(Bool.self, forKey: .pushToTalkEnabled) ?? false
+        pushToTalkKeyCode = try container.decodeIfPresent(Double.self, forKey: .pushToTalkKeyCode) ?? 61
         autoZoomSensitivity = try container.decodeIfPresent(Double.self, forKey: .autoZoomSensitivity) ?? 0.5
         autoZoomPreferredScale = try container.decodeIfPresent(Double.self, forKey: .autoZoomPreferredScale) ?? 1.8
         colorLUTPath = try container.decodeIfPresent(String.self, forKey: .colorLUTPath)
@@ -633,6 +651,7 @@ struct ProjectSettings: Codable, Hashable {
         exportHeight = try container.decodeIfPresent(Double.self, forKey: .exportHeight) ?? 0
         exportFrameRate = try container.decodeIfPresent(Double.self, forKey: .exportFrameRate) ?? 60
         exportCodec = try container.decodeIfPresent(String.self, forKey: .exportCodec) ?? "h264"
+        exportEncoder = try container.decodeIfPresent(String.self, forKey: .exportEncoder) ?? "automatic"
         exportQuality = try container.decodeIfPresent(String.self, forKey: .exportQuality) ?? "high"
         exportAspectRatio = try container.decodeIfPresent(String.self, forKey: .exportAspectRatio) ?? "source"
         exportSmartVerticalReframe = try container.decodeIfPresent(Bool.self, forKey: .exportSmartVerticalReframe) ?? true

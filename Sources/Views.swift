@@ -771,6 +771,14 @@ struct RecordingInspector: View {
             }.pickerStyle(.segmented)
             SliderRow(title: "Capture quality", value: $state.settings.recordingQuality, range: 0.3...1)
             SliderRow(title: "Auto stop seconds", value: $state.settings.recordingDurationLimit, range: 0...600)
+            Toggle("Push-to-talk microphone", isOn: $state.settings.pushToTalkEnabled)
+            if state.settings.pushToTalkEnabled {
+                Picker("Push-to-talk key", selection: $state.settings.pushToTalkKeyCode) {
+                    Text("Right Option").tag(61.0)
+                    Text("Left Option").tag(58.0)
+                    Text("Space").tag(49.0)
+                }
+            }
             Toggle("Speaker notes visible", isOn: $state.settings.speakerNotesShown)
             Toggle("Recording controls visible", isOn: $state.settings.recordingControlsShown)
             Toggle("Dim outside area selection", isOn: $state.settings.recordingAreaCoverShown)
@@ -1123,17 +1131,22 @@ struct AnnotationInspector: View {
                 Button("Arrow") { state.addAnnotation(kind: .arrow) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
                 Button("Spotlight") { state.addAnnotation(kind: .spotlight) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
             }
+            HStack {
+                Button("Line") { state.addAnnotation(kind: .line) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+                Button("Box") { state.addAnnotation(kind: .rectangle) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+                Button("Ellipse") { state.addAnnotation(kind: .ellipse) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+            }
             if state.annotations.isEmpty {
-                EmptyInspectorText("No callouts, arrows, or spotlights yet.")
+                EmptyInspectorText("No callouts, arrows, shapes, or spotlights yet.")
             } else {
                 ForEach($state.annotations) { $annotation in
                     VStack(alignment: .leading, spacing: 8) {
-                        InspectorItemHeader(icon: annotation.kind == .text ? "text.bubble" : annotation.kind == .arrow ? "arrow.up.right" : "light.max", color: violet, title: "\(formatTime(annotation.start)) – \(formatTime(annotation.end))") {
+                        InspectorItemHeader(icon: annotationIcon(annotation.kind), color: violet, title: "\(formatTime(annotation.start)) – \(formatTime(annotation.end))") {
                             state.removeAnnotation(annotation.id)
                         }
                         Picker("Kind", selection: $annotation.kind) {
                             ForEach(AnnotationKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }.pickerStyle(.segmented)
+                        }.pickerStyle(.menu)
                         Picker("Style", selection: $annotation.style) {
                             ForEach(AnnotationVisualStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
@@ -1145,13 +1158,15 @@ struct AnnotationInspector: View {
                         SliderRow(title: "End", value: $annotation.end, range: 0...max(state.duration, 0.01))
                         SliderRow(title: "X", value: $annotation.x, range: 0...1)
                         SliderRow(title: "Y", value: $annotation.y, range: 0...1)
-                        if annotation.kind == .arrow {
-                            SliderRow(title: "Arrow end X", value: $annotation.endX, range: 0...1)
-                            SliderRow(title: "Arrow end Y", value: $annotation.endY, range: 0...1)
+                        if annotation.kind == .arrow || annotation.kind == .line {
+                            SliderRow(title: annotation.kind == .arrow ? "Arrow end X" : "Line end X", value: $annotation.endX, range: 0...1)
+                            SliderRow(title: annotation.kind == .arrow ? "Arrow end Y" : "Line end Y", value: $annotation.endY, range: 0...1)
                         }
-                        if annotation.kind == .spotlight {
+                        if annotation.kind == .spotlight || annotation.kind == .rectangle || annotation.kind == .ellipse {
                             SliderRow(title: "Width", value: $annotation.width, range: 0.05...1)
                             SliderRow(title: "Height", value: $annotation.height, range: 0.05...1)
+                        }
+                        if annotation.kind == .spotlight {
                             SliderRow(title: "Dim", value: $annotation.dim, range: 0...0.9)
                         }
                         SliderRow(title: "Size", value: $annotation.size, range: 0.5...2.5)
@@ -1161,6 +1176,17 @@ struct AnnotationInspector: View {
                 }
                 Button("Apply annotations") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
             }
+        }
+    }
+
+    private func annotationIcon(_ kind: AnnotationKind) -> String {
+        switch kind {
+        case .text: return "text.bubble"
+        case .arrow: return "arrow.up.right"
+        case .line: return "line.diagonal"
+        case .rectangle: return "rectangle"
+        case .ellipse: return "circle"
+        case .spotlight: return "light.max"
         }
     }
 }
@@ -1321,6 +1347,11 @@ struct ExportInspector: View {
                 Text("H.264").tag("h264")
                 Text("HEVC").tag("hevc")
             }.pickerStyle(.segmented)
+            Picker("Encoder", selection: $state.settings.exportEncoder) {
+                Text("Automatic").tag("automatic")
+                Text("Hardware").tag("hardware")
+                Text("x264 two-pass").tag("x264-2pass")
+            }
             SliderRow(title: "FPS", value: $state.settings.exportFrameRate, range: 10...120)
             SliderRow(title: "Video Mbps (0 auto)", value: $state.settings.exportBitrateMbps, range: 0...60)
             SliderRow(title: "Audio kbps", value: $state.settings.exportAudioBitrateKbps, range: 96...320)

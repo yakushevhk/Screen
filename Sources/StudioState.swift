@@ -608,7 +608,9 @@ final class StudioState: ObservableObject {
                             frameRate: settings.recordingFrameRate,
                             resolutionScale: settings.recordingResolutionScale,
                             codec: settings.recordingCodec,
-                            quality: settings.recordingQuality
+                            quality: settings.recordingQuality,
+                            pushToTalkEnabled: settings.pushToTalkEnabled,
+                            pushToTalkKeyCode: settings.pushToTalkKeyCode
                         )
                     } catch {
                         _ = interactionRecorder.stop()

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2 — competitor-feature depth update
+
+- True two-pass software x264 export using a ProRes intermediate, FFmpeg/libx264 analysis/encode passes, manual bitrate targets, AAC audio and fast-start MP4 output
+- Rectangle, ellipse and line annotations joining text, arrows and spotlights, all transformed consistently through zoom/crop/vertical-reframe geometry
+- Built-in cursor library expanded from 8 to 18 vector styles, including outline/bold/small/large arrows, target, precision, pen, laser, hollow dot and touch variants
+- Push-to-talk microphone capture with Right Option/Left Option/Space key selection; samples are gated in real time while preserving synchronized gaps
+- Smoke verification now covers shape annotation persistence/rendering and two-pass x264 codec/frame-rate/bitrate targets
+- Focused manual UI QA verified x264 export completion, push-to-talk controls, the 18-style cursor picker and conditional annotation-shape geometry controls
+
 ## 0.2.1 — readiness and delivery polish
 
 - Custom transparent-PNG cursor artwork with normalized hotspot correction, project-package asset copying and smoke-verified export rendering

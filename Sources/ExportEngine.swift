@@ -90,10 +90,21 @@ enum ExportEngine {
         progress: @escaping (Double) -> Void
     ) async throws {
         try? FileManager.default.removeItem(at: output)
+        // `automatic` preserves the user's hardware-acceleration preference, while the
+        // explicit `hardware` encoder choice forces VideoToolbox even if that preference
+        // was left disabled for a software-oriented experiment. x264 manages encoding in
+        // FFmpeg itself and therefore ignores the VideoToolbox flag.
+        var effectiveDocument = document
+        if effectiveDocument.settings.exportEncoder.lowercased() == "hardware" {
+            effectiveDocument.settings.exportHardwareAcceleration = true
+        }
+        if format == .mp4, effectiveDocument.settings.exportEncoder.lowercased() == "x264-2pass" {
+            try await exportX264TwoPass(document: effectiveDocument, composition: composition, output: output, progress: progress)
+        } else {
         do {
             try await exportWithWriter(
                 composition: composition,
-                document: document,
+                document: effectiveDocument,
                 output: output,
                 format: format,
                 progress: progress
@@ -105,17 +116,18 @@ enum ExportEngine {
             try? FileManager.default.removeItem(at: output)
             try await exportWithSession(
                 composition: composition,
-                document: document,
+                document: effectiveDocument,
                 output: output,
                 format: format,
                 progress: progress
             )
         }
-        if document.settings.enhanceAudio {
+        }
+        if effectiveDocument.settings.enhanceAudio {
             try MediaTools.enhanceAudioInPlace(url: output)
         }
-        if document.settings.exportChaptersEnabled {
-            embedMarkerChapters(document: document, output: output, duration: composition.duration)
+        if effectiveDocument.settings.exportChaptersEnabled {
+            embedMarkerChapters(document: effectiveDocument, output: output, duration: composition.duration)
         }
         progress(1)
     }
@@ -138,6 +150,69 @@ enum ExportEngine {
             settings: settings
         )
         try await export(document: document, output: output, format: .mp4, progress: progress)
+    }
+
+    /// High-quality software H.264 path. The visual timeline is rendered once to a ProRes
+    /// intermediate, then x264 performs true two-pass bitrate allocation. This is slower than
+    /// VideoToolbox but is the appropriate competitor-grade option when compression efficiency
+    /// matters more than export wall time.
+    private static func exportX264TwoPass(
+        document: ProjectDocument,
+        composition: StudioComposition,
+        output: URL,
+        progress: @escaping (Double) -> Void
+    ) async throws {
+        guard let ffmpeg = ffmpegPath() else {
+            throw StudioError.exportFailed("Two-pass x264 export requires the open-source FFmpeg executable. Install it with `brew install ffmpeg`.")
+        }
+        let workDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-x264-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: workDirectory) }
+        let intermediate = workDirectory.appendingPathComponent("master.mov")
+        try await exportNonGIF(document: document, composition: composition, output: intermediate, format: .proRes) { value in
+            progress(value * 0.58)
+        }
+
+        let rates = estimatedBitrates(settings: document.settings, outputSize: composition.outputSize)
+        let fps = max(10, min(120, Int(document.settings.exportFrameRate.rounded())))
+        let keyframes = max(1, Int((document.settings.exportFrameRate * document.settings.exportKeyframeSeconds).rounded()))
+        let passlog = workDirectory.appendingPathComponent("x264pass").path
+        let commonInput = ["-hide_banner", "-y", "-i", intermediate.path]
+        let firstPass = [ffmpeg]
+            + commonInput
+            + ["-map", "0:v:0", "-c:v", "libx264", "-preset", "slow", "-b:v", "\(rates.video)", "-pix_fmt", "yuv420p", "-r", "\(fps)", "-g", "\(keyframes)", "-pass", "1", "-passlogfile", passlog, "-an", "-f", "null", "/dev/null"]
+        progress(0.62)
+        try runFFmpeg(firstPass, failure: "x264 analysis pass failed")
+        let secondPass = [ffmpeg]
+            + commonInput
+            + ["-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "slow", "-b:v", "\(rates.video)", "-pass", "2", "-passlogfile", passlog, "-pix_fmt", "yuv420p", "-r", "\(fps)", "-g", "\(keyframes)", "-c:a", "aac", "-b:a", "\(rates.audio)", "-movflags", "+faststart", output.path]
+        progress(0.72)
+        try runFFmpeg(secondPass, failure: "x264 encoding pass failed")
+        guard FileManager.default.fileExists(atPath: output.path) else {
+            throw StudioError.exportFailed("Two-pass x264 export did not create an output file.")
+        }
+        progress(0.96)
+    }
+
+    private static func runFFmpeg(_ arguments: [String], failure: String) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: arguments[0])
+        process.arguments = Array(arguments.dropFirst())
+        let stderr = Pipe()
+        process.standardError = stderr
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            let message = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? failure
+            throw StudioError.exportFailed(message.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+
+    private static func ffmpegPath() -> String? {
+        for path in ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"] where FileManager.default.isExecutableFile(atPath: path) {
+            return path
+        }
+        return nil
     }
 
     static func estimatedBitrates(settings: ProjectSettings, outputSize: CGSize) -> (video: Int, audio: Int) {

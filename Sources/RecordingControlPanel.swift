@@ -28,7 +28,7 @@ final class RecordingControlPanelController {
             panel?.contentView = NSHostingView(rootView: RecordingControlView(state: state))
         }
         let hasNotes = state.settings.speakerNotesShown && !state.settings.speakerNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        panel?.setContentSize(NSSize(width: hasNotes ? 430 : 330, height: hasNotes ? 170 : 52))
+        panel?.setContentSize(NSSize(width: hasNotes ? 430 : 330, height: hasNotes ? 204 : 90))
         positionPanel()
         if hideEditor {
             hideEditorWindows()
@@ -41,6 +41,7 @@ final class RecordingControlPanelController {
     }
 
     func hide() {
+        DrawingOverlayController.shared.hide()
         panel?.orderOut(nil)
         for window in hiddenWindows {
             window.orderFrontRegardless()
@@ -60,6 +61,316 @@ final class RecordingControlPanelController {
         guard let panel, let screen = NSScreen.main else { return }
         let frame = screen.visibleFrame
         panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.maxY - panel.frame.height - 12))
+    }
+}
+
+
+enum RecordingDrawingTool: String, CaseIterable, Hashable {
+    case none
+    case pen
+    case rectangle
+    case arrow
+    case privacy
+    case spotlight
+
+    var icon: String {
+        switch self {
+        case .none: return "nosign"
+        case .pen: return "pencil.tip"
+        case .rectangle: return "rectangle"
+        case .arrow: return "arrow.up.right"
+        case .privacy: return "eye.slash"
+        case .spotlight: return "light.max"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .none: return "Off"
+        case .pen: return "Pen"
+        case .rectangle: return "Rectangle"
+        case .arrow: return "Arrow"
+        case .privacy: return "Privacy blur"
+        case .spotlight: return "Capture spotlight"
+        }
+    }
+}
+
+private struct LiveDrawing {
+    var tool: RecordingDrawingTool
+    var points: [NSPoint]
+    var start: NSPoint
+    var end: NSPoint
+}
+
+@MainActor
+final class DrawingOverlayController {
+    static let shared = DrawingOverlayController()
+
+    private var panel: NSPanel?
+    private var recorder: InteractionRecorder?
+
+    func show(tool: RecordingDrawingTool, recorder: InteractionRecorder) {
+        self.recorder = recorder
+        guard let screen = NSScreen.main else { return }
+        if panel == nil {
+            let panel = NSPanel(
+                contentRect: screen.frame,
+                styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered,
+                defer: false
+            )
+            panel.isReleasedWhenClosed = false
+            // Above application windows but below the floating recording controls, so the
+            // presenter can still switch tools or stop recording while the overlay is active.
+            panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue - 1)
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            panel.backgroundColor = .clear
+            panel.isOpaque = false
+            panel.hasShadow = false
+            panel.ignoresMouseEvents = false
+            panel.acceptsMouseMovedEvents = true
+            panel.contentView = DrawingOverlayView(frame: NSRect(origin: .zero, size: screen.frame.size))
+            self.panel = panel
+        }
+        panel?.setFrame(screen.frame, display: true)
+        if let view = panel?.contentView as? DrawingOverlayView {
+            view.frame = NSRect(origin: .zero, size: screen.frame.size)
+            view.tool = tool
+            view.recorder = recorder
+            view.needsDisplay = true
+        }
+        // Inactive drawing mode is click-through but remains visible as presenter feedback:
+        // completed strokes are editable capture annotations, not temporary ink that should
+        // vanish merely because the presenter switched tools.
+        panel?.ignoresMouseEvents = tool == .none
+        if tool == .none, (panel?.contentView as? DrawingOverlayView)?.isEmpty == true {
+            panel?.orderOut(nil)
+        } else {
+            panel?.orderFrontRegardless()
+        }
+    }
+
+    func setTool(_ tool: RecordingDrawingTool) {
+        (panel?.contentView as? DrawingOverlayView)?.tool = tool
+        panel?.ignoresMouseEvents = tool == .none
+    }
+
+    func clear() {
+        let view = panel?.contentView as? DrawingOverlayView
+        view?.clear()
+        recorder?.recordDrawingClear()
+        if view?.tool == .none {
+            panel?.orderOut(nil)
+        }
+    }
+
+    @discardableResult
+    func undo() -> Bool {
+        let view = panel?.contentView as? DrawingOverlayView
+        guard view?.undoLast() == true else { return false }
+        recorder?.recordDrawingUndo()
+        return true
+    }
+
+    func hide() {
+        (panel?.contentView as? DrawingOverlayView)?.clear()
+        panel?.orderOut(nil)
+        recorder = nil
+    }
+}
+
+private final class DrawingOverlayView: NSView {
+    var tool: RecordingDrawingTool = .pen {
+        didSet { needsDisplay = true }
+    }
+    var recorder: InteractionRecorder?
+    private var drawings: [LiveDrawing] = []
+    private var dragStart: NSPoint?
+    private var dragCurrent: NSPoint?
+    private var dragStartTime: Double = 0
+    private var currentPoints: [NSPoint] = []
+
+    var isEmpty: Bool {
+        drawings.isEmpty && dragStart == nil
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        tool == .none ? nil : self
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        dragStart = point
+        dragCurrent = point
+        dragStartTime = recorder?.currentInteractionTime() ?? 0
+        currentPoints = [point]
+        needsDisplay = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        dragCurrent = point
+        if tool == .pen {
+            if let last = currentPoints.last, hypot(point.x - last.x, point.y - last.y) >= 2.2 {
+                currentPoints.append(point)
+            }
+        }
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        dragCurrent = point
+        guard let start = dragStart else { return }
+        let finished = LiveDrawing(
+            tool: tool,
+            points: tool == .pen ? currentPoints + [point] : [],
+            start: start,
+            end: point
+        )
+        record(finished)
+        if tool == .pen {
+            if finished.points.count > 1 { drawings.append(finished) }
+        } else if hypot(point.x - start.x, point.y - start.y) > 5 {
+            drawings.append(finished)
+        }
+        dragStart = nil
+        dragCurrent = nil
+        currentPoints = []
+        needsDisplay = true
+    }
+
+    func clear() {
+        drawings.removeAll()
+        dragStart = nil
+        dragCurrent = nil
+        currentPoints = []
+        needsDisplay = true
+    }
+
+    @discardableResult
+    func undoLast() -> Bool {
+        guard !drawings.isEmpty else { return false }
+        drawings.removeLast()
+        needsDisplay = true
+        return true
+    }
+
+    private func normalized(_ point: NSPoint) -> NormalizedPoint {
+        NormalizedPoint(
+            x: min(1, max(0, point.x / max(1, bounds.width))),
+            y: min(1, max(0, 1 - point.y / max(1, bounds.height)))
+        )
+    }
+
+    private func record(_ drawing: LiveDrawing) {
+        guard let recorder else { return }
+        let start = normalized(drawing.start)
+        let end = normalized(drawing.end)
+        switch drawing.tool {
+        case .pen:
+            let points = drawing.points.map(normalized)
+            guard points.count > 1 else { return }
+            recorder.recordDrawing(type: .drawPen, startTime: dragStartTime, x: points[0].x, y: points[0].y, endX: points.last?.x ?? end.x, endY: points.last?.y ?? end.y, points: points)
+        case .rectangle:
+            recorder.recordDrawing(type: .drawRectangle, startTime: dragStartTime, x: start.x, y: start.y, endX: end.x, endY: end.y)
+        case .arrow:
+            recorder.recordDrawing(type: .drawArrow, startTime: dragStartTime, x: start.x, y: start.y, endX: end.x, endY: end.y)
+        case .privacy:
+            recorder.recordDrawing(type: .drawPrivacy, startTime: dragStartTime, x: start.x, y: start.y, endX: end.x, endY: end.y)
+        case .spotlight:
+            recorder.recordDrawing(type: .drawSpotlight, startTime: dragStartTime, x: start.x, y: start.y, endX: end.x, endY: end.y)
+        case .none:
+            break
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.clear.setFill()
+        dirtyRect.fill()
+        for drawing in drawings {
+            draw(drawing)
+        }
+        if let start = dragStart, let current = dragCurrent {
+            draw(LiveDrawing(tool: tool, points: tool == .pen ? currentPoints + [current] : [], start: start, end: current))
+        }
+    }
+
+    private func draw(_ drawing: LiveDrawing) {
+        switch drawing.tool {
+        case .pen:
+            guard drawing.points.count > 1 else { return }
+            let path = NSBezierPath()
+            path.lineWidth = 4.5
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            path.move(to: drawing.points[0])
+            for point in drawing.points.dropFirst() { path.line(to: point) }
+            NSColor.white.withAlphaComponent(0.42).setStroke()
+            path.lineWidth = 8
+            path.stroke()
+            NSColor(calibratedRed: 0.15, green: 0.42, blue: 1, alpha: 0.95).setStroke()
+            path.lineWidth = 4.5
+            path.stroke()
+        case .rectangle:
+            let rect = normalizedRect(drawing.start, drawing.end)
+            NSColor(calibratedRed: 0.1, green: 0.4, blue: 1, alpha: 0.16).setFill()
+            rect.fill()
+            NSColor(calibratedRed: 0.1, green: 0.42, blue: 1, alpha: 0.95).setStroke()
+            let path = NSBezierPath(rect: rect)
+            path.lineWidth = 3
+            path.stroke()
+        case .arrow:
+            drawArrow(from: drawing.start, to: drawing.end)
+        case .privacy:
+            let rect = normalizedRect(drawing.start, drawing.end)
+            NSColor.black.withAlphaComponent(0.42).setFill()
+            rect.fill()
+            NSColor.white.withAlphaComponent(0.85).setStroke()
+            let path = NSBezierPath(rect: rect)
+            path.lineWidth = 2
+            path.setLineDash([6, 4], count: 2, phase: 0)
+            path.stroke()
+        case .spotlight:
+            let rect = normalizedRect(drawing.start, drawing.end)
+            NSColor(calibratedRed: 1, green: 0.75, blue: 0.1, alpha: 0.12).setFill()
+            rect.fill()
+            NSColor(calibratedRed: 1, green: 0.78, blue: 0.16, alpha: 0.95).setStroke()
+            let path = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
+            path.lineWidth = 3
+            path.stroke()
+        case .none:
+            break
+        }
+    }
+
+    private func normalizedRect(_ a: NSPoint, _ b: NSPoint) -> NSRect {
+        NSRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y)).integral
+    }
+
+    private func drawArrow(from start: NSPoint, to end: NSPoint) {
+        let path = NSBezierPath()
+        path.lineWidth = 4.5
+        path.lineCapStyle = .round
+        path.move(to: start)
+        path.line(to: end)
+        let angle = atan2(end.y - start.y, end.x - start.x)
+        let headLength: CGFloat = 15
+        let spread: CGFloat = 0.55
+        let left = NSPoint(x: end.x - cos(angle - spread) * headLength, y: end.y - sin(angle - spread) * headLength)
+        let right = NSPoint(x: end.x - cos(angle + spread) * headLength, y: end.y - sin(angle + spread) * headLength)
+        path.move(to: left)
+        path.line(to: end)
+        path.line(to: right)
+        NSColor.white.withAlphaComponent(0.42).setStroke()
+        path.lineWidth = 8
+        path.stroke()
+        NSColor(calibratedRed: 0.15, green: 0.42, blue: 1, alpha: 0.96).setStroke()
+        path.lineWidth = 4.5
+        path.stroke()
     }
 }
 
@@ -107,6 +418,22 @@ struct RecordingControlView: View {
                 .buttonStyle(.plain)
                 .help(state.recordingCountdownRemaining > 0 ? "Cancel countdown" : "Stop")
             }
+            HStack(spacing: 8) {
+                Text("Draw")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, alignment: .leading)
+                ForEach([RecordingDrawingTool.pen, .rectangle, .arrow, .privacy, .spotlight], id: \.self) { tool in
+                    DrawingToolButton(tool: tool, active: state.recordingDrawingTool == tool) {
+                        state.setRecordingDrawingTool(tool)
+                    }
+                    .disabled(state.recordingCountdownRemaining > 0 || state.isRecordingPaused)
+                }
+                ControlButton(icon: "arrow.uturn.backward", help: "Undo last capture drawing", action: state.undoRecordingDrawing)
+                    .disabled(state.recordingCountdownRemaining > 0)
+                ControlButton(icon: "trash", help: "Clear capture drawings", action: state.clearRecordingDrawings)
+                    .disabled(state.recordingCountdownRemaining > 0)
+            }
             if !notes.isEmpty {
                 TeleprompterText(text: notes, startedAt: state.recordingStartedAt)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -145,6 +472,24 @@ private struct TeleprompterText: View {
         .frame(width: 376, height: 88)
         .clipped()
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.055)))
+    }
+}
+
+private struct DrawingToolButton: View {
+    let tool: RecordingDrawingTool
+    let active: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: tool.icon)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(active ? Color(red: 0.16, green: 0.4, blue: 1) : Color.white.opacity(0.09)))
+        }
+        .buttonStyle(.plain)
+        .help(tool.label)
     }
 }
 

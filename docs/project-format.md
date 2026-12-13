@@ -17,8 +17,14 @@ media/             copied source media, LUTs, backgrounds, cursor artwork and au
 - Source media is immutable; edits are data.
 - Timeline clips store source ranges, speed, volume, mute and fades.
 - Zooms/camera layouts/masks/captions/annotations/shortcuts/cursor ranges/audio segments are typed Codable models.
-- Interaction events use normalized coordinates and source-time timestamps.
+- Interaction events use normalized coordinates and source-time timestamps; capture-time drawing events may additionally carry end coordinates or normalized freehand point arrays.
 - The loader resolves packaged relative paths; the saver copies external assets into `media/` and avoids collisions by content comparison, not just file size.
 - Explicit decoders preserve backward compatibility when new fields are introduced.
+
+## Settings portability boundary
+
+Visual and export settings are part of the project because they describe the creative output: backgrounds, padding/radius/shadow, device frame and perspective rotation/yaw/pitch, cursor rendering, zoom behavior, capture preferences and export quality controls.
+
+Direct-share webhook destinations, executable-plugin configuration, bearer tokens and share-server tokens are **not** project fields. They live in user-level Application Support/Keychain storage so a shared or committed project cannot accidentally leak upload credentials or service configuration.
 
 This format is intentionally inspectable and repairable with normal JSON tools.

@@ -40,7 +40,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
         return CFTimeInterval(mach_absolute_time()) * CFTimeInterval(info.numer) / CFTimeInterval(info.denom) / 1_000_000_000
     }
 
-    func start(recordMicrophone: Bool = true, recordCamera: Bool = false, recordSystemAudio: Bool = true, mode: RecordingCaptureMode = .display, displayID: UInt32 = 0, windowID: UInt32 = 0, area: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), showSystemCursor: Bool = true, hideDesktopContent: Bool = false, microphoneDeviceID: String? = nil, cameraDeviceID: String? = nil, frameRate: Double = 60, resolutionScale: Double = 1, codec: String = "h264", quality: Double = 0.85, pushToTalkEnabled: Bool = false, pushToTalkKeyCode: Double = 61) async throws {
+    func start(recordMicrophone: Bool = true, recordCamera: Bool = false, recordSystemAudio: Bool = true, mode: RecordingCaptureMode = .display, displayID: UInt32 = 0, windowID: UInt32 = 0, area: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), showSystemCursor: Bool = true, hideDesktopContent: Bool = false, includeOwnEditorWindow: Bool = false, microphoneDeviceID: String? = nil, cameraDeviceID: String? = nil, frameRate: Double = 60, resolutionScale: Double = 1, codec: String = "h264", quality: Double = 0.85, pushToTalkEnabled: Bool = false, pushToTalkKeyCode: Double = 61) async throws {
         stopStaleWriter()
         isPaused = false
         pauseWallStart = nil
@@ -54,6 +54,8 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         captureDebugLog("capture: fetched content")
         guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else { throw StudioError.noDisplay }
+        // Drawing overlays and floating recording controls are presenter feedback, not
+        // content. Capture-time annotations are converted to editable timeline data instead.
         var ownWindows = content.windows.filter { $0.owningApplication?.bundleIdentifier == Bundle.main.bundleIdentifier }
         if hideDesktopContent {
             let desktopWindows = content.windows.filter { window in
@@ -66,15 +68,24 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
         }
 
         var excludedApplications = content.applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
+        if hideDesktopContent {
+            // Application-based exclusion remains correct for overlay windows created after
+            // capture starts. Finder is included only for the explicit hide-desktop mode.
+            excludedApplications.append(contentsOf: content.applications.filter { $0.bundleIdentifier == "com.apple.finder" })
+        }
+        // Application exclusion is still required for floating overlays that may be created
+        // after capture starts. When the user explicitly keeps the editor visible, exempt
+        // only the titled main editor window; controls/overlay panels remain excluded.
+        let exceptedWindows = includeOwnEditorWindow ? ownWindows.filter { ($0.title ?? "").contains("OpenStudio Native") } : []
         let filter: SCContentFilter
         var pixelWidth = max(display.width, 2)
         var pixelHeight = max(display.height, 2)
         switch mode {
         case .display:
-            if hideDesktopContent || excludedApplications.isEmpty {
+            if excludedApplications.isEmpty {
                 filter = SCContentFilter(display: display, excludingWindows: ownWindows)
             } else {
-                filter = SCContentFilter(display: display, excludingApplications: excludedApplications, exceptingWindows: [])
+                filter = SCContentFilter(display: display, excludingApplications: excludedApplications, exceptingWindows: exceptedWindows)
             }
         case .window:
             guard let window = content.windows.first(where: { $0.windowID == windowID }) ?? content.windows.first(where: { !ownWindows.map(\.windowID).contains($0.windowID) }) else {
@@ -85,10 +96,10 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
             pixelWidth = max(2, Int(window.frame.width * scale))
             pixelHeight = max(2, Int(window.frame.height * scale))
         case .area:
-            if hideDesktopContent || excludedApplications.isEmpty {
+            if excludedApplications.isEmpty {
                 filter = SCContentFilter(display: display, excludingWindows: ownWindows)
             } else {
-                filter = SCContentFilter(display: display, excludingApplications: excludedApplications, exceptingWindows: [])
+                filter = SCContentFilter(display: display, excludingApplications: excludedApplications, exceptingWindows: exceptedWindows)
             }
             let x = min(max(0, area.minX), 0.98) * CGFloat(display.width)
             let y = min(max(0, area.minY), 0.98) * CGFloat(display.height)

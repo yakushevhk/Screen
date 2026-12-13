@@ -220,6 +220,10 @@ enum MCPServer {
             ["name": "qa_screenshot_burst", "description": "Capture a burst of full-screen QA screenshots", "inputSchema": schema(["outputDirectory": path, "count": number, "interval": number], ["outputDirectory"])],
             ["name": "project_export_link", "description": "Export a project and create a remote-configured or local-network share link", "inputSchema": schema(["projectPath": path, "outputPath": path, "format": ["type": "string"], "serverURL": ["type": "string"], "token": ["type": "string"]], ["projectPath", "outputPath"])],
             ["name": "share_create_link", "description": "Create a remote-configured or local-network HTTP share link for an exported media file", "inputSchema": schema(["mediaPath": path, "serverURL": ["type": "string"], "token": ["type": "string"]], ["mediaPath"])],
+            ["name": "share_destination_list", "description": "List user-configured webhook destinations and executable share plugins", "inputSchema": schema()],
+            ["name": "share_destination_configure", "description": "Create or update a user-level webhook share destination; optional token is stored only in the keychain", "inputSchema": schema(["id": ["type": "string"], "name": ["type": "string"], "url": ["type": "string"], "fileField": ["type": "string"], "responseURLPath": ["type": "string"], "headers": ["type": "object"], "enabled": ["type": "boolean"], "token": ["type": "string"], "clearToken": ["type": "boolean"]], ["name", "url"])],
+            ["name": "share_destination_remove", "description": "Remove a webhook share destination and its keychain token", "inputSchema": schema(["destination": ["type": "string"]], ["destination"])],
+            ["name": "share_upload_destination", "description": "Upload exported media to a configured webhook destination or executable share plugin", "inputSchema": schema(["mediaPath": path, "destination": ["type": "string"]], ["mediaPath", "destination"])],
             ["name": "preset_sync", "description": "Synchronize custom presets with a self-hosted Open Studio share server", "inputSchema": schema(["direction": ["type": "string"], "serverURL": ["type": "string"], "token": ["type": "string"]])],
             ["name": "export", "description": "Export a project as mp4, hevc, proRes, or gif", "inputSchema": schema(["projectPath": path, "outputPath": path, "format": ["type": "string"]], ["projectPath", "outputPath"])],
             ["name": "export_estimate", "description": "Estimate export bitrate and file size for current project settings", "inputSchema": schema(project, ["projectPath"])],
@@ -1085,6 +1089,77 @@ enum MCPServer {
             }
             let url = try LocalShareServer.shared.share(url: fileURL)
             return textResult(jsonString(["url": url.absoluteString, "backend": "local-network", "expires": "when the app or MCP server process exits"]))
+        case "share_destination_list":
+            let destinations = ((try? ShareDestinationStore.load()) ?? []).map { destination in
+                [
+                    "id": destination.id.uuidString,
+                    "name": destination.name,
+                    "url": destination.url,
+                    "fileField": destination.fileField,
+                    "responseURLPath": destination.responseURLPath,
+                    "enabled": destination.enabled,
+                    "tokenConfigured": KeychainStore.secret(account: destination.keychainAccount)?.isEmpty == false,
+                    "backend": "webhook",
+                ] as [String: Any]
+            }
+            let plugins = ShareDestinationStore.executablePlugins().map { plugin in
+                [
+                    "id": plugin.lastPathComponent,
+                    "name": plugin.deletingPathExtension().lastPathComponent,
+                    "path": plugin.path,
+                    "backend": "executable-plugin",
+                ] as [String: Any]
+            }
+            return textResult(jsonString(["destinations": destinations, "plugins": plugins]))
+        case "share_destination_configure":
+            guard let name = arguments["name"] as? String, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw MCPError.failed("name is required") }
+            guard let url = arguments["url"] as? String, !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw MCPError.failed("url is required") }
+            var destinations = (try? ShareDestinationStore.load()) ?? []
+            var destination: ShareDestination
+            if let idString = arguments["id"] as? String, let id = UUID(uuidString: idString), let existing = destinations.first(where: { $0.id == id }) {
+                destination = existing
+            } else if let existing = destinations.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                destination = existing
+            } else {
+                destination = ShareDestination(name: name, url: url)
+            }
+            destination.name = name
+            destination.url = url
+            if let value = arguments["fileField"] as? String, !value.isEmpty { destination.fileField = value }
+            if let value = arguments["responseURLPath"] as? String { destination.responseURLPath = value }
+            if let headers = arguments["headers"] as? [String: String] { destination.headers = headers }
+            if let value = boolValue(arguments["enabled"]) { destination.enabled = value }
+            if let token = arguments["token"] as? String, !token.isEmpty {
+                KeychainStore.setSecret(token, account: destination.keychainAccount)
+            }
+            if boolValue(arguments["clearToken"]) == true {
+                KeychainStore.deleteSecret(account: destination.keychainAccount)
+            }
+            _ = try ShareDestinationStore.upsert(destination)
+            return textResult(jsonString([
+                "id": destination.id.uuidString,
+                "name": destination.name,
+                "url": destination.url,
+                "enabled": destination.enabled,
+                "tokenConfigured": KeychainStore.secret(account: destination.keychainAccount)?.isEmpty == false,
+            ]))
+        case "share_destination_remove":
+            guard let destination = try resolveShareDestination(arguments["destination"] as? String) else { throw MCPError.failed("Share destination not found") }
+            try ShareDestinationStore.remove(id: destination.id)
+            return textResult(jsonString(["removed": destination.name]))
+        case "share_upload_destination":
+            guard let mediaPath = arguments["mediaPath"] as? String else { throw MCPError.failed("mediaPath is required") }
+            guard let requested = arguments["destination"] as? String else { throw MCPError.failed("destination is required") }
+            let fileURL = URL(fileURLWithPath: mediaPath)
+            guard FileManager.default.fileExists(atPath: fileURL.path) else { throw MCPError.failed("media file does not exist") }
+            if let destination = try resolveShareDestination(requested) {
+                let result = try runAsync { try await DirectShareClient.upload(file: fileURL, destination: destination) }
+                return textResult(jsonString(result))
+            }
+            guard let plugin = ShareDestinationStore.executablePlugins().first(where: { $0.lastPathComponent == requested || $0.deletingPathExtension().lastPathComponent.caseInsensitiveCompare(requested) == .orderedSame }) else {
+                throw MCPError.failed("Share destination or executable plugin not found")
+            }
+            return textResult(jsonString(try DirectShareClient.runPlugin(plugin, file: fileURL)))
         case "preset_sync":
             let direction = arguments["direction"] as? String ?? "pull"
             if direction == "push" {
@@ -1274,6 +1349,7 @@ enum MCPServer {
                     ),
                     showSystemCursor: !recordingInteractionCapture,
                     hideDesktopContent: boolValue(arguments["hideDesktopContent"]) ?? false,
+                    includeOwnEditorWindow: !(boolValue(arguments["hideAppWhileRecording"]) ?? true),
                     microphoneDeviceID: arguments["microphoneDeviceID"] as? String,
                     cameraDeviceID: arguments["cameraDeviceID"] as? String,
                     frameRate: numberValue(arguments["frameRate"]) ?? 60,
@@ -1391,6 +1467,9 @@ enum MCPServer {
         if let value = arguments["backgroundGradientHex"] as? String { settings.backgroundGradientHex = value }
         if let value = arguments["backgroundStyle"] as? String, let style = BackgroundRenderStyle(rawValue: value) { settings.backgroundStyle = style }
         if let value = arguments["deviceFrame"] as? String, let frame = DeviceFrameStyle(rawValue: value) { settings.deviceFrame = frame }
+        if let value = numberValue(arguments["deviceFrameRotation"]) { settings.deviceFrameRotation = value }
+        if let value = numberValue(arguments["deviceFrameYaw"]) { settings.deviceFrameYaw = value }
+        if let value = numberValue(arguments["deviceFramePitch"]) { settings.deviceFramePitch = value }
         if let value = boolValue(arguments["cursorEnabled"]) { settings.cursorEnabled = value }
         if let value = boolValue(arguments["cursorSmoothing"]) { settings.cursorSmoothing = value }
         if let value = numberValue(arguments["cursorScale"]) { settings.cursorScale = value }
@@ -1456,6 +1535,15 @@ enum MCPServer {
         if let value = numberValue(arguments["autoZoomPreferredScale"]) { settings.autoZoomPreferredScale = value }
         if let value = boolValue(arguments["hideDesktopContent"]) { settings.hideDesktopContent = value }
         if let value = boolValue(arguments["hideAppWhileRecording"]) { settings.hideAppWhileRecording = value }
+    }
+
+    private static func resolveShareDestination(_ requested: String?) throws -> ShareDestination? {
+        guard let requested, !requested.isEmpty else { return nil }
+        let destinations = try ShareDestinationStore.load()
+        if let id = UUID(uuidString: requested) {
+            return destinations.first(where: { $0.id == id })
+        }
+        return destinations.first(where: { $0.name.caseInsensitiveCompare(requested) == .orderedSame })
     }
 
     private static func itemIndex<T: Identifiable>(in items: [T], arguments: [String: Any]) -> Int? where T.ID == UUID {

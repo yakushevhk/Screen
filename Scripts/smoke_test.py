@@ -14,8 +14,11 @@ import tempfile
 import time
 import socket
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
 import struct
 import zlib
+import math
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -73,6 +76,17 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="openstudio-smoke-"))
     print(f"workdir {work}")
 
+    converter_test = work / "capture-drawing-test"
+    run([
+        "swiftc", "-O", "-o", str(converter_test),
+        str(ROOT / "Sources" / "Models.swift"),
+        str(ROOT / "Sources" / "CaptureDrawingConverter.swift"),
+        str(ROOT / "Scripts" / "capture_drawing_test" / "main.swift"),
+        "-framework", "CoreMedia", "-framework", "CoreGraphics",
+    ], 60)
+    run([str(converter_test)], 10)
+    print("capture-drawing-converter ok")
+
     source = work / "two-video-audio.mp4"
     cursor_png = work / "custom-cursor.png"
     arrow_cursor_png(cursor_png)
@@ -97,7 +111,50 @@ def main():
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     os.environ["OPENSTUDIO_SHARE_SERVER"] = f"http://127.0.0.1:{share_port}"
     os.environ["OPENSTUDIO_SHARE_TOKEN"] = share_token
+    os.environ["OPENSTUDIO_SHARE_DESTINATIONS"] = str(work / "share-destinations.json")
+    plugin_directory = work / "share-plugins"
+    plugin_directory.mkdir()
+    shutil.copy2(ROOT / "Scripts" / "share_plugins" / "local_copy.py", plugin_directory / "local_copy.py")
+    os.environ["OPENSTUDIO_SHARE_PLUGINS"] = str(plugin_directory)
+    os.environ["OPENSTUDIO_PLUGIN_OUTPUT"] = str(work / "plugin-output")
     time.sleep(0.3)
+
+    webhook_received = work / "webhook-received.bin"
+    webhook_header_ok = {"value": False}
+    class WebhookHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            pass
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length)
+            content_type = self.headers.get("Content-Type", "")
+            webhook_header_ok["value"] = self.headers.get("X-OpenStudio-Test") == "smoke"
+            if "multipart/form-data" not in content_type or b"filename=\"two-video-audio.mp4\"" not in body:
+                payload = json.dumps({"error": "bad multipart upload"}).encode()
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+            marker = b"filename=\"two-video-audio.mp4\""
+            marker_position = body.find(marker)
+            first = body.find(b"\r\n\r\n", marker_position) if marker_position >= 0 else -1
+            end = body.rfind(b"\r\n--")
+            if first >= 0 and end > first:
+                webhook_received.write_bytes(body[first + 4:end])
+            payload = json.dumps({"result": {"url": "https://uploads.example.test/two-video-audio.mp4"}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+    webhook_sock = socket.socket()
+    webhook_sock.bind(("127.0.0.1", 0))
+    webhook_port = webhook_sock.getsockname()[1]
+    webhook_sock.close()
+    webhook_server = ThreadingHTTPServer(("127.0.0.1", webhook_port), WebhookHandler)
+    threading.Thread(target=webhook_server.serve_forever, daemon=True).start()
 
     client = MCPClient()
     try:
@@ -141,6 +198,15 @@ def main():
             {"time": 1.2, "type": "marker", "x": 0.42, "y": 0.42},
         ]
         document["interactionEvents"] = sorted(events, key=lambda event: event["time"])
+        freehand_points = [
+            {"x": 0.3 + 0.16 * math.cos(index / 31 * 2 * math.pi), "y": 0.5 + 0.1 * math.sin(index / 31 * 2 * math.pi)}
+            for index in range(32)
+        ]
+        document["annotations"] = document.get("annotations", []) + [{
+            "id": "22222222-2222-2222-2222-222222222222", "start": 0, "end": 2.6, "kind": "freehand",
+            "x": 0.5, "y": 0.5, "endX": 0.62, "endY": 0.38, "width": 0.28, "height": 0.2,
+            "text": "", "points": freehand_points, "style": "accent", "size": 1.1, "dim": 0.65,
+        }]
         project_json.write_text(json.dumps(document, indent=2, sort_keys=True))
         generated = client.tool("zoom_generate_automatic", {"projectPath": str(project)}, 10)
         require("Generated" in generated, "automatic zoom planner did not run")
@@ -156,8 +222,9 @@ def main():
         client.tool("annotation_add", {"projectPath": str(project), "kind": "line", "start": 0.4, "end": 2.1, "x": 0.2, "y": 0.75, "endX": 0.48, "endY": 0.62, "style": "accent"}, 10)
         client.tool("cursor_add", {"projectPath": str(project), "start": 0, "end": 1, "style": "magnifier", "scale": 1.2}, 10)
         contents = json.loads(client.tool("project_get_contents", {"projectPath": str(project)}))
-        require(len(contents.get("annotations", [])) == 6, "annotations were not saved")
+        require(len(contents.get("annotations", [])) == 7, "annotations were not saved")
         require(any(item.get("kind") == "rectangle" for item in contents.get("annotations", [])), "shape annotations were not saved")
+        require(any(item.get("kind") == "freehand" and len(item.get("points", [])) == 32 for item in contents.get("annotations", [])), "freehand annotation points were not saved")
         require(any(item.get("style") == "magnifier" for item in contents.get("cursorSegments", [])), "expanded cursor style was not saved")
         print("annotations/cursor-style-library ok")
 
@@ -177,6 +244,20 @@ def main():
         client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.6, "outputPath": str(frame_path)}, 20)
         require(frame_path.exists() and frame_path.stat().st_size > 1000, "playback frame was not captured")
         print("playback-frame ok")
+
+        client.tool("project_config_update", {
+            "projectPath": str(project), "deviceFrame": "macBook",
+            "deviceFrameRotation": -8, "deviceFrameYaw": 0.45, "deviceFramePitch": 0.22,
+        }, 10)
+        perspective_frame = work / "perspective-device-frame.png"
+        client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.6, "outputPath": str(perspective_frame)}, 20)
+        require(perspective_frame.exists() and perspective_frame.stat().st_size > 1000, "perspective device frame was not captured")
+        require(perspective_frame.read_bytes() != frame_path.read_bytes(), "device-frame perspective controls had no visual effect")
+        client.tool("project_config_update", {
+            "projectPath": str(project), "deviceFrame": "none",
+            "deviceFrameRotation": 0, "deviceFrameYaw": 0, "deviceFramePitch": 0,
+        }, 10)
+        print("perspective-device-frame ok (macBook, rotation/yaw/pitch)")
 
         client.tool("project_config_update", {"projectPath": str(project), "exportAspectRatio": "9:16", "exportResolution": "720p", "exportSmartVerticalReframe": True}, 10)
         vertical_frame = work / "vertical-frame.png"
@@ -233,6 +314,22 @@ def main():
         require(red_cursor_pixels > 12, f"custom cursor pixels were not visible in export ({red_cursor_pixels})")
         print("custom-cursor ok (packaged asset rendered)")
 
+        client.tool("project_config_update", {
+            "projectPath": str(project), "deviceFrame": "macBook",
+            "deviceFrameRotation": -8, "deviceFrameYaw": 0.45, "deviceFramePitch": 0.22,
+        }, 10)
+        perspective_output = work / "export-perspective.mp4"
+        client.tool("project_export", {"projectPath": str(project), "outputPath": str(perspective_output)}, 60)
+        perspective_probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "stream=codec_type,width,height", "-of", "json", str(perspective_output)]))
+        perspective_video = next(stream for stream in perspective_probe["streams"] if stream["codec_type"] == "video")
+        require((perspective_video["width"], perspective_video["height"]) == (1280, 720), f"unexpected perspective export dimensions: {perspective_video}")
+        require(perspective_output.stat().st_size > 1000, "perspective export is unexpectedly small")
+        client.tool("project_config_update", {
+            "projectPath": str(project), "deviceFrame": "none",
+            "deviceFrameRotation": 0, "deviceFrameYaw": 0, "deviceFramePitch": 0,
+        }, 10)
+        print("perspective-device-export ok (MacBook rotated in real export)")
+
         batch_dir = work / "batch"
         batch = json.loads(client.tool("export_batch", {"projectPath": str(project), "outputDirectory": str(batch_dir), "baseName": "smoke", "formats": ["mp4", "hevc"]}, 90))
         require(batch.get("count") == 2, f"batch export returned unexpected result: {batch}")
@@ -268,8 +365,30 @@ def main():
         pulled = json.loads(client.tool("preset_sync", {"direction": "pull"}, 20))
         require(pushed.get("direction") == "push" and pulled.get("direction") == "pull", "preset sync failed")
         print("self-hosted-share/preset-sync ok")
+
+        configured = json.loads(client.tool("share_destination_configure", {
+            "name": "Smoke webhook",
+            "url": f"http://127.0.0.1:{webhook_port}/upload",
+            "responseURLPath": "result.url",
+            "headers": {"X-OpenStudio-Test": "smoke"},
+        }, 10))
+        require(configured.get("name") == "Smoke webhook", "share destination was not configured")
+        listed = json.loads(client.tool("share_destination_list", {}, 10))
+        require(len(listed.get("destinations", [])) == 1, "share destination list missing webhook")
+        require(len(listed.get("plugins", [])) == 1, "share destination list missing executable plugin")
+        uploaded = json.loads(client.tool("share_upload_destination", {"mediaPath": str(source), "destination": "Smoke webhook"}, 30))
+        require(uploaded.get("url") == "https://uploads.example.test/two-video-audio.mp4", f"webhook upload did not return response URL: {uploaded}")
+        require(webhook_header_ok["value"], "webhook custom header was not sent")
+        require(webhook_received.exists() and webhook_received.stat().st_size == source.stat().st_size, "webhook multipart file payload mismatch")
+        plugin_result = json.loads(client.tool("share_upload_destination", {"mediaPath": str(source), "destination": "local_copy"}, 30))
+        copied = work / "plugin-output" / source.name
+        require(plugin_result.get("backend") == "executable-plugin" and copied.exists(), f"share plugin upload failed: {plugin_result}")
+        require(copied.stat().st_size == source.stat().st_size, "share plugin copied file size mismatch")
+        print("direct-share-destinations ok (multipart webhook + executable plugin)")
     finally:
         client.close()
+        webhook_server.shutdown()
+        webhook_server.server_close()
         share_server.terminate()
         try:
             share_server.wait(timeout=5)

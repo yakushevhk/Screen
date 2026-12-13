@@ -43,6 +43,6 @@ This document distills the feature and implementation research used to evolve Op
 | P1 | Static backdrop/shadow caching and reduced redundant blur work | implemented |
 | P1 | Timed recording/auto-stop | implemented |
 | P2 | Custom cursor packs, full 40-style library, click sound pack editor | custom PNG artwork/hotspots + full 40-vector-style library implemented; click sound pack editor future |
-| P2 | Drawing/freehand while recording, spotlight mode during capture | future; push-to-talk microphone gating implemented |
-| P2 | 3D device mockups/orbit camera | future; smart vertical crop and portable chapter sidecars implemented |
-| P2 | Direct upload plugins | future; true two-pass x264 and shared-composition batch export implemented |
+| P2 | Drawing/freehand while recording, spotlight mode during capture | capture-time pen/rectangle/arrow/privacy blur/spotlight implemented as editable telemetry; push-to-talk implemented |
+| P2 | 3D/perspective device mockups | implemented with Core Image perspective rotation/yaw/pitch for browser/Mac/iPhone frames; smart vertical crop and portable chapter sidecars implemented |
+| P2 | Direct upload plugins | implemented as user-level multipart webhook destinations plus executable upload plugins; true two-pass x264 and shared-composition batch export implemented |

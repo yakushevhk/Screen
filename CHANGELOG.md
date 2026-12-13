@@ -2,9 +2,18 @@
 
 ## Unreleased
 
+## 0.3.0 — capture drawing, perspective mockups and share plugins
+
+- Perspective device mockups: rotation/yaw/pitch controls for browser, MacBook and iPhone frames, rendered in the real preview/export Core Image pipeline and showcased by the Presentation preset
+- Direct-share destinations: user-level multipart webhooks with Keychain-stored bearer tokens, executable upload plugins, MCP management tools, a working local-copy example plugin and smoke-tested multipart payload/response parsing
+- Capture-time drawing tools in the floating recorder: freehand pen, rectangle, arrow, privacy blur and spotlight, with presenter feedback overlay, undo/clear controls and conversion to editable annotations/masks instead of destructive baked ink
+- Capture drawing conversion is covered by a lightweight compiled runtime test inside the standard smoke test; freehand rendering is visually verified
 - Built-in cursor library expanded to the full competitor benchmark of 40 vector styles
 - Cursor hotspots now use per-style anchor points and rotate around the active hotspot, keeping arrows, shapes, tools and resize cursors aligned with recorded click positions
 - Smoke coverage now persists/renders the magnifier cursor style; all 40 styles were render-validated into a documented contact sheet
+- Canvas padding/radius/shadow/perspective sliders now refresh the composition automatically after a short debounce; manual QA verified live perspective adjustment without an Apply click
+- Hide-editor capture semantics corrected: the titled editor window can be intentionally included when the user keeps it visible, while floating controls/notes/drawing overlays remain excluded
+- Manual QA verified live capture drawing, spotlight conversion, undo behavior, click-through mode, perspective controls, webhook/plugin rows and direct-share layout
 
 ## 0.2.2 — competitor-feature depth update
 

@@ -809,9 +809,9 @@ struct CanvasInspector: View {
     @EnvironmentObject private var state: StudioState
     var body: some View {
         InspectorBox(title: "Canvas") {
-            SliderRow(title: "Padding", value: $state.settings.padding, range: 0...180)
-            SliderRow(title: "Radius", value: $state.settings.cornerRadius, range: 0...72)
-            SliderRow(title: "Shadow", value: $state.settings.shadow, range: 0...1)
+            SliderRow(title: "Padding", value: state.canvasSliderBinding(\.padding), range: 0...180)
+            SliderRow(title: "Radius", value: state.canvasSliderBinding(\.cornerRadius), range: 0...72)
+            SliderRow(title: "Shadow", value: state.canvasSliderBinding(\.shadow), range: 0...1)
             Picker("Preset", selection: Binding(get: { state.settings.visualPreset }, set: { state.applyVisualPreset($0) })) {
                 Text("Studio dark").tag("studio-dark")
                 Text("Clean light").tag("clean-light")
@@ -843,6 +843,11 @@ struct CanvasInspector: View {
             }
             Picker("Device frame", selection: $state.settings.deviceFrame) {
                 ForEach(DeviceFrameStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            if state.settings.deviceFrame != .none {
+                SliderRow(title: "Frame rotation", value: state.canvasSliderBinding(\.deviceFrameRotation), range: -18...18)
+                SliderRow(title: "Frame yaw", value: state.canvasSliderBinding(\.deviceFrameYaw), range: -1...1)
+                SliderRow(title: "Frame pitch", value: state.canvasSliderBinding(\.deviceFramePitch), range: -1...1)
             }
             ColorField(title: "Background", hex: $state.settings.backgroundHex)
             ColorField(title: "Gradient", hex: $state.settings.backgroundGradientHex)
@@ -1186,6 +1191,7 @@ struct AnnotationInspector: View {
         case .line: return "line.diagonal"
         case .rectangle: return "rectangle"
         case .ellipse: return "circle"
+        case .freehand: return "scribble"
         case .spotlight: return "light.max"
         }
     }
@@ -1379,13 +1385,38 @@ struct ExportInspector: View {
             HStack {
                 Button(state.shareServerTokenConfigured ? "Token saved" : "Set token", action: state.configureShareServerToken)
                     .buttonStyle(StudioButtonStyle(compact: true))
-                Text("Use Scripts/share_server.py; HTTPS reverse proxy recommended for internet sharing.")
+                Text("Scripts/share_server.py · use HTTPS in production")
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
-                    .lineLimit(2...4)
+                    .lineLimit(2)
             }
             if let link = state.localShareLink {
                 Text(link).font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary).lineLimit(2)
+            }
+            HStack {
+                Button("Add webhook", action: state.configureWebhookDestination)
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                Button("Refresh plugins", action: state.refreshShareDestinations)
+                    .buttonStyle(StudioButtonStyle(compact: true))
+            }
+            ForEach(state.shareDestinations) { destination in
+                HStack(spacing: 6) {
+                    Button(destination.name) { state.uploadToShareDestination(destination) }
+                        .buttonStyle(StudioButtonStyle(compact: true))
+                        .disabled(state.lastExportedURL == nil || !destination.enabled)
+                        .lineLimit(1)
+                    Menu("Options") {
+                        Button("Set bearer token") { state.configureShareDestinationToken(destination) }
+                        Button("Remove", role: .destructive) { state.removeShareDestination(destination) }
+                    }
+                    .menuStyle(.borderlessButton)
+                    .frame(width: 70)
+                }
+            }
+            ForEach(state.sharePluginURLs, id: \.absoluteString) { plugin in
+                Button("Plugin: \(plugin.deletingPathExtension().lastPathComponent)") { state.uploadUsingSharePlugin(plugin) }
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                    .disabled(state.lastExportedURL == nil)
             }
             HStack {
                 Button("Copy exported file", action: state.copyExportedFileToClipboard)

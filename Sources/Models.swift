@@ -242,6 +242,7 @@ enum AnnotationKind: String, Codable, Hashable, CaseIterable {
     case line
     case rectangle
     case ellipse
+    case freehand
     case spotlight
 }
 
@@ -264,15 +265,16 @@ struct AnnotationSegment: Identifiable, Codable, Hashable {
     var width: Double = 0.28
     var height: Double = 0.2
     var text: String = ""
+    var points: [NormalizedPoint] = []
     var style: AnnotationVisualStyle = .accent
     var size: Double = 1
     var dim: Double = 0.65
 
     enum CodingKeys: String, CodingKey {
-        case id, start, end, kind, x, y, endX, endY, width, height, text, style, size, dim
+        case id, start, end, kind, x, y, endX, endY, width, height, text, points, style, size, dim
     }
 
-    init(id: UUID = UUID(), start: Double, end: Double, kind: AnnotationKind = .text, x: Double = 0.5, y: Double = 0.5, endX: Double = 0.62, endY: Double = 0.38, width: Double = 0.28, height: Double = 0.2, text: String = "", style: AnnotationVisualStyle = .accent, size: Double = 1, dim: Double = 0.65) {
+    init(id: UUID = UUID(), start: Double, end: Double, kind: AnnotationKind = .text, x: Double = 0.5, y: Double = 0.5, endX: Double = 0.62, endY: Double = 0.38, width: Double = 0.28, height: Double = 0.2, text: String = "", points: [NormalizedPoint] = [], style: AnnotationVisualStyle = .accent, size: Double = 1, dim: Double = 0.65) {
         self.id = id
         self.start = start
         self.end = end
@@ -284,6 +286,7 @@ struct AnnotationSegment: Identifiable, Codable, Hashable {
         self.width = width
         self.height = height
         self.text = text
+        self.points = points
         self.style = style
         self.size = size
         self.dim = dim
@@ -302,6 +305,7 @@ struct AnnotationSegment: Identifiable, Codable, Hashable {
         width = try container.decodeIfPresent(Double.self, forKey: .width) ?? 0.28
         height = try container.decodeIfPresent(Double.self, forKey: .height) ?? 0.2
         text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
+        points = try container.decodeIfPresent([NormalizedPoint].self, forKey: .points) ?? []
         style = try container.decodeIfPresent(AnnotationVisualStyle.self, forKey: .style) ?? .accent
         size = try container.decodeIfPresent(Double.self, forKey: .size) ?? 1
         dim = try container.decodeIfPresent(Double.self, forKey: .dim) ?? 0.65
@@ -468,6 +472,24 @@ struct TranscriptWord: Identifiable, Codable, Hashable {
     var confidence: Double = 1
 }
 
+struct NormalizedPoint: Codable, Hashable {
+    var x: Double
+    var y: Double
+
+    enum CodingKeys: String, CodingKey { case x, y }
+
+    init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        x = try container.decodeIfPresent(Double.self, forKey: .x) ?? 0.5
+        y = try container.decodeIfPresent(Double.self, forKey: .y) ?? 0.5
+    }
+}
+
 enum InteractionEventType: String, Codable, Hashable {
     case mouseMove
     case mouseDown
@@ -476,6 +498,13 @@ enum InteractionEventType: String, Codable, Hashable {
     case scroll
     case keyDown
     case marker
+    case drawPen
+    case drawRectangle
+    case drawArrow
+    case drawPrivacy
+    case drawSpotlight
+    case drawClear
+    case drawUndo
 }
 
 struct InteractionEvent: Identifiable, Codable, Hashable {
@@ -487,11 +516,14 @@ struct InteractionEvent: Identifiable, Codable, Hashable {
     var keys: String?
     var deltaX: Double = 0
     var deltaY: Double = 0
+    var endX: Double = 0.5
+    var endY: Double = 0.5
+    var points: [NormalizedPoint] = []
 
 
-    enum CodingKeys: String, CodingKey { case id, time, type, x, y, keys, deltaX, deltaY }
+    enum CodingKeys: String, CodingKey { case id, time, type, x, y, keys, deltaX, deltaY, endX, endY, points }
 
-    init(id: UUID = UUID(), time: Double, type: InteractionEventType, x: Double = 0.5, y: Double = 0.5, keys: String? = nil, deltaX: Double = 0, deltaY: Double = 0) {
+    init(id: UUID = UUID(), time: Double, type: InteractionEventType, x: Double = 0.5, y: Double = 0.5, keys: String? = nil, deltaX: Double = 0, deltaY: Double = 0, endX: Double = 0.5, endY: Double = 0.5, points: [NormalizedPoint] = []) {
         self.id = id
         self.time = time
         self.type = type
@@ -500,6 +532,9 @@ struct InteractionEvent: Identifiable, Codable, Hashable {
         self.keys = keys
         self.deltaX = deltaX
         self.deltaY = deltaY
+        self.endX = endX
+        self.endY = endY
+        self.points = points
     }
 
     init(from decoder: Decoder) throws {
@@ -512,6 +547,9 @@ struct InteractionEvent: Identifiable, Codable, Hashable {
         keys = try container.decodeIfPresent(String.self, forKey: .keys)
         deltaX = try container.decodeIfPresent(Double.self, forKey: .deltaX) ?? 0
         deltaY = try container.decodeIfPresent(Double.self, forKey: .deltaY) ?? 0
+        endX = try container.decodeIfPresent(Double.self, forKey: .endX) ?? 0.5
+        endY = try container.decodeIfPresent(Double.self, forKey: .endY) ?? 0.5
+        points = try container.decodeIfPresent([NormalizedPoint].self, forKey: .points) ?? []
     }
 }
 
@@ -531,6 +569,9 @@ struct ProjectSettings: Codable, Hashable {
     var backgroundStyle: BackgroundRenderStyle = .gradient
     var backgroundImagePath: String?
     var deviceFrame: DeviceFrameStyle = .none
+    var deviceFrameRotation: Double = 0
+    var deviceFrameYaw: Double = 0
+    var deviceFramePitch: Double = 0
     var padding: Double = 72
     var cornerRadius: Double = 28
     var shadow: Double = 0.36
@@ -601,7 +642,7 @@ struct ProjectSettings: Codable, Hashable {
     var visualPreset: String = "studio-dark"
 
     enum CodingKeys: String, CodingKey {
-        case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, padding, cornerRadius, shadow
+        case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, deviceFrameRotation, deviceFrameYaw, deviceFramePitch, padding, cornerRadius, shadow
         case microphoneEnabled, microphoneDeviceID, cameraDeviceID, cameraEnabled, cameraDelay, systemAudioEnabled, recordingMode, recordingDisplayID, recordingWindowID
         case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, pushToTalkEnabled, pushToTalkKeyCode, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
         case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled
@@ -618,6 +659,9 @@ struct ProjectSettings: Codable, Hashable {
         backgroundStyle = try container.decodeIfPresent(BackgroundRenderStyle.self, forKey: .backgroundStyle) ?? .gradient
         backgroundImagePath = try container.decodeIfPresent(String.self, forKey: .backgroundImagePath)
         deviceFrame = try container.decodeIfPresent(DeviceFrameStyle.self, forKey: .deviceFrame) ?? .none
+        deviceFrameRotation = try container.decodeIfPresent(Double.self, forKey: .deviceFrameRotation) ?? 0
+        deviceFrameYaw = try container.decodeIfPresent(Double.self, forKey: .deviceFrameYaw) ?? 0
+        deviceFramePitch = try container.decodeIfPresent(Double.self, forKey: .deviceFramePitch) ?? 0
         padding = try container.decodeIfPresent(Double.self, forKey: .padding) ?? 72
         cornerRadius = try container.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 28
         shadow = try container.decodeIfPresent(Double.self, forKey: .shadow) ?? 0.36

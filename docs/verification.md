@@ -9,7 +9,8 @@ python3 Scripts/smoke_test.py
 Current validation coverage:
 
 ```text
-mcp-surface ok (114 tools, 0 missing of 78)
+capture-drawing-converter ok
+mcp-surface ok (118 tools, 0 missing of 78)
 camera-sync ok (audiovisual-transient, offset 0.292s)
 project-package ok
 automatic-zoom-planner ok
@@ -17,15 +18,18 @@ annotations/cursor-style-library ok
 timeline-mutations ok
 ocr-search ok (3 matches)
 playback-frame ok
+perspective-device-frame ok (macBook, rotation/yaw/pitch)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 2.7s render, 1280x720 h264)
+export ok (3.00s media, 2.6s render, 1280x720 h264)
 chapter-sidecar ok
 custom-cursor ok (packaged asset rendered)
+perspective-device-export ok (MacBook rotated in real export)
 batch-export ok (mp4+hevc, shared composition)
 x264-two-pass ok (manual bitrate, software encode)
 project-archive ok
 self-hosted-share/preset-sync ok
+direct-share-destinations ok (multipart webhook + executable plugin)
 SMOKE TEST PASSED
 ```
 
@@ -57,7 +61,9 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | LUT | `.cube` grading visibly changes exported video content |
 | Packages | media/metadata/thumbnail/interactions/LUT assets round-trip |
 | GIF/MP4/MOV/SRT | export paths exercised |
-| Sharing | local HTTP and token-authenticated self-hosted upload/download verified |
+| Capture-time drawing | live pen/rectangle/arrow/privacy/spotlight feedback, undo, click-through inactive mode, clear and editable timeline conversion verified in real captures |
+| Perspective device mockup | rotated/yawed MacBook playback frame and exported video verified through the real composition pipeline; manual UI verified conditional sliders and debounced live preview refresh |
+| Sharing | local HTTP, token-authenticated self-hosted upload/download, multipart webhook direct share and executable plugin upload verified; destination/plugin rows and keychain-token prompt flow manually checked |
 
 ## Feature parity matrix
 
@@ -79,14 +85,16 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | OCR/privacy masks | implemented and smoke-tested |
 | Audio mix/voiceover/music/enhancement | implemented; hardware input pending validation |
 | MP4/HEVC/ProRes/GIF/SRT | implemented with custom writer, explicit quality controls, estimates, hardware acceleration, true two-pass x264 and shared-composition batch export |
-| Device frames/backgrounds/LUTs/presets | implemented |
+| Device frames/backgrounds/LUTs/presets | implemented, including perspective rotation/yaw/pitch device mockups verified in playback-frame and real export paths |
 | Package/archive/copy | implemented and smoke-tested |
 | Local/self-hosted share links | implemented and smoke-tested |
 | Team/custom presets | local + self-hosted sync implemented |
-| Shape annotations | text/arrow/line/rectangle/ellipse/spotlight persistence and composed rendering smoke-tested |
+| Shape/freehand annotations | text/arrow/line/rectangle/ellipse/freehand/spotlight persistence and composed rendering smoke-tested |
 | Push-to-talk | implemented for microphone capture through real-time key-state sample gating; physical microphone validation still required |
+| Capture-time drawing/privacy | pen/rectangle/arrow/privacy/spotlight controls implemented as editable telemetry; pure converter runtime-tested; live capture manually verified after normal macOS Screen Recording permission grant |
 | Smart vertical reframing | implemented; 720×1280 smoke frame and left/right action-focus crops visually verified |
-| MCP exact-name surface | 78/78 represented; 114 total tools |
+| Direct-share destinations | user-level multipart webhooks, Keychain token storage and executable upload plugins implemented; multipart payload/header/response parsing and plugin copy verified in smoke test |
+| MCP exact-name surface | 78/78 represented; 118 total tools |
 
 ## Honest limitations
 
@@ -96,4 +104,4 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 4. Pixel-hover detection is heuristic rather than semantic UI understanding.
 5. Electron DOM QA operations cannot apply to a native app.
 6. Commercial-level animation/preset/stock-asset polish requires further design iteration.
-7. Drawing/freehand capture-time annotation, 3D device mockups/orbit camera, direct upload plugins remain open roadmap items. Push-to-talk is implemented but still needs physical microphone validation.
+7. Push-to-talk still needs physical-microphone validation because the VM lacks input hardware. Live capture-time drawing and perspective mockups have been validated on this VM; deeper commercial-grade orbit-camera animation and stock asset polish remain future enhancements.

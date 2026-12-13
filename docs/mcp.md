@@ -10,7 +10,7 @@ The server speaks JSON-RPC over stdio with `Content-Length` headers. A small dep
 
 ## Surface
 
-The server currently exposes **114 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
+The server currently exposes **118 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
 
 Major groups:
 
@@ -20,7 +20,7 @@ Major groups:
 - recording: lifecycle, pause/resume/restart/cancel, markers, windows/devices, recovery and preferences
 - playback: playhead positioning and frame capture
 - presets: create/apply/list/update/remove plus self-hosted synchronization
-- export/share: file export, shared-composition batch export, bitrate/file-size estimation, chapter sidecars, local links, self-hosted links
+- export/share: file export, shared-composition batch export, bitrate/file-size estimation, chapter sidecars, local links, self-hosted links, direct webhook destinations and executable share plugins
 - QA: screenshots, window listing and end-to-end record/export automation
 
 Electron-only QA operations (`qa_eval_js`, `qa_reload_window`, `qa_install_and_restart`, `qa_screenshot_element`) remain exposed for exact-name compatibility but intentionally return explicit native-mode unsupported errors.
@@ -80,6 +80,30 @@ Set `exportEncoder` to `automatic`, `hardware` or `x264-2pass`. The x264 path re
 
 `recording_start` accepts `pushToTalkEnabled` and `pushToTalkKeyCode` (`61` Right Option, `58` Left Option, `49` Space). Microphone sample buffers are dropped while the key is up, preserving synchronized gaps in the written track.
 
+### Perspective device mockups
+
+`project_config_update` accepts `deviceFrameRotation` (degrees, approximately ±18), `deviceFrameYaw` and `deviceFramePitch` (normalized `-1…1`). These controls apply only when `deviceFrame` is `browser`, `macBook` or `iPhone`. The transform is performed inside the real Core Image composition pipeline, so preview and export remain visually consistent.
+
+### Direct-share destinations
+
+Create a user-level webhook destination without storing credentials in a project:
+
+```python
+client.tool("share_destination_configure", {
+    "name": "Team CDN",
+    "url": "https://uploads.example.com/video",
+    "fileField": "file",
+    "responseURLPath": "result.url",
+    "token": "secret-token"  # optional; stored in macOS Keychain, not destination JSON
+})
+print(client.tool("share_upload_destination", {
+    "mediaPath": "/tmp/demo-export.mp4",
+    "destination": "Team CDN"
+}))
+```
+
+`share_destination_list` also discovers executable files in `OPENSTUDIO_SHARE_PLUGINS` or `~/Library/Application Support/OpenStudioNative/SharePlugins`. A plugin receives the media path as argv[1] and prints the final URL/status to stdout. Remove destinations and keychain tokens with `share_destination_remove`.
+
 ### Batch export
 
 ```python
@@ -98,5 +122,7 @@ Outputs are named `demo-mp4.mp4`, `demo-hevc.mov`, `demo-gif.gif` and so on. Non
 - `OPENSTUDIO_SHARE_SERVER` — default self-hosted share server URL
 - `OPENSTUDIO_SHARE_TOKEN` — default bearer token for that server
 - `OPENSTUDIO_CAPTURE_DEBUG` — enables capture-stage diagnostics on stderr for debugging
+- `OPENSTUDIO_SHARE_DESTINATIONS` — optional alternate share-destination JSON path for automation/tests
+- `OPENSTUDIO_SHARE_PLUGINS` — optional alternate executable share-plugin directory
 
 Prefer the Export inspector + Keychain token storage for interactive app use.

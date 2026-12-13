@@ -163,9 +163,10 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         }
         let outputRect = CGRect(origin: .zero, size: model.outputSize)
         let backgroundKey = "background-\(Int(outputRect.width))x\(Int(outputRect.height))-\(model.settings.backgroundHex)-\(model.settings.backgroundGradientHex)-\(model.settings.backgroundStyle.rawValue)-\(model.settings.backgroundImagePath ?? "")"
-        var canvas = staticRenderedImage(key: backgroundKey, bounds: outputRect) {
+        let background = staticRenderedImage(key: backgroundKey, bounds: outputRect) {
             self.backgroundImage(model: model, rect: outputRect)
         }
+        var canvas = CIImage(color: .clear).cropped(to: outputRect)
 
         if model.settings.shadow > 0.01,
            RenderBitmaps.roundedMask(size: model.videoRect.size, radius: CGFloat(model.settings.cornerRadius)) != nil {
@@ -244,6 +245,8 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         }
 
         canvas = renderAnnotations(at: time, model: model, zoom: zoom, contentTransform: contentTransform, over: canvas)
+        canvas = presentationRotated(canvas, outputRect: outputRect, settings: model.settings)
+            .composited(over: background)
 
         if model.settings.captionsEnabled, let caption = activeCaption(at: time, captions: model.captions) {
             if let textImage = RenderBitmaps.captionImage(text: caption.text, fontSize: CGFloat(caption.fontSize)) {
@@ -263,6 +266,22 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         }
 
         return canvas.cropped(to: outputRect)
+    }
+
+    private func presentationRotated(_ image: CIImage, outputRect: CGRect, settings: ProjectSettings) -> CIImage {
+        guard settings.deviceFrame != .none else { return image.cropped(to: outputRect) }
+        let roll = max(-18, min(18, settings.deviceFrameRotation)) * .pi / 180
+        let yaw = max(-1, min(1, settings.deviceFrameYaw)) * 0.42
+        let pitch = max(-1, min(1, settings.deviceFramePitch)) * 0.34
+        guard abs(roll) > 0.0001 || abs(yaw) > 0.0001 || abs(pitch) > 0.0001 else {
+            return image.cropped(to: outputRect)
+        }
+        return image.cropped(to: outputRect).applyingFilter("CIPerspectiveRotate", parameters: [
+            "inputPitch": pitch,
+            "inputYaw": yaw,
+            "inputRoll": roll,
+            "inputFocalLength": max(outputRect.width, outputRect.height) * 1.7
+        ]).cropped(to: outputRect)
     }
 
     private func deviceFrameImage(style: DeviceFrameStyle, videoRect: CGRect) -> CIImage? {
@@ -818,6 +837,32 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
                     line = line.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))])
                 }
                 canvas = line.transformed(by: CGAffineTransform(translationX: bounds.minX, y: bounds.minY)).composited(over: canvas)
+            case .freehand:
+                let transformedPoints = annotation.points.map { sourcePoint(x: $0.x, y: $0.y) }
+                guard transformedPoints.count > 1 else { continue }
+                let padding = CGFloat(8 * annotation.size + 5)
+                let minX = transformedPoints.map(\.x).min() ?? 0
+                let maxX = transformedPoints.map(\.x).max() ?? 0
+                let minY = transformedPoints.map(\.y).min() ?? 0
+                let maxY = transformedPoints.map(\.y).max() ?? 0
+                let bounds = CGRect(
+                    x: minX - padding,
+                    y: minY - padding,
+                    width: maxX - minX + padding * 2,
+                    height: maxY - minY + padding * 2
+                ).integral.intersection(outputRect.insetBy(dx: -160, dy: -160))
+                guard bounds.width > 5, bounds.height > 5 else { continue }
+                let localPoints = transformedPoints.map { CGPoint(x: $0.x - bounds.minX, y: $0.y - bounds.minY) }
+                guard var stroke = RenderBitmaps.polylineImage(
+                    bounds: bounds,
+                    points: localPoints,
+                    color: color,
+                    thickness: CGFloat(4.5 * annotation.size)
+                ) else { continue }
+                if opacity < 0.999 {
+                    stroke = stroke.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))])
+                }
+                canvas = stroke.transformed(by: CGAffineTransform(translationX: bounds.minX, y: bounds.minY)).composited(over: canvas)
             case .rectangle, .ellipse:
                 let lowerLeft = sourcePoint(x: annotation.x - annotation.width / 2, y: annotation.y + annotation.height / 2)
                 let upperRight = sourcePoint(x: annotation.x + annotation.width / 2, y: annotation.y - annotation.height / 2)
@@ -1483,6 +1528,24 @@ private enum RenderBitmaps {
             context.setLineCap(.round)
             context.move(to: start)
             context.addLine(to: end)
+            context.strokePath()
+        }
+        return rep.flatMap { CIImage(bitmapImageRep: $0) }
+    }
+
+    static func polylineImage(bounds: CGRect, points: [CGPoint], color: CIColor, thickness: CGFloat) -> CIImage? {
+        guard points.count > 1 else { return nil }
+        let size = CGSize(width: max(4, bounds.width), height: max(4, bounds.height))
+        let rep = bitmap(size: size)
+        draw(in: rep) { context, _ in
+            context.setStrokeColor(CGColor(red: color.red, green: color.green, blue: color.blue, alpha: 1))
+            context.setLineWidth(max(1, thickness))
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            context.move(to: points[0])
+            for point in points.dropFirst() {
+                context.addLine(to: point)
+            }
             context.strokePath()
         }
         return rep.flatMap { CIImage(bitmapImageRep: $0) }

@@ -27,14 +27,14 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Captions, transcript editing, filler removal, pause tightening and SRT export
 - Vision OCR screen-text search and sensitive-data masks
 - Music/voiceover tracks, waveform inspection, click sounds and FFmpeg audio enhancement
-- `.cube` LUT grading, device frames, procedural backgrounds, motion blur and click rings
+- `.cube` LUT grading, flat or perspective/angled device mockups, procedural backgrounds, motion blur and click rings
 - Hardware-accelerated MP4/H.264, HEVC, ProRes MOV, GIF and SRT export with aspect/resolution/fps/bitrate/keyframe controls, true two-pass x264 quality mode and shared-composition batch export
 - Portable `.openstudio` project packages
-- Local-network sharing plus an optional self-hosted share/preset server
-- Text, arrow, line, rectangle, ellipse and spotlight annotations with timing, fades and editable geometry
+- Local-network sharing, self-hosted share/preset server, configurable webhook destinations and executable upload plugins
+- Text, arrow, line, rectangle, ellipse, freehand and spotlight annotations with timing, fades and editable geometry
 - Smart vertical reframing that follows cursor/action telemetry for 9:16 social exports
-- Timed recording, push-to-talk microphone gating, capture resolution scaling and H.264/HEVC capture-quality controls
-- stdio MCP/agent automation with 114 tools
+- Timed recording, push-to-talk microphone gating, capture-time pen/rectangle/arrow/privacy-blur/spotlight drawing, capture resolution scaling and H.264/HEVC capture-quality controls
+- stdio MCP/agent automation with 118 tools
 
 ## Screenshots
 
@@ -53,6 +53,18 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 | Custom cursor artwork | Smart vertical crop — left focus | Smart vertical crop — right focus |
 | --- | --- | --- |
 | ![Custom cursor artwork](assets/renders/custom-cursor-frame.png) | ![Smart vertical crop following left-side action](assets/renders/smart-vertical-left.png) | ![Smart vertical crop following right-side action](assets/renders/smart-vertical-right.png) |
+
+### Perspective device mockup
+
+![Perspective MacBook mockup](assets/renders/perspective-device-frame.png)
+
+Device frames can stay flat for classic product demos or use rotation/yaw/pitch for a floating presentation-style mockup. The same transform is applied consistently to the recording, frame, cursor and annotations in preview and export.
+
+### Capture-time drawing controls
+
+![Capture-time drawing controls](assets/screenshots/recording-draw-controls.png)
+
+Pen, rectangle, arrow, privacy-blur and spotlight drawing tools are available in the floating recording controls. Strokes are captured as editable timeline annotations/masks rather than destructively baked into the source video.
 
 ### Built-in cursor library
 
@@ -97,20 +109,20 @@ python3 Scripts/smoke_test.py
 
 It validates:
 
-- exact MCP surface coverage against the 78 originally discovered tool names
+- capture-time drawing conversion plus exact MCP surface coverage against the 78 originally discovered tool names
 - synthetic camera/audio transient synchronization
 - project package creation
 - timeline mutation/undo/redo
 - OCR search
 - deterministic automatic zoom planning
 - text/arrow/line/rectangle/ellipse/spotlight annotation persistence
-- composed playback frame capture
+- composed playback frame capture, including perspective device-frame rendering and real rotated-device export
 - custom cursor packaging/rendering and smart vertical reframing
 - shape annotations and two-pass x264 bitrate targeting
 - export settings, dimensions, bitrate estimation and chapter sidecars
 - MP4 export and shared-composition MP4+HEVC batch export
 - project archive creation
-- self-hosted share links and preset synchronization
+- self-hosted share links, preset synchronization, multipart webhook direct-share upload and executable plugin upload
 
 The current smoke output ends with `SMOKE TEST PASSED`. See [docs/verification.md](docs/verification.md) for the complete manual verification matrix.
 
@@ -122,13 +134,15 @@ Run the MCP server over stdio:
 ./OpenStudioNative.app/Contents/MacOS/OpenStudioNative --mcp
 ```
 
-The server uses `Content-Length` JSON-RPC framing and exposes 114 tools, including exact-name coverage for all 78 tool names discovered in the original product analysis. It can create/edit/search/export projects, control recording, inspect playback, manage presets, transcribe media, scan sensitive content and run QA capture workflows.
+The server uses `Content-Length` JSON-RPC framing and exposes 118 tools, including exact-name coverage for all 78 tool names discovered in the original product analysis. It can create/edit/search/export projects, control recording, inspect playback, manage presets, transcribe media, scan sensitive content and run QA capture workflows.
 
 See [docs/mcp.md](docs/mcp.md) and [Scripts/mcp_client.py](Scripts/mcp_client.py).
 
-## Self-hosted sharing
+## Sharing and upload destinations
 
-Open Studio Native can share files on the local network without any external service. For internet sharing or team preset synchronization, run the dependency-free self-hosted server:
+![Export sharing controls](assets/screenshots/export-share-controls.png)
+
+Open Studio Native can share files on the local network without any external service. It also supports user-configured direct-share destinations: multipart webhook uploads with Keychain-stored bearer tokens, plus trusted executable plugins placed in Application Support. Plugins receive the exported file path and print the resulting URL; `Scripts/share_plugins/local_copy.py` is a working example. For internet sharing or team preset synchronization, run the dependency-free self-hosted server:
 
 ```bash
 python3 Scripts/share_server.py \
@@ -150,7 +164,7 @@ Details: [docs/sharing.md](docs/sharing.md).
 - [Performance and quality controls](docs/performance.md)
 - [Competitor/open-source analysis](docs/competitor-analysis.md)
 - [Project package format](docs/project-format.md)
-- [Self-hosted sharing](docs/sharing.md)
+- [Sharing and upload destinations](docs/sharing.md)
 - [Reverse-engineering notes](docs/reverse-engineering.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)

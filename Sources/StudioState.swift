@@ -39,6 +39,7 @@ final class StudioState: ObservableObject {
     @Published var isRecordingPaused = false
     @Published var recordingStartedAt: Date?
     @Published var recordingCountdownRemaining = 0
+    @Published var recordingDrawingTool: RecordingDrawingTool = .none
     @Published var isPreparingRecording = false
     @Published var isPlaying = false
     @Published var isExporting = false
@@ -61,6 +62,8 @@ final class StudioState: ObservableObject {
     @Published var localShareLink: String?
     @Published var shareServerURL: String = UserDefaults.standard.string(forKey: "shareServerURL") ?? ""
     @Published var shareServerTokenConfigured = KeychainStore.secret(account: "shareServerToken")?.isEmpty == false
+    @Published var shareDestinations: [ShareDestination] = []
+    @Published var sharePluginURLs: [URL] = []
     @Published var showQuickExport = false
     @Published var recentProjectPaths: [String] = []
     @Published var customPresetNames: [String] = []
@@ -74,6 +77,7 @@ final class StudioState: ObservableObject {
     private let voiceoverRecorder = VoiceoverRecorder()
     private var timeObserver: Any?
     private var compositionGeneration = 0
+    private var scheduledCompositionRefresh: Task<Void, Never>?
     private var waveformMediaPath: String?
     private var suppressesDirtyTracking = false
     private var undoStack: [ProjectDocument] = []
@@ -84,6 +88,7 @@ final class StudioState: ObservableObject {
     init() {
         recentProjectPaths = UserDefaults.standard.stringArray(forKey: "recentProjectPaths") ?? []
         customPresetNames = ((try? PresetStore.load()) ?? [:]).keys.sorted()
+        refreshShareDestinations()
         detectRecoverableRecording()
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main) { [weak self] time in
             Task { @MainActor in
@@ -314,6 +319,9 @@ final class StudioState: ObservableObject {
                     interactionEvents = recordedInteractionEvents
                     if !recordedInteractionEvents.isEmpty {
                         cursorSegments = [CursorSegment(start: 0, end: max(0.05, seconds))]
+                        let capturedEdits = CaptureDrawingConverter.edits(from: recordedInteractionEvents, duration: max(0.05, seconds))
+                        annotations = capturedEdits.annotations
+                        masks = capturedEdits.masks
                         shortcuts = recordedInteractionEvents.compactMap { event in
                             guard event.type == .keyDown, let keys = event.keys, !keys.isEmpty else { return nil }
                             return ShortcutOverlay(start: max(0, event.time - 0.08), end: min(seconds, event.time + 1.15), keys: keys)
@@ -357,6 +365,25 @@ final class StudioState: ObservableObject {
         sourceDuration = clips.map(\.sourceEnd).max() ?? 0
         statusMessage = projectURL?.lastPathComponent ?? mediaURL?.lastPathComponent ?? "Project opened"
         refreshComposition(preserveTime: false)
+    }
+
+    func canvasSliderBinding(_ keyPath: WritableKeyPath<ProjectSettings, Double>) -> Binding<Double> {
+        Binding(
+            get: { self.settings[keyPath: keyPath] },
+            set: { newValue in
+                self.settings[keyPath: keyPath] = newValue
+                self.scheduleCompositionRefresh()
+            }
+        )
+    }
+
+    private func scheduleCompositionRefresh() {
+        scheduledCompositionRefresh?.cancel()
+        scheduledCompositionRefresh = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            refreshComposition()
+        }
     }
 
     func refreshComposition(preserveTime: Bool = true) {
@@ -547,6 +574,7 @@ final class StudioState: ObservableObject {
                     isRecordingPaused = false
                     recordingStartedAt = nil
                     recordingCountdownRemaining = 0
+                    stopRecordingDrawing()
                     RecordingControlPanelController.shared.hide()
                     setDockHiddenDuringRecording(false)
                     clearRecoveryMetadata()
@@ -555,6 +583,7 @@ final class StudioState: ObservableObject {
                     loadMedia(url, recordedInteractionEvents: normalizeRecordedInteractions(recordedEvents))
                 } catch {
                     isRecording = false
+                    stopRecordingDrawing()
                     RecordingControlPanelController.shared.hide()
                     setDockHiddenDuringRecording(false)
                     lastError = error.localizedDescription
@@ -603,6 +632,7 @@ final class StudioState: ObservableObject {
                             area: CGRect(x: settings.recordingAreaX, y: settings.recordingAreaY, width: settings.recordingAreaWidth, height: settings.recordingAreaHeight),
                             showSystemCursor: !(settings.cursorEnabled && interactionCaptureStarted),
                             hideDesktopContent: settings.hideDesktopContent,
+                            includeOwnEditorWindow: !settings.hideAppWhileRecording,
                             microphoneDeviceID: settings.microphoneDeviceID.isEmpty ? nil : settings.microphoneDeviceID,
                             cameraDeviceID: settings.cameraDeviceID.isEmpty ? nil : settings.cameraDeviceID,
                             frameRate: settings.recordingFrameRate,
@@ -695,6 +725,7 @@ final class StudioState: ObservableObject {
             isRecording = false
             isRecordingPaused = false
             recordingStartedAt = nil
+            stopRecordingDrawing()
             RecordingControlPanelController.shared.hide()
             setDockHiddenDuringRecording(false)
             statusMessage = "Recording canceled."
@@ -710,6 +741,7 @@ final class StudioState: ObservableObject {
             isRecording = false
             isRecordingPaused = false
             recordingStartedAt = nil
+            stopRecordingDrawing()
             RecordingControlPanelController.shared.hide()
             setDockHiddenDuringRecording(false)
             toggleRecording()
@@ -720,6 +752,29 @@ final class StudioState: ObservableObject {
         guard isRecording else { return }
         interactionRecorder.recordMarker()
         statusMessage = "Marker added."
+    }
+
+    func setRecordingDrawingTool(_ tool: RecordingDrawingTool) {
+        guard isRecording, !isRecordingPaused else { return }
+        recordingDrawingTool = recordingDrawingTool == tool ? .none : tool
+        DrawingOverlayController.shared.show(tool: recordingDrawingTool, recorder: interactionRecorder)
+        statusMessage = recordingDrawingTool == .none ? "Capture drawing disabled." : "\(recordingDrawingTool.label) drawing enabled."
+    }
+
+    func clearRecordingDrawings() {
+        guard isRecording else { return }
+        DrawingOverlayController.shared.clear()
+        statusMessage = "Capture drawings cleared."
+    }
+
+    func undoRecordingDrawing() {
+        guard isRecording else { return }
+        statusMessage = DrawingOverlayController.shared.undo() ? "Last capture drawing removed." : "No capture drawing to undo."
+    }
+
+    private func stopRecordingDrawing() {
+        recordingDrawingTool = .none
+        DrawingOverlayController.shared.hide()
     }
 
     private func normalizeRecordedInteractions(_ events: [InteractionEvent]) -> [InteractionEvent] {
@@ -747,6 +802,14 @@ final class StudioState: ObservableObject {
             var copy = event
             copy.x = min(1, max(0, (event.x - regionX) / regionWidth))
             copy.y = min(1, max(0, (event.y - regionY) / regionHeight))
+            copy.endX = min(1, max(0, (event.endX - regionX) / regionWidth))
+            copy.endY = min(1, max(0, (event.endY - regionY) / regionHeight))
+            copy.points = event.points.map { point in
+                NormalizedPoint(
+                    x: min(1, max(0, (point.x - regionX) / regionWidth)),
+                    y: min(1, max(0, (point.y - regionY) / regionHeight))
+                )
+            }
             return copy
         }
     }
@@ -756,6 +819,11 @@ final class StudioState: ObservableObject {
         isRecordingPaused.toggle()
         recorder.setPaused(isRecordingPaused)
         interactionRecorder.setPaused(isRecordingPaused)
+        if isRecordingPaused {
+            DrawingOverlayController.shared.show(tool: .none, recorder: interactionRecorder)
+        } else {
+            DrawingOverlayController.shared.show(tool: recordingDrawingTool, recorder: interactionRecorder)
+        }
         statusMessage = isRecordingPaused ? "Recording paused." : "Recording resumed."
     }
 
@@ -1523,6 +1591,9 @@ final class StudioState: ObservableObject {
     func applyVisualPreset(_ preset: String) {
         checkpoint()
         settings.visualPreset = preset
+        settings.deviceFrameRotation = 0
+        settings.deviceFrameYaw = 0
+        settings.deviceFramePitch = 0
         switch preset {
         case "clean-light":
             settings.backgroundHex = "#F4F1EA"
@@ -1560,6 +1631,9 @@ final class StudioState: ObservableObject {
             settings.padding = 96
             settings.cornerRadius = 24
             settings.shadow = 0.4
+            settings.deviceFrameRotation = -6
+            settings.deviceFrameYaw = 0.32
+            settings.deviceFramePitch = 0.12
         case "warm-sunset":
             settings.backgroundHex = "#2A0E24"
             settings.backgroundGradientHex = "#D9506A"
@@ -1715,6 +1789,111 @@ final class StudioState: ObservableObject {
                 await MainActor.run { lastError = error.localizedDescription }
             }
         }
+    }
+
+    func refreshShareDestinations() {
+        shareDestinations = (try? ShareDestinationStore.load()) ?? []
+        sharePluginURLs = ShareDestinationStore.executablePlugins()
+    }
+
+    func configureWebhookDestination() {
+        let alert = NSAlert()
+        alert.messageText = "Add webhook share destination"
+        alert.informativeText = "The endpoint receives the exported file as multipart form data. Authentication tokens are stored in the keychain, never in project files."
+        let nameField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        nameField.placeholderString = "Destination name"
+        let urlField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        urlField.placeholderString = "https://example.com/upload"
+        let pathField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        pathField.placeholderString = "Response URL JSON path (default: url)"
+        let stack = NSStackView(frame: NSRect(x: 0, y: 0, width: 300, height: 86))
+        stack.orientation = .vertical
+        stack.spacing = 6
+        stack.addArrangedSubview(nameField)
+        stack.addArrangedSubview(urlField)
+        stack.addArrangedSubview(pathField)
+        alert.accessoryView = stack
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endpoint = urlField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !endpoint.isEmpty else {
+            lastError = "Destination name and URL are required."
+            return
+        }
+        var destination = ShareDestination(name: name, url: endpoint)
+        if !pathField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            destination.responseURLPath = pathField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        do {
+            _ = try ShareDestinationStore.upsert(destination)
+            refreshShareDestinations()
+            statusMessage = "Share destination saved: \(name)."
+            configureShareDestinationToken(destination, optional: true)
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func configureShareDestinationToken(_ destination: ShareDestination, optional: Bool = false) {
+        let alert = NSAlert()
+        alert.messageText = "Bearer token for \(destination.name)"
+        alert.informativeText = "Leave blank to skip. The token is stored in the macOS keychain and never written to a project or destination JSON file."
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: optional ? "Skip" : "Clear")
+        if !optional { alert.addButton(withTitle: "Cancel") }
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn, !field.stringValue.isEmpty {
+            KeychainStore.setSecret(field.stringValue, account: destination.keychainAccount)
+            statusMessage = "Destination token saved."
+        } else if !optional, response == .alertSecondButtonReturn {
+            KeychainStore.deleteSecret(account: destination.keychainAccount)
+            statusMessage = "Destination token cleared."
+        }
+    }
+
+    func removeShareDestination(_ destination: ShareDestination) {
+        do {
+            try ShareDestinationStore.remove(id: destination.id)
+            refreshShareDestinations()
+            statusMessage = "Share destination removed."
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func uploadToShareDestination(_ destination: ShareDestination) {
+        guard let lastExportedURL else { return }
+        Task {
+            do {
+                let result = try await DirectShareClient.upload(file: lastExportedURL, destination: destination)
+                await MainActor.run { presentDirectShareResult(result) }
+            } catch {
+                await MainActor.run { lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    func uploadUsingSharePlugin(_ plugin: URL) {
+        guard let lastExportedURL else { return }
+        Task {
+            do {
+                let result = try DirectShareClient.runPlugin(plugin, file: lastExportedURL)
+                await MainActor.run { presentDirectShareResult(result) }
+            } catch {
+                await MainActor.run { lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    private func presentDirectShareResult(_ result: DirectShareResult) {
+        localShareLink = result.url
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(result.url ?? result.message, forType: .string)
+        statusMessage = result.url == nil ? "\(result.destination): \(result.message)" : "\(result.destination) link copied."
     }
 
     func copyLocalShareLink() {

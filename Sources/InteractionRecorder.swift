@@ -59,9 +59,28 @@ final class InteractionRecorder: NSObject, @unchecked Sendable {
         isPaused = paused
     }
 
+    func currentInteractionTime() -> Double {
+        max(0, CACurrentMediaTime() - startTime - pausedDuration)
+    }
+
     func recordMarker() {
         guard !isPaused else { return }
-        events.append(InteractionEvent(time: CACurrentMediaTime() - startTime - pausedDuration, type: .marker, x: 0.5, y: 0.5))
+        events.append(InteractionEvent(time: currentInteractionTime(), type: .marker, x: 0.5, y: 0.5))
+    }
+
+    func recordDrawing(type: InteractionEventType, startTime: Double, x: Double, y: Double, endX: Double, endY: Double, points: [NormalizedPoint] = []) {
+        guard !isPaused else { return }
+        events.append(InteractionEvent(time: max(0, startTime), type: type, x: x, y: y, endX: endX, endY: endY, points: points))
+    }
+
+    func recordDrawingClear() {
+        guard !isPaused else { return }
+        events.append(InteractionEvent(time: currentInteractionTime(), type: .drawClear, x: 0.5, y: 0.5))
+    }
+
+    func recordDrawingUndo() {
+        guard !isPaused else { return }
+        events.append(InteractionEvent(time: currentInteractionTime(), type: .drawUndo, x: 0.5, y: 0.5))
     }
 
     func stop() -> [InteractionEvent] {

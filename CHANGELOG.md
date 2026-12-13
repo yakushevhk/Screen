@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — cinematic delivery, semantic hover and release-candidate regression fixes
 
+- Application bundle metadata corrected to report release version 0.4.0
 - Cinematic device-frame motion: deterministic float/orbit animation with amount/speed controls, presentation preset integration, MCP settings and smoke-verified composed-frame changes
 - Open procedural stock pack: Studio/Forest/Neon/Monochrome/Paper/Waves resolution-independent backdrops plus four additional synthesized click sound styles (Bubble/Mechanical/Deep/Snap)
 - Control-shaped hover analysis: connected-component UI-change detection with fill/confidence metadata feeding automatic zoom interest, validated against a controlled synthetic hover video

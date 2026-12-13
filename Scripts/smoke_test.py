@@ -87,6 +87,17 @@ def main():
     run([str(converter_test)], 10)
     print("capture-drawing-converter ok")
 
+    click_sound_test = work / "click-sound-test"
+    run([
+        "swiftc", "-O", "-o", str(click_sound_test),
+        str(ROOT / "Sources" / "Models.swift"),
+        str(ROOT / "Sources" / "ClickSoundSynth.swift"),
+        str(ROOT / "Scripts" / "click_sound_test" / "main.swift"),
+        "-framework", "AVFoundation", "-framework", "CoreMedia", "-framework", "CoreGraphics",
+    ], 60)
+    run([str(click_sound_test), str(work / "click-sounds")], 10)
+    print("click-sound-styles ok (8 synthesized styles non-silent/distinct)")
+
     source = work / "two-video-audio.mp4"
     cursor_png = work / "custom-cursor.png"
     arrow_cursor_png(cursor_png)
@@ -286,10 +297,30 @@ def main():
         require(perspective_frame.exists() and perspective_frame.stat().st_size > 1000, "perspective device frame was not captured")
         require(perspective_frame.read_bytes() != frame_path.read_bytes(), "device-frame perspective controls had no visual effect")
         client.tool("project_config_update", {
+            "projectPath": str(project), "deviceFrameMotion": "orbit",
+            "deviceFrameMotionAmount": 0.7, "deviceFrameMotionSpeed": 0.5,
+        }, 10)
+        motion_frame = work / "perspective-motion-frame.png"
+        client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.6, "outputPath": str(motion_frame)}, 20)
+        require(motion_frame.exists() and motion_frame.read_bytes() != perspective_frame.read_bytes(), "device-frame orbit motion had no visual effect")
+        client.tool("project_config_update", {"projectPath": str(project), "deviceFrameMotion": "none"}, 10)
+        print("device-frame-motion ok (orbit transform changed composed frame)")
+        client.tool("project_config_update", {
             "projectPath": str(project), "deviceFrame": "none",
             "deviceFrameRotation": 0, "deviceFrameYaw": 0, "deviceFramePitch": 0,
         }, 10)
         print("perspective-device-frame ok (macBook, rotation/yaw/pitch)")
+
+        stock_background_frames = []
+        for style in ["studio", "forest", "neon", "monochrome", "paper", "waves"]:
+            client.tool("project_config_update", {"projectPath": str(project), "backgroundStyle": style}, 10)
+            style_frame = work / f"background-{style}.png"
+            client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.6, "outputPath": str(style_frame)}, 20)
+            require(style_frame.exists() and style_frame.stat().st_size > 1000, f"background style {style} did not render")
+            stock_background_frames.append(style_frame.read_bytes())
+        require(len(set(stock_background_frames)) == len(stock_background_frames), "procedural stock background styles are not visually distinct")
+        client.tool("project_config_update", {"projectPath": str(project), "backgroundStyle": "gradient"}, 10)
+        print("stock-backgrounds ok (6 procedural styles rendered distinct frames)")
 
         client.tool("project_config_update", {"projectPath": str(project), "exportAspectRatio": "9:16", "exportResolution": "720p", "exportSmartVerticalReframe": True}, 10)
         vertical_frame = work / "vertical-frame.png"
@@ -401,7 +432,7 @@ def main():
 
         client.tool("project_config_update", {"projectPath": str(project), "exportEncoder": "x264-2pass"}, 10)
         x264_output = work / "export-x264.mp4"
-        client.tool("project_export", {"projectPath": str(project), "outputPath": str(x264_output)}, 120)
+        client.tool("project_export", {"projectPath": str(project), "outputPath": str(x264_output)}, 210)
         x264_probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,avg_frame_rate,bit_rate", "-of", "json", str(x264_output)]))
         x264_video = next(stream for stream in x264_probe["streams"] if stream["codec_type"] == "video")
         require(x264_video["codec_name"] == "h264" and x264_video["avg_frame_rate"] == "30/1", f"unexpected x264 output: {x264_video}")

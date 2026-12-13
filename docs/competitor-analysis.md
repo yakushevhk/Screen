@@ -42,7 +42,7 @@ This document distills the feature and implementation research used to evolve Op
 | P1 | Text, arrow and spotlight annotations with timing/fades | implemented |
 | P1 | Static backdrop/shadow caching and reduced redundant blur work | implemented |
 | P1 | Timed recording/auto-stop | implemented |
-| P2 | Custom cursor packs, full 40-style library, click sound pack editor | custom PNG artwork/hotspots + full 40-vector-style library implemented; built-in click sound styles plus portable custom click samples implemented |
+| P2 | Custom cursor packs, full 40-style library, click sound pack editor | custom PNG artwork/hotspots + full 40-vector-style library implemented; 8 built-in click sound styles plus portable custom click samples implemented |
 | P2 | Drawing/freehand while recording, spotlight mode during capture | capture-time pen/rectangle/arrow/privacy blur/spotlight implemented as editable telemetry; push-to-talk implemented |
-| P2 | 3D/perspective device mockups | implemented with Core Image perspective rotation/yaw/pitch for browser/Mac/iPhone frames; smart vertical crop and portable chapter sidecars implemented |
+| P2 | 3D/perspective device mockups | implemented with Core Image perspective rotation/yaw/pitch plus deterministic float/orbit motion for browser/Mac/iPhone frames; smart vertical crop and portable chapter sidecars implemented |
 | P2 | Direct upload plugins | implemented as user-level multipart webhook destinations plus executable upload plugins; true two-pass x264 and shared-composition batch export implemented |

@@ -87,9 +87,13 @@ Cursor controls include:
 
 ![Cursor halo preview](../assets/screenshots/cursor-halo-preview.png)
 
+### Procedural stock backdrops
+
+The Backdrop menu includes open procedural studio assets generated at render time: Studio, Forest, Neon, Monochrome, Paper and Waves join the original Gradient/Grid/Aurora/Sunset/Ocean/Mesh styles. Because they are generated mathematically, they are resolution-independent, open-source and need no downloaded stock-art bundle.
+
 Cursor **Spotlight** is useful for dense interfaces: it follows the smoothed cursor position and dims everything outside a configurable radius. **Halo** is a lighter colored glow for presentations where dimming the interface would be distracting.
 
-Click sounds can use four built-in synthesized styles (**Soft**, **Tick**, **Pop**, **Wood**) or a custom short audio sample. Custom samples are copied into the project package, so the edit remains portable. Use low volume for dense clicking; samples are mixed as separate aligned audio events rather than destructively changing microphone/system audio.
+Click sounds can use eight built-in synthesized styles (**Soft**, **Tick**, **Pop**, **Wood**, **Bubble**, **Mechanical**, **Deep**, **Snap**) or a custom short audio sample. Custom samples are copied into the project package, so the edit remains portable. Use low volume for dense clicking; samples are mixed as separate aligned audio events rather than destructively changing microphone/system audio.
 
 For a custom cursor, use a transparent PNG drawn around its logical click point. Choose **Cursor inspector → Custom cursor**, then adjust **Hotspot X/Y** until the visible artwork aligns with click effects. Hotspots are normalized (`0` = left/top edge, `1` = right/bottom edge). The asset is copied into the project package.
 

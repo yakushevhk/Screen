@@ -1614,6 +1614,7 @@ final class StudioState: ObservableObject {
         settings.deviceFrameRotation = 0
         settings.deviceFrameYaw = 0
         settings.deviceFramePitch = 0
+        settings.deviceFrameMotion = "none"
         switch preset {
         case "clean-light":
             settings.backgroundHex = "#F4F1EA"
@@ -1654,6 +1655,9 @@ final class StudioState: ObservableObject {
             settings.deviceFrameRotation = -6
             settings.deviceFrameYaw = 0.32
             settings.deviceFramePitch = 0.12
+            settings.deviceFrameMotion = "float"
+            settings.deviceFrameMotionAmount = 0.28
+            settings.deviceFrameMotionSpeed = 0.24
         case "warm-sunset":
             settings.backgroundHex = "#2A0E24"
             settings.backgroundGradientHex = "#D9506A"

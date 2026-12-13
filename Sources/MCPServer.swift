@@ -1470,6 +1470,9 @@ enum MCPServer {
         if let value = numberValue(arguments["deviceFrameRotation"]) { settings.deviceFrameRotation = value }
         if let value = numberValue(arguments["deviceFrameYaw"]) { settings.deviceFrameYaw = value }
         if let value = numberValue(arguments["deviceFramePitch"]) { settings.deviceFramePitch = value }
+        if let value = arguments["deviceFrameMotion"] as? String { settings.deviceFrameMotion = value }
+        if let value = numberValue(arguments["deviceFrameMotionAmount"]) { settings.deviceFrameMotionAmount = value }
+        if let value = numberValue(arguments["deviceFrameMotionSpeed"]) { settings.deviceFrameMotionSpeed = value }
         if let value = boolValue(arguments["cursorEnabled"]) { settings.cursorEnabled = value }
         if let value = boolValue(arguments["cursorSmoothing"]) { settings.cursorSmoothing = value }
         if let value = numberValue(arguments["cursorScale"]) { settings.cursorScale = value }

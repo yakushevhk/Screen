@@ -245,7 +245,7 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         }
 
         canvas = renderAnnotations(at: time, model: model, zoom: zoom, contentTransform: contentTransform, over: canvas)
-        canvas = presentationRotated(canvas, outputRect: outputRect, settings: model.settings)
+        canvas = presentationRotated(canvas, outputRect: outputRect, settings: model.settings, time: time)
             .composited(over: background)
 
         if model.settings.captionsEnabled, let caption = activeCaption(at: time, captions: model.captions) {
@@ -268,20 +268,50 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         return canvas.cropped(to: outputRect)
     }
 
-    private func presentationRotated(_ image: CIImage, outputRect: CGRect, settings: ProjectSettings) -> CIImage {
+    private func presentationRotated(_ image: CIImage, outputRect: CGRect, settings: ProjectSettings, time: Double) -> CIImage {
         guard settings.deviceFrame != .none else { return image.cropped(to: outputRect) }
-        let roll = max(-18, min(18, settings.deviceFrameRotation)) * .pi / 180
-        let yaw = max(-1, min(1, settings.deviceFrameYaw)) * 0.42
-        let pitch = max(-1, min(1, settings.deviceFramePitch)) * 0.34
-        guard abs(roll) > 0.0001 || abs(yaw) > 0.0001 || abs(pitch) > 0.0001 else {
+        var rollDegrees = max(-18, min(18, settings.deviceFrameRotation))
+        var yaw = max(-1, min(1, settings.deviceFrameYaw)) * 0.42
+        var pitch = max(-1, min(1, settings.deviceFramePitch)) * 0.34
+        var bobX: CGFloat = 0
+        var bobY: CGFloat = 0
+
+        // Commercial screen-demo tools rarely hold a perspective mockup perfectly still.
+        // The motion below is deliberately subtle and deterministic: sine/cosine offsets
+        // produce a seamless loop, while user-facing amount/speed controls keep the effect
+        // suitable for both calm product demos and more energetic social videos.
+        let motion = settings.deviceFrameMotion.lowercased()
+        let amount = max(0, min(1, settings.deviceFrameMotionAmount))
+        if motion != "none", amount > 0.001 {
+            let speed = max(0.05, min(1.5, settings.deviceFrameMotionSpeed))
+            let phase = time * speed * .pi * 2
+            if motion == "orbit" {
+                yaw += sin(phase) * 0.18 * amount
+                pitch += cos(phase) * 0.085 * amount
+                rollDegrees += sin(phase + .pi / 3) * 1.7 * amount
+            } else {
+                yaw += sin(phase * 0.72) * 0.075 * amount
+                pitch += cos(phase * 0.58) * 0.045 * amount
+                rollDegrees += sin(phase * 0.5) * 0.7 * amount
+                bobX = sin(phase * 0.66) * 7 * amount
+                bobY = cos(phase * 0.52) * 9 * amount
+            }
+        }
+
+        let roll = rollDegrees * .pi / 180
+        guard abs(roll) > 0.0001 || abs(yaw) > 0.0001 || abs(pitch) > 0.0001 || abs(bobX) > 0.01 || abs(bobY) > 0.01 else {
             return image.cropped(to: outputRect)
         }
-        return image.cropped(to: outputRect).applyingFilter("CIPerspectiveRotate", parameters: [
+        var rotated = image.cropped(to: outputRect).applyingFilter("CIPerspectiveRotate", parameters: [
             "inputPitch": pitch,
             "inputYaw": yaw,
             "inputRoll": roll,
             "inputFocalLength": max(outputRect.width, outputRect.height) * 1.7
-        ]).cropped(to: outputRect)
+        ])
+        if bobX != 0 || bobY != 0 {
+            rotated = rotated.transformed(by: CGAffineTransform(translationX: bobX, y: bobY))
+        }
+        return rotated.cropped(to: outputRect)
     }
 
     private func deviceFrameImage(style: DeviceFrameStyle, videoRect: CGRect) -> CIImage? {
@@ -515,7 +545,72 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
                 (0.2, 0.16, CIColor(red: 1, green: 0.72, blue: 0.12, alpha: 0.24), 0.44),
                 (0.78, 0.18, CIColor(red: 0.62, green: 0.2, blue: 1, alpha: 0.28), 0.48)
             ])
+        case .studio:
+            return vignetteBackground(glowBackground(base: base, rect: rect, glows: [
+                (0.5, 0.62, CIColor(red: 0.36, green: 0.46, blue: 0.72, alpha: 0.2), 0.56),
+                (0.5, 0.15, CIColor(red: 1, green: 0.82, blue: 0.54, alpha: 0.09), 0.38)
+            ]), rect: rect, strength: 0.34)
+        case .forest:
+            return glowBackground(base: base, rect: rect, glows: [
+                (0.16, 0.75, CIColor(red: 0.04, green: 0.55, blue: 0.28, alpha: 0.34), 0.5),
+                (0.84, 0.22, CIColor(red: 0.18, green: 0.85, blue: 0.42, alpha: 0.22), 0.48),
+                (0.52, 0.5, CIColor(red: 0.64, green: 0.92, blue: 0.34, alpha: 0.13), 0.36)
+            ])
+        case .neon:
+            return glowBackground(base: base, rect: rect, glows: [
+                (0.1, 0.82, CIColor(red: 0, green: 0.95, blue: 1, alpha: 0.34), 0.42),
+                (0.88, 0.2, CIColor(red: 1, green: 0.05, blue: 0.62, alpha: 0.36), 0.48),
+                (0.55, 0.55, CIColor(red: 0.45, green: 0.08, blue: 1, alpha: 0.22), 0.42)
+            ])
+        case .monochrome:
+            return vignetteBackground(glowBackground(base: base, rect: rect, glows: [
+                (0.2, 0.82, CIColor(red: 0.86, green: 0.86, blue: 0.86, alpha: 0.16), 0.5),
+                (0.82, 0.2, CIColor(red: 0.18, green: 0.18, blue: 0.18, alpha: 0.28), 0.52)
+            ]), rect: rect, strength: 0.22)
+        case .paper:
+            return grainBackground(base, rect: rect, alpha: 0.045)
+        case .waves:
+            return waveBackground(base: glowBackground(base: base, rect: rect, glows: [
+                (0.2, 0.8, CIColor(red: 0.05, green: 0.55, blue: 1, alpha: 0.22), 0.48),
+                (0.78, 0.18, CIColor(red: 0.2, green: 0.12, blue: 0.86, alpha: 0.24), 0.5)
+            ]), rect: rect)
         }
+    }
+
+    private func vignetteBackground(_ base: CIImage, rect: CGRect, strength: CGFloat) -> CIImage {
+        guard let filter = CIFilter(name: "CIRadialGradient") else { return base }
+        filter.setValue(CIVector(x: rect.midX, y: rect.midY), forKey: "inputCenter")
+        filter.setValue(min(rect.width, rect.height) * 0.38, forKey: "inputRadius0")
+        filter.setValue(max(rect.width, rect.height) * 0.72, forKey: "inputRadius1")
+        filter.setValue(CIColor(red: 0, green: 0, blue: 0, alpha: 0), forKey: "inputColor0")
+        filter.setValue(CIColor(red: 0, green: 0, blue: 0, alpha: strength), forKey: "inputColor1")
+        guard let shade = filter.outputImage?.cropped(to: rect) else { return base }
+        return shade.composited(over: base).cropped(to: rect)
+    }
+
+    private func grainBackground(_ base: CIImage, rect: CGRect, alpha: CGFloat) -> CIImage {
+        guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage?.cropped(to: rect) else { return base }
+        let monochrome = noise.applyingFilter("CIColorControls", parameters: [
+            kCIInputSaturationKey: 0,
+            kCIInputContrastKey: 0.35,
+            kCIInputBrightnessKey: -0.22
+        ]).applyingFilter("CIColorMatrix", parameters: [
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: alpha)
+        ]).cropped(to: rect)
+        return monochrome.composited(over: base).cropped(to: rect)
+    }
+
+    private func waveBackground(base: CIImage, rect: CGRect) -> CIImage {
+        var output = base
+        let stripeColor = CIColor(red: 1, green: 1, blue: 1, alpha: 0.045)
+        for index in -5..<18 {
+            let stripe = CIImage(color: stripeColor).cropped(to: CGRect(x: 0, y: 0, width: rect.width * 1.8, height: 3))
+                .transformed(by: CGAffineTransform(translationX: -rect.width * 0.25, y: CGFloat(index) * 42)
+                    .rotated(by: -0.22))
+                .cropped(to: rect)
+            output = stripe.composited(over: output)
+        }
+        return output.cropped(to: rect)
     }
 
     private func glowBackground(base: CIImage, rect: CGRect, glows: [(CGFloat, CGFloat, CIColor, CGFloat)]) -> CIImage {

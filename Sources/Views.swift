@@ -848,6 +848,15 @@ struct CanvasInspector: View {
                 SliderRow(title: "Frame rotation", value: state.canvasSliderBinding(\.deviceFrameRotation), range: -18...18)
                 SliderRow(title: "Frame yaw", value: state.canvasSliderBinding(\.deviceFrameYaw), range: -1...1)
                 SliderRow(title: "Frame pitch", value: state.canvasSliderBinding(\.deviceFramePitch), range: -1...1)
+                Picker("Frame motion", selection: $state.settings.deviceFrameMotion) {
+                    Text("Still").tag("none")
+                    Text("Float").tag("float")
+                    Text("Orbit").tag("orbit")
+                }
+                if state.settings.deviceFrameMotion != "none" {
+                    SliderRow(title: "Motion amount", value: state.canvasSliderBinding(\.deviceFrameMotionAmount), range: 0...1)
+                    SliderRow(title: "Motion speed", value: state.canvasSliderBinding(\.deviceFrameMotionSpeed), range: 0.05...1.5)
+                }
             }
             ColorField(title: "Background", hex: $state.settings.backgroundHex)
             ColorField(title: "Gradient", hex: $state.settings.backgroundGradientHex)
@@ -1097,6 +1106,10 @@ struct CursorInspector: View {
                     Text("Tick").tag("tick")
                     Text("Pop").tag("pop")
                     Text("Wood").tag("wood")
+                    Text("Bubble").tag("bubble")
+                    Text("Mechanical").tag("mechanical")
+                    Text("Deep").tag("deep")
+                    Text("Snap").tag("snap")
                 }
                 SliderRow(title: "Sound volume", value: $state.settings.clickSoundVolume, range: 0...2)
                 HStack {

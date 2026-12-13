@@ -56,9 +56,11 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 
 ### Perspective device mockup
 
-![Perspective MacBook mockup](assets/renders/perspective-device-frame.png)
+| Static perspective render | Animated motion controls |
+| --- | --- |
+| ![Perspective MacBook mockup](assets/renders/perspective-device-frame.png) | ![Device frame motion controls](assets/screenshots/device-motion-controls.png) |
 
-Device frames can stay flat for classic product demos or use rotation/yaw/pitch for a floating presentation-style mockup. The same transform is applied consistently to the recording, frame, cursor and annotations in preview and export.
+Device frames can stay flat for classic product demos or use rotation/yaw/pitch plus subtle float/orbit motion for a floating presentation-style mockup. The same transform is applied consistently to the recording, frame, cursor and annotations in preview and export.
 
 ### Capture-time drawing controls
 
@@ -70,13 +72,19 @@ Pen, rectangle, arrow, privacy-blur and spotlight drawing tools are available in
 
 ![40 built-in cursor styles](assets/renders/cursor-style-library.png)
 
+### Procedural stock backdrops
+
+![Neon procedural backdrop](assets/screenshots/neon-backdrop.png)
+
+Studio, Forest, Neon, Monochrome, Paper and Waves are generated at render time: resolution-independent open assets with no downloaded stock-art bundle or licensing ambiguity.
+
 ### Cursor emphasis and click sounds
 
-| Cursor spotlight render | Emphasis controls | Click sound controls |
+| Cursor spotlight render | Emphasis controls | Click sound library |
 | --- | --- | --- |
-| ![Cursor spotlight render](assets/renders/cursor-spotlight-frame.png) | ![Cursor emphasis controls](assets/screenshots/cursor-emphasis-controls.png) | ![Click sound controls](assets/screenshots/click-sound-controls.png) |
+| ![Cursor spotlight render](assets/renders/cursor-spotlight-frame.png) | ![Cursor emphasis controls](assets/screenshots/cursor-emphasis-controls.png) | ![Click sound library](assets/screenshots/click-sound-library.png) |
 
-The cursor can carry a colored halo (also manually verified in preview) or an attention spotlight that dims everything outside a configurable radius. Click feedback supports four synthesized sound styles or a short custom audio sample packaged with the project.
+The cursor can carry a colored halo (also manually verified in preview) or an attention spotlight that dims everything outside a configurable radius. Click feedback supports eight synthesized sound styles or a short custom audio sample packaged with the project.
 
 
 ## Requirements
@@ -124,8 +132,8 @@ It validates:
 - timeline mutation/undo/redo
 - OCR search
 - deterministic automatic zoom planning
-- text/arrow/line/rectangle/ellipse/spotlight annotation persistence
-- composed playback frame capture, including cursor spotlight dimming, perspective device-frame rendering and real rotated-device export
+- text/arrow/line/rectangle/ellipse/spotlight annotation persistence and six procedural stock backdrop styles
+- composed playback frame capture, including cursor spotlight dimming, animated perspective device-frame rendering and real rotated-device export
 - custom cursor packaging/rendering, click-sound sample packaging/mixing and smart vertical reframing
 - shape annotations and two-pass x264 bitrate targeting
 - export settings, dimensions, bitrate estimation and chapter sidecars

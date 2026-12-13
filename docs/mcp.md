@@ -60,7 +60,7 @@ finally:
 
 ### Cursor emphasis
 
-`project_config_update` accepts `cursorEmphasis` (`none`, `halo`, `spotlight`), `cursorEmphasisRadius` (`0.04…0.3` normalized), `cursorEmphasisDim` (`0…0.85`) and `cursorEmphasisColorHex` for halos. The emphasis follows the same smoothed cursor position as the rendered cursor and is part of the actual composition pipeline.
+`project_config_update` accepts device-frame animation fields `deviceFrameMotion` (`none`, `float`, `orbit`), `deviceFrameMotionAmount` (`0…1`) and `deviceFrameMotionSpeed` (`0.05…1.5`). It also accepts `cursorEmphasis` (`none`, `halo`, `spotlight`), `cursorEmphasisRadius` (`0.04…0.3` normalized), `cursorEmphasisDim` (`0…0.85`) and `cursorEmphasisColorHex` for halos. The emphasis follows the same smoothed cursor position as the rendered cursor and is part of the actual composition pipeline.
 
 ### Click sound packs
 

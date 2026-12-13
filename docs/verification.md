@@ -10,6 +10,7 @@ Current validation coverage:
 
 ```text
 capture-drawing-converter ok
+click-sound-styles ok (8 synthesized styles non-silent/distinct)
 mcp-surface ok (118 tools, 0 missing of 78)
 camera-sync ok (audiovisual-transient, offset 0.292s)
 project-package ok
@@ -19,7 +20,9 @@ timeline-mutations ok
 ocr-search ok (3 matches)
 playback-frame ok
 cursor-spotlight ok (corner dimming verified)
+device-frame-motion ok (orbit transform changed composed frame)
 perspective-device-frame ok (macBook, rotation/yaw/pitch)
+stock-backgrounds ok (6 procedural styles rendered distinct frames)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
 export ok (3.00s media, 2.8s render, 1280x720 h264)
@@ -64,6 +67,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Packages | media/metadata/thumbnail/interactions/LUT assets round-trip |
 | GIF/MP4/MOV/WebM/APNG/SRT | export paths exercised |
 | Capture-time drawing | live pen/rectangle/arrow/privacy/spotlight feedback, undo, click-through inactive mode, clear and editable timeline conversion verified in real captures |
+| Motion/stock pack UI | Float/Orbit controls, conditional sliders, Neon/Paper visual application and the eight-style click sound menu manually verified without layout defects |
 | Perspective device mockup | rotated/yawed MacBook playback frame and exported video verified through the real composition pipeline; manual UI verified conditional sliders and debounced live preview refresh |
 | Sharing | local HTTP, token-authenticated self-hosted upload/download, multipart webhook direct share and executable plugin upload verified; destination/plugin rows and keychain-token prompt flow manually checked |
 
@@ -87,7 +91,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | OCR/privacy masks | implemented and smoke-tested |
 | Audio mix/voiceover/music/enhancement | implemented; hardware input pending validation |
 | MP4/HEVC/ProRes/GIF/WebM/APNG/SRT | implemented with custom writer, explicit quality controls, estimates, hardware acceleration, true two-pass x264 and shared-composition/shared-master batch export; batch smoke validates h264/hevc/vp9/apng streams |
-| Device frames/backgrounds/LUTs/presets | implemented, including perspective rotation/yaw/pitch device mockups verified in playback-frame and real export paths |
+| Device frames/backgrounds/LUTs/presets | implemented, including perspective rotation/yaw/pitch plus float/orbit motion device mockups verified in playback-frame and real export paths; six additional procedural stock backdrops render-validated as distinct frames |
 | Package/archive/copy | implemented and smoke-tested |
 | Local/self-hosted share links | implemented and smoke-tested |
 | Team/custom presets | local + self-hosted sync implemented |
@@ -105,5 +109,5 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 3. `.openstudio` does not import proprietary `.screenstudio` binary packages.
 4. Pixel-hover detection is heuristic rather than semantic UI understanding.
 5. Electron DOM QA operations cannot apply to a native app.
-6. Commercial-level animation/preset/stock-asset polish requires further design iteration.
-7. Push-to-talk still needs physical-microphone validation because the VM lacks input hardware. Live capture-time drawing and perspective mockups have been validated on this VM; deeper commercial-grade orbit-camera animation and stock asset polish remain future enhancements.
+6. Commercial-level asset breadth can always grow, but the built-in resolution-independent procedural backdrop/sound pack and deterministic device-frame motion are implemented and verified.
+7. Push-to-talk still needs physical-microphone validation because the VM lacks input hardware. Live capture-time drawing and perspective mockups have been validated on this VM; orbit-camera animation and the first procedural stock asset pack are implemented; broader asset breadth remains a continuous open-source expansion area.

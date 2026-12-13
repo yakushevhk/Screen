@@ -572,6 +572,9 @@ struct ProjectSettings: Codable, Hashable {
     var deviceFrameRotation: Double = 0
     var deviceFrameYaw: Double = 0
     var deviceFramePitch: Double = 0
+    var deviceFrameMotion: String = "none"
+    var deviceFrameMotionAmount: Double = 0.45
+    var deviceFrameMotionSpeed: Double = 0.35
     var padding: Double = 72
     var cornerRadius: Double = 28
     var shadow: Double = 0.36
@@ -649,7 +652,7 @@ struct ProjectSettings: Codable, Hashable {
     var visualPreset: String = "studio-dark"
 
     enum CodingKeys: String, CodingKey {
-        case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, deviceFrameRotation, deviceFrameYaw, deviceFramePitch, padding, cornerRadius, shadow
+        case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, deviceFrameRotation, deviceFrameYaw, deviceFramePitch, deviceFrameMotion, deviceFrameMotionAmount, deviceFrameMotionSpeed, padding, cornerRadius, shadow
         case microphoneEnabled, microphoneDeviceID, cameraDeviceID, cameraEnabled, cameraDelay, systemAudioEnabled, recordingMode, recordingDisplayID, recordingWindowID
         case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, pushToTalkEnabled, pushToTalkKeyCode, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
         case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, cursorEmphasis, cursorEmphasisRadius, cursorEmphasisDim, cursorEmphasisColorHex, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, clickSoundStyle, clickSoundCustomPath, clickSoundVolume, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled
@@ -669,6 +672,9 @@ struct ProjectSettings: Codable, Hashable {
         deviceFrameRotation = try container.decodeIfPresent(Double.self, forKey: .deviceFrameRotation) ?? 0
         deviceFrameYaw = try container.decodeIfPresent(Double.self, forKey: .deviceFrameYaw) ?? 0
         deviceFramePitch = try container.decodeIfPresent(Double.self, forKey: .deviceFramePitch) ?? 0
+        deviceFrameMotion = try container.decodeIfPresent(String.self, forKey: .deviceFrameMotion) ?? "none"
+        deviceFrameMotionAmount = try container.decodeIfPresent(Double.self, forKey: .deviceFrameMotionAmount) ?? 0.45
+        deviceFrameMotionSpeed = try container.decodeIfPresent(Double.self, forKey: .deviceFrameMotionSpeed) ?? 0.35
         padding = try container.decodeIfPresent(Double.self, forKey: .padding) ?? 72
         cornerRadius = try container.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 28
         shadow = try container.decodeIfPresent(Double.self, forKey: .shadow) ?? 0.36
@@ -891,6 +897,12 @@ enum BackgroundRenderStyle: String, Codable, Hashable, CaseIterable {
     case sunset
     case ocean
     case mesh
+    case studio
+    case forest
+    case neon
+    case monochrome
+    case paper
+    case waves
 }
 
 enum RecordingCaptureMode: String, Codable, Hashable, CaseIterable {

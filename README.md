@@ -18,7 +18,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Display, window and area recording through ScreenCaptureKit
 - Pause/resume/restart/cancel, countdown, markers and crash-resilient fragmented capture files
 - Floating recording controls with speaker notes/teleprompter
-- Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 18 built-in vector styles, custom PNG artwork/hotspots and click effects
+- Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 40 built-in vector styles, custom PNG artwork/hotspots and click effects
 - Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume and fades
 - Shot-planner automatic zooms from clicks, typing, dwell, scroll and pixel-level hover analysis
 - Camera overlay/fullscreen/split/hidden/person-cutout layouts
@@ -53,6 +53,10 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 | Custom cursor artwork | Smart vertical crop — left focus | Smart vertical crop — right focus |
 | --- | --- | --- |
 | ![Custom cursor artwork](assets/renders/custom-cursor-frame.png) | ![Smart vertical crop following left-side action](assets/renders/smart-vertical-left.png) | ![Smart vertical crop following right-side action](assets/renders/smart-vertical-right.png) |
+
+### Built-in cursor library
+
+![40 built-in cursor styles](assets/renders/cursor-style-library.png)
 
 ## Requirements
 

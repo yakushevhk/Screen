@@ -178,6 +178,28 @@ enum CursorVisualStyle: String, Codable, Hashable, CaseIterable {
     case precision
     case pen
     case laser
+    case pointerArrow
+    case thinArrow
+    case curvedArrow
+    case doubleArrow
+    case arrowDot
+    case arrowRing
+    case pointerDot
+    case square
+    case diamond
+    case triangle
+    case hexagon
+    case plus
+    case minus
+    case move
+    case resizeHorizontal
+    case resizeVertical
+    case resizeDiagonal
+    case magnifier
+    case brush
+    case pencil
+    case highlighter
+    case scissors
 }
 
 struct CursorSegment: Identifiable, Codable, Hashable {

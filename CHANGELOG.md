@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Built-in cursor library expanded to the full competitor benchmark of 40 vector styles
+- Cursor hotspots now use per-style anchor points and rotate around the active hotspot, keeping arrows, shapes, tools and resize cursors aligned with recorded click positions
+- Smoke coverage now persists/renders the magnifier cursor style; all 40 styles were render-validated into a documented contact sheet
+
 ## 0.2.2 — competitor-feature depth update
 
 - True two-pass software x264 export using a ProRes intermediate, FFmpeg/libx264 analysis/encode passes, manual bitrate targets, AAC audio and fast-start MP4 output

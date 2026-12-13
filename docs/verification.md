@@ -70,7 +70,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Countdown/teleprompter/floating controls | implemented |
 | Hide editor/Dock icon/desktop content | implemented |
 | Multi-clip editing/speed/volume/fades | implemented |
-| Cursor capture/smoothing/scaling/tilt/idle hiding/18 styles/custom PNG artwork/hotspots/click effects | implemented and smoke-tested |
+| Cursor capture/smoothing/scaling/tilt/idle hiding/40 styles/custom PNG artwork/hotspots/click effects | implemented; all 40 styles render-validated, hotspot-aware positioning implemented |
 | Automatic zooms | shot planner implemented with click/typing/dwell/scroll + pixel-hover analysis, wide opening/closing beats, merge/minimum-hold and cursor-follow dead zones |
 | Camera overlay/fullscreen/split/cutout | implemented; synthetic render verified |
 | Face-aware camera framing | implemented through Vision |
@@ -96,4 +96,4 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 4. Pixel-hover detection is heuristic rather than semantic UI understanding.
 5. Electron DOM QA operations cannot apply to a native app.
 6. Commercial-level animation/preset/stock-asset polish requires further design iteration.
-7. Drawing/freehand capture-time annotation, 3D device mockups/orbit camera, a full 40-style stock cursor library and direct upload plugins remain open roadmap items. Push-to-talk is implemented but still needs physical microphone validation.
+7. Drawing/freehand capture-time annotation, 3D device mockups/orbit camera, direct upload plugins remain open roadmap items. Push-to-talk is implemented but still needs physical microphone validation.

@@ -669,6 +669,7 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         let positionEvents = positionEvents(for: model)
         let outputRect = CGRect(origin: .zero, size: model.outputSize)
         let activeCursorSegment = model.cursorSegments.filter { time >= $0.start && time <= $0.end }.sorted { $0.start < $1.start }.last
+        let cursorStyle = activeCursorSegment?.style ?? .arrow
         if activeCursorSegment?.hidden == true {
             return CIImage(color: .clear).cropped(to: outputRect)
         }
@@ -676,7 +677,7 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         let customCursorPath = model.settings.cursorCustomImagePath
         let customCursor = customCursorPath.isEmpty ? nil : RenderBitmaps.customCursorImage(path: customCursorPath)
         let usesCustomCursor = customCursor != nil
-        guard let cursor = customCursor ?? RenderBitmaps.cursorImage(style: activeCursorSegment?.style ?? .arrow),
+        guard let cursor = customCursor ?? RenderBitmaps.cursorImage(style: cursorStyle),
               let point = CursorMotion.smoothedPosition(at: time, events: positionEvents, amount: amount)
         else { return CIImage(color: .clear).cropped(to: outputRect) }
 
@@ -704,7 +705,14 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         let tilt = CursorMotion.tiltDegrees(at: time, events: positionEvents, enabled: model.settings.cursorTiltWithMotion)
         let rotation = CGFloat((activeCursorSegment?.rotation ?? 0) + tilt) * .pi / 180
         if rotation != 0 {
-            transformedCursor = transformedCursor.transformed(by: CGAffineTransform(rotationAngle: rotation))
+            let scale = cursorScale
+            let hotspot = RenderBitmaps.cursorHotspot(style: cursorStyle)
+            let pivotX = hotspot.x * scale
+            let pivotY = hotspot.y * scale
+            let pivotTransform = CGAffineTransform(translationX: pivotX, y: pivotY)
+                .rotated(by: rotation)
+                .translatedBy(x: -pivotX, y: -pivotY)
+            transformedCursor = transformedCursor.transformed(by: pivotTransform)
         }
         if opacity < 0.999 {
             transformedCursor = transformedCursor.applyingFilter("CIColorMatrix", parameters: [
@@ -719,8 +727,9 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
             layerX = sourcePoint.x - transformedCursor.extent.width * hotspotX
             layerY = sourcePoint.y - transformedCursor.extent.height * (1 - hotspotY)
         } else {
-            layerX = sourcePoint.x - 3
-            layerY = sourcePoint.y - transformedCursor.extent.height + 4
+            let hotspot = RenderBitmaps.cursorHotspot(style: cursorStyle)
+            layerX = sourcePoint.x - hotspot.x * cursorScale
+            layerY = sourcePoint.y - hotspot.y * cursorScale
         }
         var layer = transformedCursor.transformed(by: CGAffineTransform(translationX: layerX, y: layerY))
 
@@ -1115,6 +1124,13 @@ private enum RenderBitmaps {
                 context.setFillColor(CGColor(gray: 1, alpha: 1))
                 context.setStrokeColor(CGColor(gray: 0, alpha: 0.85))
                 context.setLineWidth(1.5)
+                func strokePolyline(_ points: [CGPoint], close: Bool = false, fill: Bool = false) {
+                    guard let first = points.first else { return }
+                    context.move(to: first)
+                    for point in points.dropFirst() { context.addLine(to: point) }
+                    if close { context.closePath() }
+                    if fill { context.drawPath(using: .fillStroke) } else { context.strokePath() }
+                }
                 switch style {
                 case .arrow, .invertedArrow:
                     if style == .invertedArrow {
@@ -1241,9 +1257,137 @@ private enum RenderBitmaps {
                     context.fillEllipse(in: CGRect(x: 11, y: 11, width: 10, height: 10))
                     context.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.9))
                     context.strokeEllipse(in: CGRect(x: 11, y: 11, width: 10, height: 10))
+                case .pointerArrow:
+                    strokePolyline([CGPoint(x: 6, y: 41), CGPoint(x: 6, y: 9), CGPoint(x: 24, y: 25), CGPoint(x: 16, y: 26), CGPoint(x: 20, y: 39), CGPoint(x: 16, y: 40), CGPoint(x: 12, y: 28), CGPoint(x: 6, y: 33)], close: true, fill: true)
+                case .thinArrow:
+                    context.setFillColor(CGColor(gray: 1, alpha: 0.05))
+                    context.setLineWidth(2.4)
+                    strokePolyline([CGPoint(x: 5, y: 41), CGPoint(x: 5, y: 9), CGPoint(x: 23, y: 26), CGPoint(x: 15, y: 27), CGPoint(x: 19, y: 39), CGPoint(x: 16, y: 40), CGPoint(x: 12, y: 29), CGPoint(x: 5, y: 34)], close: true, fill: true)
+                case .curvedArrow:
+                    context.setLineWidth(3.2)
+                    context.move(to: CGPoint(x: 5, y: 36))
+                    context.addQuadCurve(to: CGPoint(x: 22, y: 26), control: CGPoint(x: 6, y: 18))
+                    context.strokePath()
+                    strokePolyline([CGPoint(x: 24, y: 27), CGPoint(x: 15, y: 29), CGPoint(x: 20, y: 19)], close: true, fill: true)
+                case .doubleArrow:
+                    strokePolyline([CGPoint(x: 4, y: 39), CGPoint(x: 4, y: 15), CGPoint(x: 18, y: 28), CGPoint(x: 12, y: 29), CGPoint(x: 16, y: 39)], close: true, fill: true)
+                    strokePolyline([CGPoint(x: 15, y: 30), CGPoint(x: 15, y: 10), CGPoint(x: 28, y: 22), CGPoint(x: 22, y: 23), CGPoint(x: 25, y: 31)], close: true, fill: true)
+                case .arrowDot:
+                    strokePolyline([CGPoint(x: 5, y: 41), CGPoint(x: 5, y: 10), CGPoint(x: 23, y: 27), CGPoint(x: 15, y: 28), CGPoint(x: 19, y: 40)], close: true, fill: true)
+                    context.fillEllipse(in: CGRect(x: 20, y: 3, width: 8, height: 8))
+                    context.strokeEllipse(in: CGRect(x: 20, y: 3, width: 8, height: 8))
+                case .arrowRing:
+                    strokePolyline([CGPoint(x: 4, y: 40), CGPoint(x: 4, y: 10), CGPoint(x: 22, y: 27), CGPoint(x: 14, y: 28), CGPoint(x: 18, y: 40)], close: true, fill: true)
+                    context.setLineWidth(2)
+                    context.strokeEllipse(in: CGRect(x: 18, y: 3, width: 11, height: 11))
+                case .pointerDot:
+                    strokePolyline([CGPoint(x: 7, y: 39), CGPoint(x: 7, y: 12), CGPoint(x: 23, y: 27), CGPoint(x: 14, y: 29)], close: true, fill: true)
+                    context.fillEllipse(in: CGRect(x: 8, y: 3, width: 12, height: 12))
+                    context.strokeEllipse(in: CGRect(x: 8, y: 3, width: 12, height: 12))
+                case .square:
+                    context.fill(CGRect(x: 6, y: 6, width: 20, height: 20))
+                    context.stroke(CGRect(x: 6, y: 6, width: 20, height: 20))
+                case .diamond:
+                    strokePolyline([CGPoint(x: 16, y: 4), CGPoint(x: 28, y: 16), CGPoint(x: 16, y: 28), CGPoint(x: 4, y: 16)], close: true, fill: true)
+                case .triangle:
+                    strokePolyline([CGPoint(x: 16, y: 5), CGPoint(x: 28, y: 27), CGPoint(x: 4, y: 27)], close: true, fill: true)
+                case .hexagon:
+                    strokePolyline([CGPoint(x: 11, y: 5), CGPoint(x: 21, y: 5), CGPoint(x: 28, y: 16), CGPoint(x: 21, y: 27), CGPoint(x: 11, y: 27), CGPoint(x: 4, y: 16)], close: true, fill: true)
+                case .plus:
+                    strokePolyline([CGPoint(x: 12, y: 5), CGPoint(x: 20, y: 5), CGPoint(x: 20, y: 12), CGPoint(x: 27, y: 12), CGPoint(x: 27, y: 20), CGPoint(x: 20, y: 20), CGPoint(x: 20, y: 27), CGPoint(x: 12, y: 27), CGPoint(x: 12, y: 20), CGPoint(x: 5, y: 20), CGPoint(x: 5, y: 12), CGPoint(x: 12, y: 12)], close: true, fill: true)
+                case .minus:
+                    context.fill(CGRect(x: 5, y: 12, width: 22, height: 8))
+                    context.stroke(CGRect(x: 5, y: 12, width: 22, height: 8))
+                case .move:
+                    context.setLineWidth(2.5)
+                    strokePolyline([CGPoint(x: 16, y: 3), CGPoint(x: 16, y: 29)])
+                    strokePolyline([CGPoint(x: 3, y: 16), CGPoint(x: 29, y: 16)])
+                    strokePolyline([CGPoint(x: 16, y: 3), CGPoint(x: 11, y: 8), CGPoint(x: 21, y: 8), CGPoint(x: 16, y: 3)], close: true, fill: true)
+                    strokePolyline([CGPoint(x: 16, y: 29), CGPoint(x: 11, y: 24), CGPoint(x: 21, y: 24), CGPoint(x: 16, y: 29)], close: true, fill: true)
+                    strokePolyline([CGPoint(x: 3, y: 16), CGPoint(x: 8, y: 11), CGPoint(x: 8, y: 21), CGPoint(x: 3, y: 16)], close: true, fill: true)
+                    strokePolyline([CGPoint(x: 29, y: 16), CGPoint(x: 24, y: 11), CGPoint(x: 24, y: 21), CGPoint(x: 29, y: 16)], close: true, fill: true)
+                case .resizeHorizontal:
+                    context.setLineWidth(3)
+                    strokePolyline([CGPoint(x: 4, y: 16), CGPoint(x: 28, y: 16)])
+                    strokePolyline([CGPoint(x: 4, y: 16), CGPoint(x: 10, y: 10), CGPoint(x: 10, y: 22), CGPoint(x: 4, y: 16)], close: true, fill: true)
+                    strokePolyline([CGPoint(x: 28, y: 16), CGPoint(x: 22, y: 10), CGPoint(x: 22, y: 22), CGPoint(x: 28, y: 16)], close: true, fill: true)
+                case .resizeVertical:
+                    context.setLineWidth(3)
+                    strokePolyline([CGPoint(x: 16, y: 4), CGPoint(x: 16, y: 28)])
+                    strokePolyline([CGPoint(x: 16, y: 4), CGPoint(x: 10, y: 10), CGPoint(x: 22, y: 10), CGPoint(x: 16, y: 4)], close: true, fill: true)
+                    strokePolyline([CGPoint(x: 16, y: 28), CGPoint(x: 10, y: 22), CGPoint(x: 22, y: 22), CGPoint(x: 16, y: 28)], close: true, fill: true)
+                case .resizeDiagonal:
+                    context.setLineWidth(3)
+                    strokePolyline([CGPoint(x: 6, y: 26), CGPoint(x: 26, y: 6)])
+                    strokePolyline([CGPoint(x: 6, y: 26), CGPoint(x: 8, y: 18), CGPoint(x: 15, y: 24), CGPoint(x: 6, y: 26)], close: true, fill: true)
+                    strokePolyline([CGPoint(x: 26, y: 6), CGPoint(x: 24, y: 14), CGPoint(x: 17, y: 8), CGPoint(x: 26, y: 6)], close: true, fill: true)
+                case .magnifier:
+                    context.setLineWidth(3)
+                    context.strokeEllipse(in: CGRect(x: 4, y: 12, width: 17, height: 17))
+                    context.setFillColor(CGColor(gray: 1, alpha: 0.12))
+                    context.fillEllipse(in: CGRect(x: 4, y: 12, width: 17, height: 17))
+                    strokePolyline([CGPoint(x: 18, y: 15), CGPoint(x: 28, y: 5)])
+                case .brush:
+                    strokePolyline([CGPoint(x: 8, y: 30), CGPoint(x: 21, y: 15), CGPoint(x: 27, y: 21), CGPoint(x: 14, y: 36), CGPoint(x: 8, y: 30)], close: true, fill: true)
+                    context.setFillColor(CGColor(gray: 0, alpha: 0.9))
+                    strokePolyline([CGPoint(x: 8, y: 30), CGPoint(x: 4, y: 39), CGPoint(x: 14, y: 36)], close: true, fill: true)
+                case .pencil:
+                    strokePolyline([CGPoint(x: 7, y: 33), CGPoint(x: 20, y: 15), CGPoint(x: 27, y: 21), CGPoint(x: 14, y: 39), CGPoint(x: 7, y: 33)], close: true, fill: true)
+                    context.setFillColor(CGColor(gray: 0, alpha: 0.9))
+                    strokePolyline([CGPoint(x: 7, y: 33), CGPoint(x: 4, y: 43), CGPoint(x: 14, y: 39)], close: true, fill: true)
+                case .highlighter:
+                    context.setFillColor(CGColor(gray: 1, alpha: 0.45))
+                    strokePolyline([CGPoint(x: 6, y: 27), CGPoint(x: 20, y: 12), CGPoint(x: 28, y: 19), CGPoint(x: 14, y: 35), CGPoint(x: 6, y: 27)], close: true, fill: true)
+                    context.setFillColor(CGColor(gray: 1, alpha: 1))
+                    context.fill(CGRect(x: 4, y: 26, width: 7, height: 8))
+                case .scissors:
+                    context.setLineWidth(2)
+                    context.strokeEllipse(in: CGRect(x: 4, y: 4, width: 8, height: 8))
+                    context.strokeEllipse(in: CGRect(x: 14, y: 4, width: 8, height: 8))
+                    strokePolyline([CGPoint(x: 9, y: 12), CGPoint(x: 23, y: 33)])
+                    strokePolyline([CGPoint(x: 18, y: 12), CGPoint(x: 7, y: 33)])
                 }
             }
             return rep.flatMap { CIImage(bitmapImageRep: $0) }
+        }
+    }
+
+    static func cursorHotspot(style: CursorVisualStyle) -> CGPoint {
+        // Hotspots are expressed in the unscaled 32×46 vector-cursor coordinate space.
+        // Arrow-like styles anchor at their tip; utility/shape styles anchor at their
+        // logical center. Keeping this explicit prevents large or rotated cursors from
+        // drifting away from the recorded click point.
+        switch style {
+        case .arrow, .invertedArrow, .outlineArrow, .boldArrow, .largeArrow:
+            return CGPoint(x: 4, y: 42)
+        case .smallArrow:
+            return CGPoint(x: 9, y: 36)
+        case .pointerArrow:
+            return CGPoint(x: 6, y: 41)
+        case .thinArrow, .arrowDot, .arrowRing:
+            return CGPoint(x: 5, y: 41)
+        case .pointerDot:
+            return CGPoint(x: 7, y: 39)
+        case .doubleArrow:
+            return CGPoint(x: 4, y: 39)
+        case .curvedArrow:
+            return CGPoint(x: 22, y: 24)
+        case .pen, .pencil:
+            return CGPoint(x: 4, y: 43)
+        case .brush:
+            return CGPoint(x: 4, y: 39)
+        case .highlighter:
+            return CGPoint(x: 5, y: 31)
+        case .magnifier:
+            return CGPoint(x: 12, y: 20)
+        case .scissors:
+            return CGPoint(x: 13, y: 22)
+        case .beam:
+            return CGPoint(x: 16, y: 23)
+        case .hand:
+            return CGPoint(x: 16, y: 20)
+        default:
+            return CGPoint(x: 16, y: 16)
         }
     }
 

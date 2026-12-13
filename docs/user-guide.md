@@ -61,7 +61,7 @@ The cursor is not merely baked into the recording. It is captured as telemetry a
 
 Cursor controls include:
 
-- 18 built-in vector styles
+- 40 built-in vector styles
 - custom PNG artwork with transparency
 - normalized hotspot X/Y correction for custom artwork
 - global and per-segment cursor scale

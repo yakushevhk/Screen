@@ -154,11 +154,11 @@ def main():
         client.tool("annotation_add", {"projectPath": str(project), "kind": "rectangle", "start": 0.4, "end": 2.1, "x": 0.25, "y": 0.2, "width": 0.2, "height": 0.16, "style": "blue"}, 10)
         client.tool("annotation_add", {"projectPath": str(project), "kind": "ellipse", "start": 0.4, "end": 2.1, "x": 0.75, "y": 0.64, "width": 0.18, "height": 0.16, "style": "light"}, 10)
         client.tool("annotation_add", {"projectPath": str(project), "kind": "line", "start": 0.4, "end": 2.1, "x": 0.2, "y": 0.75, "endX": 0.48, "endY": 0.62, "style": "accent"}, 10)
-        client.tool("cursor_add", {"projectPath": str(project), "start": 0, "end": 1, "style": "target", "scale": 1.2}, 10)
+        client.tool("cursor_add", {"projectPath": str(project), "start": 0, "end": 1, "style": "magnifier", "scale": 1.2}, 10)
         contents = json.loads(client.tool("project_get_contents", {"projectPath": str(project)}))
         require(len(contents.get("annotations", [])) == 6, "annotations were not saved")
         require(any(item.get("kind") == "rectangle" for item in contents.get("annotations", [])), "shape annotations were not saved")
-        require(any(item.get("style") == "target" for item in contents.get("cursorSegments", [])), "expanded cursor style was not saved")
+        require(any(item.get("style") == "magnifier" for item in contents.get("cursorSegments", [])), "expanded cursor style was not saved")
         print("annotations/cursor-style-library ok")
 
         client.tool("zoom_add", {"projectPath": str(project), "start": 0.2, "end": 1.2, "scale": 1.5})

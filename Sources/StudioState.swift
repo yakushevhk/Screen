@@ -1141,7 +1141,15 @@ final class StudioState: ObservableObject {
             var telemetry = sourceEvents
             if let mediaPath {
                 let pixelHovers = (try? await CursorHoverAnalyzer.detectHoverChanges(url: URL(fileURLWithPath: mediaPath), duration: analysisDuration)) ?? []
-                telemetry += pixelHovers.map { InteractionEvent(time: $0.time, type: .mouseMove, x: $0.x, y: $0.y) }
+                telemetry += pixelHovers.map {
+                    InteractionEvent(
+                        time: $0.time,
+                        type: .hover,
+                        x: $0.x,
+                        y: $0.y,
+                        strength: $0.controlLike ? min(1, 0.5 + $0.fillRatio * 0.5 + $0.score * 4) : 0.18
+                    )
+                }
             }
             let generated = AutoZoomPlanner.generate(
                 events: telemetry,

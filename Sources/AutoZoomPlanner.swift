@@ -42,6 +42,7 @@ enum AutoZoomPlanner {
         let ignoreAfter = max(0, duration - options.stopClickGuard)
         var interests = clickInterests(events: events, ignoreAfter: ignoreAfter)
         interests += typingInterests(events: events, sensitivity: sensitivity)
+        interests += hoverInterests(events: events)
         if sensitivity >= 0.55 {
             interests += dwellInterests(events: events, sensitivity: sensitivity)
         }
@@ -74,6 +75,12 @@ enum AutoZoomPlanner {
         events.filter { $0.type == .click || $0.type == .mouseDown }
             .filter { $0.time < ignoreAfter }
             .map { Interest(start: $0.time - 0.5, end: $0.time + 1.5, x: $0.x, y: $0.y, weight: 1.0) }
+    }
+
+    private static func hoverInterests(events: [InteractionEvent]) -> [Interest] {
+        events.filter { $0.type == .hover }.map {
+            Interest(start: $0.time - 0.35, end: $0.time + 1.25, x: $0.x, y: $0.y, weight: max(0.15, min(1, $0.strength)))
+        }
     }
 
     private static func typingInterests(events: [InteractionEvent], sensitivity: Double) -> [Interest] {

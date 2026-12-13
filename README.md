@@ -62,6 +62,12 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 
 Device frames can stay flat for classic product demos or use rotation/yaw/pitch plus subtle float/orbit motion for a floating presentation-style mockup. The same transform is applied consistently to the recording, frame, cursor and annotations in preview and export.
 
+### Clip transitions
+
+| Transition controls | Flash at split boundary |
+| --- | --- |
+| ![Clip transition controls](assets/screenshots/clip-transition-controls.png) | ![Flash clip transition](assets/screenshots/clip-transition-flash.png) |
+
 ### Capture-time drawing controls
 
 ![Capture-time drawing controls](assets/screenshots/recording-draw-controls.png)
@@ -129,9 +135,9 @@ It validates:
 - capture-time drawing conversion plus exact MCP surface coverage against the 78 originally discovered tool names
 - synthetic camera/audio transient synchronization
 - project package creation
-- timeline mutation/undo/redo
+- timeline mutation/undo/redo and dip-to-black transition boundary rendering
 - OCR search
-- deterministic automatic zoom planning
+- deterministic automatic zoom planning plus controlled synthetic semantic-hover detection
 - text/arrow/line/rectangle/ellipse/spotlight annotation persistence and six procedural stock backdrop styles
 - composed playback frame capture, including cursor spotlight dimming, animated perspective device-frame rendering and real rotated-device export
 - custom cursor packaging/rendering, click-sound sample packaging/mixing and smart vertical reframing

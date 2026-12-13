@@ -35,11 +35,11 @@ This document distills the feature and implementation research used to evolve Op
 | Priority | Capability | Status |
 | --- | --- | --- |
 | P0 | Deterministic GPU render/export, display/window/area capture, timeline editing | already implemented |
-| P0 | Shot-planner automatic zoom with click/typing/dwell detection and no yo-yo timing | implemented |
+| P0 | Shot-planner automatic zoom with click/typing/dwell/control-hover detection and no yo-yo timing | implemented |
 | P0 | Cursor smoothing amount, spline path, idle hide, dynamic tilt, click styles | implemented, including persistent halo/spotlight emphasis |
 | P0 | Recording fps/resolution scale/codec/quality controls | implemented |
 | P0 | Export aspect/resolution/fps/codec/quality/estimated bitrate, hardware writer path | implemented across MP4/HEVC/ProRes plus WebM/APNG delivery |
-| P1 | Text, arrow and spotlight annotations with timing/fades | implemented |
+| P1 | Text, arrow and spotlight annotations with timing/fades | implemented; project-wide dip/flash/blur clip transitions implemented |
 | P1 | Static backdrop/shadow caching and reduced redundant blur work | implemented |
 | P1 | Timed recording/auto-stop | implemented |
 | P2 | Custom cursor packs, full 40-style library, click sound pack editor | custom PNG artwork/hotspots + full 40-vector-style library implemented; 8 built-in click sound styles plus portable custom click samples implemented |

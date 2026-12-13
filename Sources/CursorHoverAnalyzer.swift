@@ -9,6 +9,8 @@ struct HoverChange: Codable, Hashable {
     var width: Double
     var height: Double
     var score: Double
+    var fillRatio: Double = 0
+    var controlLike: Bool = false
 }
 
 enum CursorHoverAnalyzer {
@@ -54,14 +56,42 @@ enum CursorHoverAnalyzer {
         previous = frame
     }
 
+    private struct DiffComponent {
+        var count = 0
+        var minX = Int.max
+        var minY = Int.max
+        var maxX = 0
+        var maxY = 0
+
+        var width: Int { max(1, maxX - minX + 1) }
+        var height: Int { max(1, maxY - minY + 1) }
+        var fillRatio: Double { Double(count) / Double(width * height) }
+        var aspectRatio: Double { Double(width) / Double(height) }
+
+        mutating func add(x: Int, y: Int) {
+            count += 1
+            minX = min(minX, x)
+            minY = min(minY, y)
+            maxX = max(maxX, x)
+            maxY = max(maxY, y)
+        }
+    }
+
+    /// Finds localized, control-shaped pixel changes instead of treating every changed
+    /// pixel in the frame as one giant rectangle. Hover effects are normally compact
+    /// filled UI-state changes (a button tint, menu item highlight or focus ring), while
+    /// scrolling/video motion creates either very large or very sparse components. The
+    /// analyzer still falls back to the global bounding box for compatibility, but the
+    /// control-shaped candidate carries confidence metadata consumed by auto-zoom.
     private static func diff(_ lhs: PixelFrame, _ rhs: PixelFrame, time: Double) -> HoverChange? {
         guard lhs.width == rhs.width, lhs.height == rhs.height else { return nil }
         let total = lhs.width * lhs.height
+        var mask = [Bool](repeating: false, count: total)
         var count = 0
-        var minX = lhs.width
-        var minY = lhs.height
-        var maxX = 0
-        var maxY = 0
+        var globalMinX = lhs.width
+        var globalMinY = lhs.height
+        var globalMaxX = 0
+        var globalMaxY = 0
         for y in 0..<lhs.height {
             let row = y * lhs.width * 4
             for x in 0..<lhs.width {
@@ -70,31 +100,97 @@ enum CursorHoverAnalyzer {
                     abs(Int(lhs.bytes[offset + 1]) - Int(rhs.bytes[offset + 1])) +
                     abs(Int(lhs.bytes[offset + 2]) - Int(rhs.bytes[offset + 2]))
                 if delta > 76 {
+                    let index = y * lhs.width + x
+                    mask[index] = true
                     count += 1
-                    minX = min(minX, x)
-                    minY = min(minY, y)
-                    maxX = max(maxX, x)
-                    maxY = max(maxY, y)
+                    globalMinX = min(globalMinX, x)
+                    globalMinY = min(globalMinY, y)
+                    globalMaxX = max(globalMaxX, x)
+                    globalMaxY = max(globalMaxY, y)
                 }
             }
         }
         let fraction = Double(count) / Double(total)
-        let normalizedWidth = Double(max(1, maxX - minX + 1)) / Double(lhs.width)
-        let normalizedHeight = Double(max(1, maxY - minY + 1)) / Double(lhs.height)
         guard count >= 18,
               fraction > 0.0012,
-              fraction < 0.34,
-              normalizedWidth < 0.72,
-              normalizedHeight < 0.48 else { return nil }
-        let centerX = Double((minX + maxX) / 2) / Double(max(1, lhs.width - 1))
-        let centerY = Double((minY + maxY) / 2) / Double(max(1, lhs.height - 1))
+              fraction < 0.34 else { return nil }
+
+        var visited = [Bool](repeating: false, count: total)
+        var components: [DiffComponent] = []
+        for start in 0..<total where mask[start] && !visited[start] {
+            var component = DiffComponent()
+            var stack = [start]
+            visited[start] = true
+            while let index = stack.popLast() {
+                let x = index % lhs.width
+                let y = index / lhs.width
+                component.add(x: x, y: y)
+                for dy in -1...1 {
+                    for dx in -1...1 where dx != 0 || dy != 0 {
+                        let nx = x + dx
+                        let ny = y + dy
+                        guard nx >= 0, ny >= 0, nx < lhs.width, ny < lhs.height else { continue }
+                        let neighbor = ny * lhs.width + nx
+                        if mask[neighbor] && !visited[neighbor] {
+                            visited[neighbor] = true
+                            stack.append(neighbor)
+                        }
+                    }
+                }
+            }
+            if component.count >= 8 {
+                components.append(component)
+            }
+        }
+
+        func normalizedWidth(_ width: Int) -> Double { Double(width) / Double(lhs.width) }
+        func normalizedHeight(_ height: Int) -> Double { Double(height) / Double(lhs.height) }
+        func isControlLike(_ component: DiffComponent) -> Bool {
+            let width = normalizedWidth(component.width)
+            let height = normalizedHeight(component.height)
+            return width >= 0.012 && width <= 0.68 &&
+                height >= 0.01 && height <= 0.45 &&
+                component.aspectRatio >= 0.18 && component.aspectRatio <= 9.5 &&
+                component.fillRatio >= 0.045
+        }
+
+        let controlCandidates = components.filter(isControlLike)
+        let bestControl = controlCandidates.max { lhsComponent, rhsComponent in
+            Double(lhsComponent.count) * (0.5 + lhsComponent.fillRatio) < Double(rhsComponent.count) * (0.5 + rhsComponent.fillRatio)
+        }
+        let selected: DiffComponent
+        let controlLike: Bool
+        if let bestControl {
+            selected = bestControl
+            controlLike = true
+        } else {
+            guard globalMinX <= globalMaxX, globalMinY <= globalMaxY else { return nil }
+            var fallback = DiffComponent(count: count, minX: globalMinX, minY: globalMinY, maxX: globalMaxX, maxY: globalMaxY)
+            if fallback.width > 1 && fallback.height > 1 {
+                // A full-frame/global diff fallback is intentionally lower confidence. Keep it
+                // only when it satisfies the historical compact-region constraints.
+                fallback.count = count
+            }
+            selected = fallback
+            controlLike = false
+        }
+
+        let normalizedWidthValue = normalizedWidth(selected.width)
+        let normalizedHeightValue = normalizedHeight(selected.height)
+        guard normalizedWidthValue < 0.72,
+              normalizedHeightValue < 0.48 else { return nil }
+        let centerX = Double((selected.minX + selected.maxX) / 2) / Double(max(1, lhs.width - 1))
+        let centerY = Double((selected.minY + selected.maxY) / 2) / Double(max(1, lhs.height - 1))
+        let selectedFraction = Double(selected.count) / Double(total)
         return HoverChange(
             time: time,
             x: max(0, min(1, centerX.isFinite ? centerX : 0.5)),
             y: max(0, min(1, centerY.isFinite ? centerY : 0.5)),
-            width: normalizedWidth,
-            height: normalizedHeight,
-            score: fraction
+            width: normalizedWidthValue,
+            height: normalizedHeightValue,
+            score: controlLike ? selectedFraction * (1 + selected.fillRatio) : selectedFraction * 0.45,
+            fillRatio: selected.fillRatio,
+            controlLike: controlLike
         )
     }
 

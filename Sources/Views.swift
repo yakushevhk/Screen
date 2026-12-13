@@ -880,6 +880,15 @@ struct CanvasInspector: View {
             Toggle("Cursor", isOn: $state.settings.cursorEnabled)
             Toggle("Click sounds", isOn: $state.settings.clickSoundsEnabled)
             Toggle("Captions", isOn: $state.settings.captionsEnabled)
+            Picker("Clip transition", selection: $state.settings.clipTransitionStyle) {
+                Text("Cut").tag("cut")
+                Text("Dip to black").tag("fade")
+                Text("Flash").tag("flash")
+                Text("Blur").tag("blur")
+            }
+            if state.settings.clipTransitionStyle != "cut" {
+                SliderRow(title: "Transition seconds", value: state.canvasSliderBinding(\.clipTransitionDuration), range: 0.12...1.5)
+            }
             Button("Apply canvas") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
         }
     }

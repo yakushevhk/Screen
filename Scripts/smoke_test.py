@@ -102,6 +102,12 @@ def main():
     cursor_png = work / "custom-cursor.png"
     arrow_cursor_png(cursor_png)
     click_sample = work / "click-sample.wav"
+    hover_source = work / "hover-control.mp4"
+    run([
+        FFMPEG, "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", "color=black:size=320x180:rate=10:duration=3,drawbox=x=40:y=42:w=72:h=34:color=white:t=fill:enable='between(t,1.0,1.6)'",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", str(hover_source)
+    ], 20)
     run([
         FFMPEG, "-hide_banner", "-loglevel", "error",
         "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=3",
@@ -185,6 +191,14 @@ def main():
         require(sync["method"] in {"audiovisual-transient", "track-start-offset"}, "unexpected sync method")
         print(f"camera-sync ok ({sync['method']}, offset {sync['trackOffsetSeconds']:.3f}s)")
 
+        hovers = json.loads(client.tool("cursor_detect_hover_changes", {"mediaPath": str(hover_source), "duration": 2.2, "sampleInterval": 0.12}, 30))
+        control_hovers = [hover for hover in hovers if hover.get("controlLike")]
+        require(control_hovers, f"control-shaped hover was not detected: {hovers}")
+        hover = control_hovers[0]
+        require(abs(hover["x"] - 0.2375) < 0.13 and abs(hover["y"] - 0.3278) < 0.13, f"hover center inaccurate: {hover}")
+        require(hover.get("fillRatio", 0) > 0.25 and hover.get("score", 0) > 0, f"hover confidence metadata missing: {hover}")
+        print("semantic-hover ok (control-shaped component, center/confidence metadata)")
+
         project = work / "smoke.openstudio"
         sidecar = source.with_suffix(".interactions.json")
         sidecar.write_text(json.dumps([{"time": 0.4, "type": "marker", "x": 0.5, "y": 0.5}]))
@@ -251,6 +265,7 @@ def main():
         client.tool("caption_add", {"projectPath": str(project), "start": 0, "end": 1.5, "text": "Smoke caption"})
         client.tool("project_undo", {"projectPath": str(project)})
         client.tool("project_redo", {"projectPath": str(project)})
+        client.tool("timeline_split", {"projectPath": str(project), "time": 1.5}, 10)
         print("timeline-mutations ok")
 
         matches = json.loads(client.tool("project_search_text", {"projectPath": str(project), "query": "00:00"}))
@@ -287,6 +302,18 @@ def main():
         require(spotlight_luma < normal_luma * 0.82, f"cursor spotlight did not dim outside corners enough ({spotlight_luma:.1f} vs {normal_luma:.1f})")
         client.tool("project_config_update", {"projectPath": str(project), "cursorEmphasis": "none"}, 10)
         print("cursor-spotlight ok (corner dimming verified)")
+
+        transition_cut_frame = work / "transition-cut-frame.png"
+        client.tool("playback_capture_frame", {"projectPath": str(project), "time": 1.5, "outputPath": str(transition_cut_frame)}, 20)
+        client.tool("project_config_update", {"projectPath": str(project), "clipTransitionStyle": "fade", "clipTransitionDuration": 0.5}, 10)
+        transition_fade_frame = work / "transition-fade-frame.png"
+        client.tool("playback_capture_frame", {"projectPath": str(project), "time": 1.5, "outputPath": str(transition_fade_frame)}, 20)
+        require(transition_fade_frame.exists() and transition_fade_frame.read_bytes() != transition_cut_frame.read_bytes(), "clip transition had no visual effect")
+        cut_luma = corner_luma(transition_cut_frame)
+        fade_luma = corner_luma(transition_fade_frame)
+        require(fade_luma < cut_luma * 0.82, f"dip-to-black transition did not dim enough ({fade_luma:.1f} vs {cut_luma:.1f})")
+        client.tool("project_config_update", {"projectPath": str(project), "clipTransitionStyle": "cut"}, 10)
+        print("clip-transition ok (dip-to-black boundary dimming verified)")
 
         client.tool("project_config_update", {
             "projectPath": str(project), "deviceFrame": "macBook",

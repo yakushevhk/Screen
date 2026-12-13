@@ -497,6 +497,7 @@ enum InteractionEventType: String, Codable, Hashable {
     case click
     case scroll
     case keyDown
+    case hover
     case marker
     case drawPen
     case drawRectangle
@@ -519,11 +520,12 @@ struct InteractionEvent: Identifiable, Codable, Hashable {
     var endX: Double = 0.5
     var endY: Double = 0.5
     var points: [NormalizedPoint] = []
+    var strength: Double = 1
 
 
-    enum CodingKeys: String, CodingKey { case id, time, type, x, y, keys, deltaX, deltaY, endX, endY, points }
+    enum CodingKeys: String, CodingKey { case id, time, type, x, y, keys, deltaX, deltaY, endX, endY, points, strength }
 
-    init(id: UUID = UUID(), time: Double, type: InteractionEventType, x: Double = 0.5, y: Double = 0.5, keys: String? = nil, deltaX: Double = 0, deltaY: Double = 0, endX: Double = 0.5, endY: Double = 0.5, points: [NormalizedPoint] = []) {
+    init(id: UUID = UUID(), time: Double, type: InteractionEventType, x: Double = 0.5, y: Double = 0.5, keys: String? = nil, deltaX: Double = 0, deltaY: Double = 0, endX: Double = 0.5, endY: Double = 0.5, points: [NormalizedPoint] = [], strength: Double = 1) {
         self.id = id
         self.time = time
         self.type = type
@@ -535,6 +537,7 @@ struct InteractionEvent: Identifiable, Codable, Hashable {
         self.endX = endX
         self.endY = endY
         self.points = points
+        self.strength = strength
     }
 
     init(from decoder: Decoder) throws {
@@ -550,6 +553,7 @@ struct InteractionEvent: Identifiable, Codable, Hashable {
         endX = try container.decodeIfPresent(Double.self, forKey: .endX) ?? 0.5
         endY = try container.decodeIfPresent(Double.self, forKey: .endY) ?? 0.5
         points = try container.decodeIfPresent([NormalizedPoint].self, forKey: .points) ?? []
+        strength = try container.decodeIfPresent(Double.self, forKey: .strength) ?? 1
     }
 }
 
@@ -633,6 +637,8 @@ struct ProjectSettings: Codable, Hashable {
     var enhanceAudio: Bool = false
     var motionBlur: Bool = true
     var captionsEnabled: Bool = false
+    var clipTransitionStyle: String = "cut"
+    var clipTransitionDuration: Double = 0.35
     var exportWidth: Double = 0
     var exportHeight: Double = 0
     var exportFrameRate: Double = 60
@@ -655,7 +661,7 @@ struct ProjectSettings: Codable, Hashable {
         case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, deviceFrameRotation, deviceFrameYaw, deviceFramePitch, deviceFrameMotion, deviceFrameMotionAmount, deviceFrameMotionSpeed, padding, cornerRadius, shadow
         case microphoneEnabled, microphoneDeviceID, cameraDeviceID, cameraEnabled, cameraDelay, systemAudioEnabled, recordingMode, recordingDisplayID, recordingWindowID
         case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, pushToTalkEnabled, pushToTalkKeyCode, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
-        case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, cursorEmphasis, cursorEmphasisRadius, cursorEmphasisDim, cursorEmphasisColorHex, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, clickSoundStyle, clickSoundCustomPath, clickSoundVolume, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled
+        case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, cursorEmphasis, cursorEmphasisRadius, cursorEmphasisDim, cursorEmphasisColorHex, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, clickSoundStyle, clickSoundCustomPath, clickSoundVolume, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled, clipTransitionStyle, clipTransitionDuration
         case exportWidth, exportHeight, exportFrameRate, exportCodec, exportEncoder, exportQuality, exportAspectRatio, exportSmartVerticalReframe, exportResolution, exportBitrateMbps, exportAudioBitrateKbps, exportKeyframeSeconds, exportHardwareAcceleration, exportGIFLoop, exportChaptersEnabled, exportPreset, visualPreset
     }
 
@@ -733,6 +739,8 @@ struct ProjectSettings: Codable, Hashable {
         enhanceAudio = try container.decodeIfPresent(Bool.self, forKey: .enhanceAudio) ?? false
         motionBlur = try container.decodeIfPresent(Bool.self, forKey: .motionBlur) ?? true
         captionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .captionsEnabled) ?? false
+        clipTransitionStyle = try container.decodeIfPresent(String.self, forKey: .clipTransitionStyle) ?? "cut"
+        clipTransitionDuration = try container.decodeIfPresent(Double.self, forKey: .clipTransitionDuration) ?? 0.35
         exportWidth = try container.decodeIfPresent(Double.self, forKey: .exportWidth) ?? 0
         exportHeight = try container.decodeIfPresent(Double.self, forKey: .exportHeight) ?? 0
         exportFrameRate = try container.decodeIfPresent(Double.self, forKey: .exportFrameRate) ?? 60

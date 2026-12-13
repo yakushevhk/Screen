@@ -13,6 +13,7 @@ capture-drawing-converter ok
 click-sound-styles ok (8 synthesized styles non-silent/distinct)
 mcp-surface ok (118 tools, 0 missing of 78)
 camera-sync ok (audiovisual-transient, offset 0.292s)
+semantic-hover ok (control-shaped component, center/confidence metadata)
 project-package ok
 automatic-zoom-planner ok
 annotations/cursor-style-library ok
@@ -20,12 +21,13 @@ timeline-mutations ok
 ocr-search ok (3 matches)
 playback-frame ok
 cursor-spotlight ok (corner dimming verified)
+clip-transition ok (dip-to-black boundary dimming verified)
 device-frame-motion ok (orbit transform changed composed frame)
 perspective-device-frame ok (macBook, rotation/yaw/pitch)
 stock-backgrounds ok (6 procedural styles rendered distinct frames)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 2.8s render, 1280x720 h264)
+export ok (3.00s media, 3.2s render, 1280x720 h264)
 chapter-sidecar ok
 custom-cursor ok (packaged asset rendered)
 click-sound-pack ok (custom sample packaged/mixed)
@@ -68,6 +70,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | GIF/MP4/MOV/WebM/APNG/SRT | export paths exercised |
 | Capture-time drawing | live pen/rectangle/arrow/privacy/spotlight feedback, undo, click-through inactive mode, clear and editable timeline conversion verified in real captures |
 | Motion/stock pack UI | Float/Orbit controls, conditional sliders, Neon/Paper visual application and the eight-style click sound menu manually verified without layout defects |
+| Clip transitions | Cut/Dip/Flash/Blur controls and visible Flash boundary rendering manually verified; dip-to-black dimming smoke-verified |
 | Perspective device mockup | rotated/yawed MacBook playback frame and exported video verified through the real composition pipeline; manual UI verified conditional sliders and debounced live preview refresh |
 | Sharing | local HTTP, token-authenticated self-hosted upload/download, multipart webhook direct share and executable plugin upload verified; destination/plugin rows and keychain-token prompt flow manually checked |
 
@@ -81,9 +84,9 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Pause/resume/restart/cancel/recovery | implemented and verified |
 | Countdown/teleprompter/floating controls | implemented |
 | Hide editor/Dock icon/desktop content | implemented |
-| Multi-clip editing/speed/volume/fades | implemented |
+| Multi-clip editing/speed/volume/fades/transitions | implemented; dip-to-black boundary dimming smoke-verified |
 | Cursor capture/smoothing/scaling/tilt/idle hiding/40 styles/custom PNG artwork/hotspots/click effects/halo/spotlight | implemented; all 40 styles render-validated, hotspot-aware positioning implemented; spotlight smoke-verified by corner dimming and halo manually verified |
-| Automatic zooms | shot planner implemented with click/typing/dwell/scroll + pixel-hover analysis, wide opening/closing beats, merge/minimum-hold and cursor-follow dead zones |
+| Automatic zooms | shot planner implemented with click/typing/dwell/scroll + control-shaped hover analysis, wide opening/closing beats, merge/minimum-hold and cursor-follow dead zones |
 | Camera overlay/fullscreen/split/cutout | implemented; synthetic render verified |
 | Face-aware camera framing | implemented through Vision |
 | Lip-sync delay | audiovisual transient detection + track-start fallback |
@@ -107,7 +110,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 1. The VM used for development exposes no camera or microphone input devices, so those hardware paths need validation on a physical Mac.
 2. Managed proprietary cloud accounts/team administration are outside scope; the replacement is self-hosted.
 3. `.openstudio` does not import proprietary `.screenstudio` binary packages.
-4. Pixel-hover detection is heuristic rather than semantic UI understanding.
+4. Hover detection uses control-shaped connected components and confidence metadata; it is not accessibility-tree semantic understanding, but it is materially more localized than global pixel-diff bounding boxes.
 5. Electron DOM QA operations cannot apply to a native app.
 6. Commercial-level asset breadth can always grow, but the built-in resolution-independent procedural backdrop/sound pack and deterministic device-frame motion are implemented and verified.
 7. Push-to-talk still needs physical-microphone validation because the VM lacks input hardware. Live capture-time drawing and perspective mockups have been validated on this VM; orbit-camera animation and the first procedural stock asset pack are implemented; broader asset breadth remains a continuous open-source expansion area.

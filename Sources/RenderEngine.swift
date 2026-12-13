@@ -15,6 +15,7 @@ struct StudioRenderModel: Sendable {
     var cameraLayouts: [CameraLayout]
     var masks: [MaskSegment]
     var captions: [CaptionSegment]
+    var annotations: [AnnotationSegment]
     var shortcuts: [ShortcutOverlay]
     var cursorSegments: [CursorSegment]
     var interactionEvents: [InteractionEvent]
@@ -46,6 +47,11 @@ func configureStudioRenderModel(_ model: StudioRenderModel) {
 
 final class StudioVideoCompositor: NSObject, AVVideoCompositing {
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private let eventCacheLock = NSLock()
+    private var cachedPlaybackEvents: [InteractionEvent]?
+    private var cachedPositionEvents: [InteractionEvent]?
+    private let staticRenderLock = NSLock()
+    private var staticRenderCache: [String: CIImage] = [:]
 
     var sourcePixelBufferAttributes: [String : Any]? = [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
@@ -56,6 +62,54 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
     ]
 
     func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {
+    }
+
+    private func playbackEvents(for model: StudioRenderModel) -> [InteractionEvent] {
+        eventCacheLock.lock()
+        if let cachedPlaybackEvents {
+            eventCacheLock.unlock()
+            return cachedPlaybackEvents
+        }
+        eventCacheLock.unlock()
+        let events = CursorMotion.playbackEvents(model.interactionEvents, clips: model.clips)
+        eventCacheLock.lock()
+        cachedPlaybackEvents = events
+        eventCacheLock.unlock()
+        return events
+    }
+
+    private func positionEvents(for model: StudioRenderModel) -> [InteractionEvent] {
+        eventCacheLock.lock()
+        if let cachedPositionEvents {
+            eventCacheLock.unlock()
+            return cachedPositionEvents
+        }
+        eventCacheLock.unlock()
+        let events = CursorMotion.positionEvents(playbackEvents(for: model))
+        eventCacheLock.lock()
+        cachedPositionEvents = events
+        eventCacheLock.unlock()
+        return events
+    }
+
+    private func staticRenderedImage(key: String, bounds: CGRect, create: () -> CIImage) -> CIImage {
+        staticRenderLock.lock()
+        if let cached = staticRenderCache[key] {
+            staticRenderLock.unlock()
+            return cached
+        }
+        staticRenderLock.unlock()
+        let image = create()
+        let rendered: CIImage
+        if let cgImage = ciContext.createCGImage(image, from: bounds) {
+            rendered = CIImage(cgImage: cgImage)
+        } else {
+            rendered = image
+        }
+        staticRenderLock.lock()
+        staticRenderCache[key] = rendered
+        staticRenderLock.unlock()
+        return rendered
     }
 
     func cancelAllPendingVideoCompositionRequests() {
@@ -107,26 +161,37 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
             )
         }
         let outputRect = CGRect(origin: .zero, size: model.outputSize)
-        var canvas = backgroundImage(model: model, rect: outputRect)
+        let backgroundKey = "background-\(Int(outputRect.width))x\(Int(outputRect.height))-\(model.settings.backgroundHex)-\(model.settings.backgroundGradientHex)-\(model.settings.backgroundStyle.rawValue)-\(model.settings.backgroundImagePath ?? "")"
+        var canvas = staticRenderedImage(key: backgroundKey, bounds: outputRect) {
+            self.backgroundImage(model: model, rect: outputRect)
+        }
 
         if model.settings.shadow > 0.01,
-           let shadowMask = RenderBitmaps.roundedMask(size: model.videoRect.size, radius: CGFloat(model.settings.cornerRadius)) {
-            let shadowColor = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: model.settings.shadow)).cropped(to: shadowMask.extent)
-            let shadow = shadowColor
-                .applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: shadowMask])
-                .applyingGaussianBlur(sigma: 22)
-                .transformed(by: CGAffineTransform(translationX: model.videoRect.minX, y: model.videoRect.minY - 16))
+           RenderBitmaps.roundedMask(size: model.videoRect.size, radius: CGFloat(model.settings.cornerRadius)) != nil {
+            let shadowKey = "shadow-\(Int(model.videoRect.minX))-\(Int(model.videoRect.minY))-\(Int(model.videoRect.width))x\(Int(model.videoRect.height))-\(Int(model.settings.cornerRadius))-\(model.settings.shadow)"
+            let shadow = staticRenderedImage(key: shadowKey, bounds: outputRect) {
+                guard let shadowMask = RenderBitmaps.roundedMask(size: model.videoRect.size, radius: CGFloat(model.settings.cornerRadius)) else {
+                    return CIImage(color: .clear).cropped(to: outputRect)
+                }
+                let shadowColor = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: model.settings.shadow)).cropped(to: shadowMask.extent)
+                return shadowColor
+                    .applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: shadowMask])
+                    .applyingGaussianBlur(sigma: 22)
+                    .transformed(by: CGAffineTransform(translationX: model.videoRect.minX, y: model.videoRect.minY - 16))
+                    .cropped(to: outputRect)
+            }
             canvas = shadow.composited(over: canvas)
         }
 
-        let zoom = zoomState(at: time, zooms: model.zooms)
+        let positionEvents = positionEvents(for: model)
+        let zoom = zoomState(at: time, zooms: model.zooms, events: positionEvents, settings: model.settings)
         let fitted = fit(image: screen, in: model.videoRect)
         let gradedSource = ColorLUT.apply(to: fitted, path: model.settings.colorLUTPath)
         let maskedSource = applyMasks(to: gradedSource, at: time, model: model)
         var videoImage = applyZoom(maskedSource, rect: model.videoRect, zoom: zoom)
         if model.settings.motionBlur {
-            let before = zoomState(at: max(0, time - 0.045), zooms: model.zooms)
-            let after = zoomState(at: time + 0.045, zooms: model.zooms)
+            let before = zoomState(at: max(0, time - 0.045), zooms: model.zooms, events: positionEvents, settings: model.settings)
+            let after = zoomState(at: time + 0.045, zooms: model.zooms, events: positionEvents, settings: model.settings)
             let motionAmount = abs(after.scale - before.scale) + abs(after.centerX - before.centerX) + abs(after.centerY - before.centerY)
             if motionAmount > 0.004 {
                 let angle = atan2(after.centerY - before.centerY, after.centerX - before.centerX)
@@ -138,7 +203,11 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
             }
         }
         let clippedVideo = clipToRoundedRect(videoImage, rect: model.videoRect, radius: CGFloat(model.settings.cornerRadius))
-        if let frame = deviceFrameImage(style: model.settings.deviceFrame, videoRect: model.videoRect) {
+        if model.settings.deviceFrame != .none {
+            let frameKey = "device-frame-\(model.settings.deviceFrame.rawValue)-\(Int(model.videoRect.minX))-\(Int(model.videoRect.minY))-\(Int(model.videoRect.width))x\(Int(model.videoRect.height))"
+            let frame = staticRenderedImage(key: frameKey, bounds: outputRect) {
+                self.deviceFrameImage(style: model.settings.deviceFrame, videoRect: model.videoRect) ?? CIImage(color: .clear).cropped(to: outputRect)
+            }
             canvas = frame.composited(over: canvas)
         }
         canvas = clippedVideo.composited(over: canvas)
@@ -171,6 +240,8 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         if model.settings.cursorEnabled {
             canvas = renderInteractionCursor(at: time, model: model).composited(over: canvas)
         }
+
+        canvas = renderAnnotations(at: time, model: model, zoom: zoom, over: canvas)
 
         if model.settings.captionsEnabled, let caption = activeCaption(at: time, captions: model.captions) {
             if let textImage = RenderBitmaps.captionImage(text: caption.text, fontSize: CGFloat(caption.fontSize)) {
@@ -471,16 +542,11 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         let scale = CGFloat(zoom.scale)
         let focusX = rect.minX + rect.width * CGFloat(zoom.centerX)
         let focusY = rect.minY + rect.height * (1 - CGFloat(zoom.centerY))
-        var tx = rect.midX - focusX * scale
-        var ty = rect.midY - focusY * scale
-        let left = rect.minX * scale + tx
-        let right = rect.maxX * scale + tx
-        if left > rect.minX { tx -= left - rect.minX }
-        if right < rect.maxX { tx += rect.maxX - right }
-        let top = rect.minY * scale + ty
-        let bottom = rect.maxY * scale + ty
-        if top > rect.minY { ty -= top - rect.minY }
-        if bottom < rect.maxY { ty += rect.maxY - bottom }
+        // Stay-inside behavior is controlled when the zoom focus is calculated.
+        // The transform itself intentionally does not re-clamp, because users can
+        // disable clipping for a freer pan/crop look.
+        let tx = rect.midX - focusX * scale
+        let ty = rect.midY - focusY * scale
         return CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: tx, ty: ty)
     }
 
@@ -535,65 +601,174 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
     }
 
     private func renderInteractionCursor(at time: Double, model: StudioRenderModel) -> CIImage {
-        let playbackEvents = model.interactionEvents.compactMap { event -> InteractionEvent? in
-            guard let playbackTime = TimelineMapper.playbackTime(forSourceTime: event.time, in: model.clips) else { return nil }
-            var copy = event
-            copy.time = playbackTime
-            return copy
-        }
-        let positionEvents = playbackEvents
-            .filter { $0.type == .mouseMove || $0.type == .click || $0.type == .mouseDown || $0.type == .mouseUp }
-            .sorted { $0.time < $1.time }
+        let playbackEvents = playbackEvents(for: model)
+        let positionEvents = positionEvents(for: model)
+        let outputRect = CGRect(origin: .zero, size: model.outputSize)
         let activeCursorSegment = model.cursorSegments.filter { time >= $0.start && time <= $0.end }.sorted { $0.start < $1.start }.last
         if activeCursorSegment?.hidden == true {
-            return CIImage(color: .clear).cropped(to: CGRect(origin: .zero, size: model.outputSize))
+            return CIImage(color: .clear).cropped(to: outputRect)
         }
+        let amount = model.settings.cursorSmoothing ? model.settings.cursorSmoothingAmount : 0
         guard let cursor = RenderBitmaps.cursorImage(style: activeCursorSegment?.style ?? .arrow),
-              let latest = positionEvents.filter({ $0.time <= time }).last
-        else { return CIImage(color: .clear).cropped(to: CGRect(origin: .zero, size: model.outputSize)) }
+              let point = CursorMotion.smoothedPosition(at: time, events: positionEvents, amount: amount)
+        else { return CIImage(color: .clear).cropped(to: outputRect) }
 
-        var cursorX = latest.x
-        var cursorY = latest.y
-        if model.settings.cursorSmoothing,
-           let next = positionEvents.first(where: { $0.time > time }) {
-            let span = max(0.001, next.time - latest.time)
-            let raw = max(0, min(1, (time - latest.time) / span))
-            let eased = raw * raw * (3 - 2 * raw)
-            cursorX = latest.x + (next.x - latest.x) * eased
-            cursorY = latest.y + (next.y - latest.y) * eased
-        }
+        let opacity = CursorMotion.idleOpacity(
+            at: time,
+            events: positionEvents,
+            enabled: model.settings.cursorHideWhenIdle,
+            delay: model.settings.cursorIdleDelay
+        )
+        guard opacity > 0.01 else { return CIImage(color: .clear).cropped(to: outputRect) }
 
-        let zoom = zoomState(at: time, zooms: model.zooms)
+        let zoom = zoomState(at: time, zooms: model.zooms, events: positionEvents, settings: model.settings)
         let transform = zoomTransform(rect: model.videoRect, zoom: zoom)
         let sourcePoint = CGPoint(
-            x: model.videoRect.minX + model.videoRect.width * CGFloat(cursorX),
-            y: model.videoRect.minY + model.videoRect.height * (1 - CGFloat(cursorY))
+            x: model.videoRect.minX + model.videoRect.width * CGFloat(point.x),
+            y: model.videoRect.minY + model.videoRect.height * (1 - CGFloat(point.y))
         ).applying(transform)
-        let x = sourcePoint.x
-        let y = sourcePoint.y
+
         var transformedCursor = cursor
-        let cursorScale = CGFloat(activeCursorSegment?.scale ?? 1)
+        var cursorScale = CGFloat((activeCursorSegment?.scale ?? 1) * model.settings.cursorScale)
+        if model.settings.clickEffects,
+           playbackEvents.contains(where: { $0.type == .click && time >= $0.time && time <= $0.time + 0.18 }) {
+            cursorScale *= 0.92
+        }
         if cursorScale != 1 {
             transformedCursor = transformedCursor.transformed(by: CGAffineTransform(scaleX: cursorScale, y: cursorScale))
         }
-        let rotation = CGFloat(activeCursorSegment?.rotation ?? 0) * .pi / 180
+        let tilt = CursorMotion.tiltDegrees(at: time, events: positionEvents, enabled: model.settings.cursorTiltWithMotion)
+        let rotation = CGFloat((activeCursorSegment?.rotation ?? 0) + tilt) * .pi / 180
         if rotation != 0 {
             transformedCursor = transformedCursor.transformed(by: CGAffineTransform(rotationAngle: rotation))
         }
-        var layer = transformedCursor.transformed(by: CGAffineTransform(translationX: x - 3, y: y - transformedCursor.extent.height + 4))
+        if opacity < 0.999 {
+            transformedCursor = transformedCursor.applyingFilter("CIColorMatrix", parameters: [
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))
+            ])
+        }
+        var layer = transformedCursor.transformed(by: CGAffineTransform(translationX: sourcePoint.x - 3, y: sourcePoint.y - transformedCursor.extent.height + 4))
 
         if model.settings.clickEffects,
-           let click = playbackEvents.filter({ $0.type == .click && time >= $0.time && time <= $0.time + 0.55 }).last,
-           let ring = RenderBitmaps.clickRing(progress: CGFloat((time - click.time) / 0.55)) {
-            let ringPoint = CGPoint(
+           let click = playbackEvents.filter({ $0.type == .click && time >= $0.time && time <= $0.time + 0.62 }).last,
+           let effect = RenderBitmaps.clickEffect(progress: CGFloat((time - click.time) / 0.62), style: model.settings.clickEffectStyle, colorHex: model.settings.clickEffectColorHex) {
+            let clickPoint = CGPoint(
                 x: model.videoRect.minX + model.videoRect.width * CGFloat(click.x),
                 y: model.videoRect.minY + model.videoRect.height * (1 - CGFloat(click.y))
             ).applying(transform)
-            let ringX = ringPoint.x - ring.extent.width / 2
-            let ringY = ringPoint.y - ring.extent.height / 2
-            layer = ring.transformed(by: CGAffineTransform(translationX: ringX, y: ringY)).composited(over: layer)
+            let effectX = clickPoint.x - effect.extent.width / 2
+            let effectY = clickPoint.y - effect.extent.height / 2
+            layer = effect.transformed(by: CGAffineTransform(translationX: effectX, y: effectY)).composited(over: layer)
         }
-        return layer
+        return layer.cropped(to: outputRect)
+    }
+
+    private func renderAnnotations(at time: Double, model: StudioRenderModel, zoom: (scale: Double, centerX: Double, centerY: Double), over input: CIImage) -> CIImage {
+        var canvas = input
+        let outputRect = CGRect(origin: .zero, size: model.outputSize)
+        let transform = zoomTransform(rect: model.videoRect, zoom: zoom)
+        func sourcePoint(x: Double, y: Double) -> CGPoint {
+            CGPoint(
+                x: model.videoRect.minX + model.videoRect.width * CGFloat(x),
+                y: model.videoRect.minY + model.videoRect.height * (1 - CGFloat(y))
+            ).applying(transform)
+        }
+        for annotation in model.annotations where time >= annotation.start - 0.2 && time <= annotation.end + 0.2 {
+            let opacity = annotation.opacity(at: time)
+            guard opacity > 0.01 else { continue }
+            let color = annotationColor(annotation.style)
+            switch annotation.kind {
+            case .text:
+                let text = annotation.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Callout" : annotation.text
+                let fontSize = max(18, min(model.outputSize.width, model.outputSize.height) * 0.028 * CGFloat(annotation.size))
+                guard let image = RenderBitmaps.annotationTextImage(text: text, fontSize: fontSize, style: annotation.style) else { continue }
+                let point = sourcePoint(x: annotation.x, y: annotation.y)
+                var positioned = image
+                if opacity < 0.999 {
+                    positioned = positioned.applyingFilter("CIColorMatrix", parameters: [
+                        "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))
+                    ])
+                }
+                positioned = positioned.transformed(by: CGAffineTransform(translationX: point.x - positioned.extent.width / 2, y: point.y - positioned.extent.height / 2))
+                canvas = positioned.composited(over: canvas)
+            case .arrow:
+                let startPoint = sourcePoint(x: annotation.x, y: annotation.y)
+                let endPoint = sourcePoint(x: annotation.endX, y: annotation.endY)
+                guard startPoint.distance(to: endPoint) > 8 else { continue }
+                let padding = CGFloat(18 * annotation.size + 8)
+                let bounds = CGRect(
+                    x: min(startPoint.x, endPoint.x) - padding,
+                    y: min(startPoint.y, endPoint.y) - padding,
+                    width: abs(startPoint.x - endPoint.x) + padding * 2,
+                    height: abs(startPoint.y - endPoint.y) + padding * 2
+                ).integral.intersection(outputRect.insetBy(dx: -240, dy: -240))
+                guard bounds.width > 8, bounds.height > 8,
+                      let arrow = RenderBitmaps.arrowImage(
+                        bounds: bounds,
+                        start: CGPoint(x: startPoint.x - bounds.minX, y: startPoint.y - bounds.minY),
+                        end: CGPoint(x: endPoint.x - bounds.minX, y: endPoint.y - bounds.minY),
+                        color: color,
+                        thickness: CGFloat(5 * annotation.size)
+                      ) else { continue }
+                var positioned = arrow
+                if opacity < 0.999 {
+                    positioned = positioned.applyingFilter("CIColorMatrix", parameters: [
+                        "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))
+                    ])
+                }
+                canvas = positioned.transformed(by: CGAffineTransform(translationX: bounds.minX, y: bounds.minY)).composited(over: canvas)
+            case .spotlight:
+                let center = sourcePoint(x: annotation.x, y: annotation.y)
+                let width = model.videoRect.width * CGFloat(annotation.width) * CGFloat(zoom.scale)
+                let height = model.videoRect.height * CGFloat(annotation.height) * CGFloat(zoom.scale)
+                let hole = CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height).intersection(outputRect)
+                guard hole.width > 4, hole.height > 4 else { continue }
+                let alpha = CGFloat(max(0, min(0.9, annotation.dim)) * opacity)
+                if alpha > 0.01,
+                   let holeMask = RenderBitmaps.roundedMask(size: hole.size, radius: min(18, hole.height / 3)),
+                   let invertFilter = CIFilter(name: "CIColorInvert"),
+                   let blendFilter = CIFilter(name: "CIBlendWithMask") {
+                    let black = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 1)).cropped(to: outputRect)
+                    let positionedHole = holeMask.transformed(by: CGAffineTransform(translationX: hole.minX, y: hole.minY))
+                    let mask = positionedHole.composited(over: black).cropped(to: outputRect)
+                    invertFilter.setValue(mask, forKey: kCIInputImageKey)
+                    if var inverted = invertFilter.outputImage {
+                        inverted = inverted.applyingFilter("CIColorMatrix", parameters: [
+                            "inputRVector": CIVector(x: alpha, y: 0, z: 0, w: 0),
+                            "inputGVector": CIVector(x: 0, y: alpha, z: 0, w: 0),
+                            "inputBVector": CIVector(x: 0, y: 0, z: alpha, w: 0),
+                            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1)
+                        ])
+                        blendFilter.setValue(black, forKey: kCIInputImageKey)
+                        blendFilter.setValue(canvas, forKey: kCIInputBackgroundImageKey)
+                        blendFilter.setValue(inverted, forKey: kCIInputMaskImageKey)
+                        if let blended = blendFilter.outputImage {
+                            canvas = blended.cropped(to: outputRect)
+                        }
+                    }
+                }
+                if let outline = RenderBitmaps.roundedOutline(size: hole.size, radius: min(18, hole.height / 3), lineWidth: 3) {
+                    var border = outline.applyingFilter("CIColorMatrix", parameters: [
+                        "inputRVector": CIVector(x: CGFloat(color.red), y: 0, z: 0, w: 0),
+                        "inputGVector": CIVector(x: 0, y: CGFloat(color.green), z: 0, w: 0),
+                        "inputBVector": CIVector(x: 0, y: 0, z: CGFloat(color.blue), w: 0),
+                        "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))
+                    ])
+                    border = border.transformed(by: CGAffineTransform(translationX: hole.minX, y: hole.minY))
+                    canvas = border.composited(over: canvas)
+                }
+            }
+        }
+        return canvas.cropped(to: outputRect)
+    }
+
+    private func annotationColor(_ style: AnnotationVisualStyle) -> CIColor {
+        switch style {
+        case .dark: return CIColor(red: 0.04, green: 0.05, blue: 0.08, alpha: 1)
+        case .light: return CIColor(red: 1, green: 1, blue: 1, alpha: 1)
+        case .accent: return CIColor(red: 0.36, green: 0.52, blue: 1, alpha: 1)
+        case .blue: return CIColor(red: 0.05, green: 0.66, blue: 1, alpha: 1)
+        }
     }
 
     private func activeCameraLayout(at time: Double, layouts: [CameraLayout]) -> CameraLayout? {
@@ -654,29 +829,52 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         return CGRect(x: x, y: y, width: width, height: height).intersection(outputRect)
     }
 
-    private func zoomState(at time: Double, zooms: [ZoomSegment]) -> (scale: Double, centerX: Double, centerY: Double) {
-        var result = (scale: 1.0, centerX: 0.5, centerY: 0.5)
-        for zoom in zooms.sorted(by: { $0.start < $1.start }) where time >= zoom.start - 0.4 && time <= zoom.end + 0.4 {
-            let attack = min(0.38, max(0.08, (zoom.end - zoom.start) / 3))
-            let release = attack
+    private func zoomState(at time: Double, zooms: [ZoomSegment], events: [InteractionEvent], settings: ProjectSettings) -> (scale: Double, centerX: Double, centerY: Double) {
+        var bestScale = 1.0
+        var weightedX = 0.0
+        var weightedY = 0.0
+        var totalWeight = 0.0
+        let cursorPoint = CursorMotion.smoothedPosition(at: time, events: events, amount: settings.cursorSmoothingAmount)
+        for zoom in zooms.sorted(by: { $0.start < $1.start }) {
+            let automaticAttack = min(1.45, max(0.42, 0.6 + 0.55 * log(max(1, zoom.scale))))
+            let attack = zoom.transitionIn > 0.01 ? min(3, max(0.05, zoom.transitionIn)) : automaticAttack
+            let release = zoom.transitionOut > 0.01 ? min(3, max(0.05, zoom.transitionOut)) : automaticAttack
+            guard time >= zoom.start && time <= zoom.end + release else { continue }
             var factor = 0.0
-            if time < zoom.start {
-                factor = smoothstep((time - (zoom.start - attack)) / attack)
-            } else if time < zoom.start + attack {
+            if time < zoom.start + attack {
                 factor = smoothstep((time - zoom.start) / attack)
-            } else if time < zoom.end - release {
-                factor = 1
             } else if time <= zoom.end {
-                factor = 1 - smoothstep((time - (zoom.end - release)) / release)
+                factor = 1
             } else {
-                factor = max(0, 1 - smoothstep((time - zoom.end) / release))
+                factor = 1 - smoothstep((time - zoom.end) / release)
+            }
+            guard factor > 0.001 else { continue }
+            var centerX = zoom.centerX
+            var centerY = zoom.centerY
+            if zoom.followCursor {
+                let followed = CursorMotion.followedCenter(
+                    baseX: zoom.centerX,
+                    baseY: zoom.centerY,
+                    cursor: cursorPoint,
+                    deadZone: zoom.followDeadZone,
+                    scale: zoom.scale,
+                    staysInRecording: zoom.staysInRecording
+                )
+                centerX = followed.x
+                centerY = followed.y
+            } else if zoom.staysInRecording, zoom.scale > 1.001 {
+                let margin = min(0.5, 0.5 / max(1, zoom.scale))
+                centerX = min(1 - margin, max(margin, centerX))
+                centerY = min(1 - margin, max(margin, centerY))
             }
             let scale = 1 + (zoom.scale - 1) * factor
-            if scale > result.scale {
-                result = (scale, zoom.centerX, zoom.centerY)
-            }
+            if scale > bestScale { bestScale = scale }
+            weightedX += centerX * factor
+            weightedY += centerY * factor
+            totalWeight += factor
         }
-        return result
+        guard totalWeight > 0.001, bestScale > 1.001 else { return (1, 0.5, 0.5) }
+        return (bestScale, weightedX / totalWeight, weightedY / totalWeight)
     }
 
     private func smoothstep(_ x: Double) -> Double {
@@ -806,7 +1004,11 @@ private enum RenderBitmaps {
                 context.setStrokeColor(CGColor(gray: 0, alpha: 0.85))
                 context.setLineWidth(1.5)
                 switch style {
-                case .arrow:
+                case .arrow, .invertedArrow:
+                    if style == .invertedArrow {
+                        context.setFillColor(CGColor(gray: 0, alpha: 0.92))
+                        context.setStrokeColor(CGColor(gray: 1, alpha: 0.95))
+                    }
                     context.move(to: CGPoint(x: 4, y: 42))
                     context.addLine(to: CGPoint(x: 4, y: 8))
                     context.addLine(to: CGPoint(x: 25, y: 27))
@@ -820,6 +1022,17 @@ private enum RenderBitmaps {
                 case .dot:
                     context.fillEllipse(in: CGRect(x: 5, y: 5, width: 22, height: 22))
                     context.strokeEllipse(in: CGRect(x: 5, y: 5, width: 22, height: 22))
+                case .ring:
+                    context.setLineWidth(5)
+                    context.strokeEllipse(in: CGRect(x: 6, y: 6, width: 20, height: 20))
+                    context.setLineWidth(1.5)
+                    context.strokeEllipse(in: CGRect(x: 4, y: 4, width: 24, height: 24))
+                case .crosshair:
+                    context.setLineWidth(3)
+                    context.move(to: CGPoint(x: 16, y: 3)); context.addLine(to: CGPoint(x: 16, y: 29))
+                    context.move(to: CGPoint(x: 3, y: 16)); context.addLine(to: CGPoint(x: 29, y: 16))
+                    context.strokePath()
+                    context.strokeEllipse(in: CGRect(x: 8, y: 8, width: 16, height: 16))
                 case .hand:
                     context.fillEllipse(in: CGRect(x: 6, y: 14, width: 19, height: 20))
                     for index in 0..<4 {
@@ -829,6 +1042,12 @@ private enum RenderBitmaps {
                 case .beam:
                     context.fill(CGRect(x: rect.midX - 2, y: 4, width: 4, height: 38))
                     context.stroke(CGRect(x: rect.midX - 2, y: 4, width: 4, height: 38))
+                case .touch:
+                    context.setFillColor(CGColor(gray: 1, alpha: 0.32))
+                    context.fillEllipse(in: CGRect(x: 3, y: 3, width: 26, height: 26))
+                    context.setFillColor(CGColor(gray: 1, alpha: 1))
+                    context.fillEllipse(in: CGRect(x: 11, y: 11, width: 10, height: 10))
+                    context.strokeEllipse(in: CGRect(x: 3, y: 3, width: 26, height: 26))
                 }
             }
             return rep.flatMap { CIImage(bitmapImageRep: $0) }
@@ -836,16 +1055,128 @@ private enum RenderBitmaps {
     }
 
     static func clickRing(progress: CGFloat) -> CIImage? {
+        clickEffect(progress: progress, style: "ripple", colorHex: "#FFFFFF")
+    }
+
+    static func clickEffect(progress: CGFloat, style: String, colorHex: String) -> CIImage? {
         let clamped = max(0, min(1, progress))
-        let key = "ring-\(Int(clamped * 20))"
+        let normalizedStyle = style.lowercased()
+        let key = "click-\(normalizedStyle)-\(colorHex)-\(Int(clamped * 24))"
         return cached(key) {
-            let side = CGFloat(36 + clamped * 50)
-            let size = CGSize(width: side, height: side)
+            let color = ciColor(hex: colorHex)
+            let r = max(0, min(1, color.red))
+            let g = max(0, min(1, color.green))
+            let b = max(0, min(1, color.blue))
+            let side: CGFloat
+            switch normalizedStyle {
+            case "pulse": side = 78
+            case "press": side = 52
+            default: side = CGFloat(36 + clamped * 58)
+            }
+            let rep = bitmap(size: CGSize(width: side, height: side))
+            draw(in: rep) { context, rect in
+                let alpha = max(0, 1 - clamped)
+                switch normalizedStyle {
+                case "pulse":
+                    context.setStrokeColor(CGColor(red: r, green: g, blue: b, alpha: alpha))
+                    context.setLineWidth(5)
+                    let inset = 8 + sin(clamped * .pi) * 10
+                    context.strokeEllipse(in: rect.insetBy(dx: inset, dy: inset))
+                    context.setFillColor(CGColor(red: r, green: g, blue: b, alpha: alpha * 0.16))
+                    context.fillEllipse(in: rect.insetBy(dx: inset + 5, dy: inset + 5))
+                case "press":
+                    let dotInset = rect.width * (0.2 + clamped * 0.16)
+                    context.setFillColor(CGColor(red: r, green: g, blue: b, alpha: alpha * 0.72))
+                    context.fillEllipse(in: rect.insetBy(dx: dotInset, dy: dotInset))
+                    context.setStrokeColor(CGColor(red: r, green: g, blue: b, alpha: alpha))
+                    context.setLineWidth(2.5)
+                    context.strokeEllipse(in: rect.insetBy(dx: 6, dy: 6))
+                default:
+                    context.setStrokeColor(CGColor(red: r, green: g, blue: b, alpha: alpha))
+                    context.setLineWidth(4)
+                    context.strokeEllipse(in: rect.insetBy(dx: 4, dy: 4))
+                    context.setFillColor(CGColor(red: r, green: g, blue: b, alpha: alpha * 0.08))
+                    context.fillEllipse(in: rect.insetBy(dx: 7, dy: 7))
+                }
+            }
+            return rep.flatMap { CIImage(bitmapImageRep: $0) }
+        }
+    }
+
+    static func annotationTextImage(text: String, fontSize: CGFloat, style: AnnotationVisualStyle) -> CIImage? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let key = "annotation-text-\(style.rawValue)-\(Int(fontSize))-\(trimmed)"
+        return cached(key) {
+            let font = NSFont.systemFont(ofSize: fontSize, weight: .bold)
+            let foreground: NSColor
+            let background: CGColor
+            switch style {
+            case .dark:
+                foreground = .white
+                background = CGColor(red: 0.03, green: 0.04, blue: 0.07, alpha: 0.88)
+            case .light:
+                foreground = NSColor(red: 0.05, green: 0.06, blue: 0.09, alpha: 1)
+                background = CGColor(red: 1, green: 1, blue: 1, alpha: 0.92)
+            case .accent:
+                foreground = .white
+                background = CGColor(red: 0.28, green: 0.44, blue: 1, alpha: 0.94)
+            case .blue:
+                foreground = .white
+                background = CGColor(red: 0.02, green: 0.52, blue: 0.96, alpha: 0.94)
+            }
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: foreground]
+            let measured = (trimmed as NSString).size(withAttributes: attributes)
+            let size = CGSize(width: ceil(measured.width) + fontSize * 1.1, height: ceil(measured.height) + fontSize * 0.72)
             let rep = bitmap(size: size)
             draw(in: rep) { context, rect in
-                context.setStrokeColor(CGColor(red: 0.36, green: 0.52, blue: 1, alpha: 1 - clamped))
-                context.setLineWidth(4)
-                context.strokeEllipse(in: rect.insetBy(dx: 4, dy: 4))
+                let pill = rect.insetBy(dx: 2, dy: 2)
+                context.setFillColor(background)
+                let path = CGPath(roundedRect: pill, cornerWidth: min(14, pill.height / 2), cornerHeight: min(14, pill.height / 2), transform: nil)
+                context.addPath(path)
+                context.fillPath()
+                context.setStrokeColor(CGColor(gray: 1, alpha: style == .light ? 0.1 : 0.22))
+                context.setLineWidth(1)
+                context.addPath(path)
+                context.strokePath()
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+                (trimmed as NSString).draw(at: NSPoint(x: fontSize * 0.55, y: fontSize * 0.34), withAttributes: attributes)
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            return rep.flatMap { CIImage(bitmapImageRep: $0) }
+        }
+    }
+
+    static func arrowImage(bounds: CGRect, start: CGPoint, end: CGPoint, color: CIColor, thickness: CGFloat) -> CIImage? {
+        let key = "arrow-\(Int(bounds.width))x\(Int(bounds.height))-\(Int(start.x))-\(Int(start.y))-\(Int(end.x))-\(Int(end.y))-\(Int(thickness))-\(Int(color.red * 255))-\(Int(color.green * 255))-\(Int(color.blue * 255))"
+        return cached(key) {
+            let rep = bitmap(size: bounds.size)
+            draw(in: rep) { context, _ in
+                let r = max(0, min(1, color.red))
+                let g = max(0, min(1, color.green))
+                let b = max(0, min(1, color.blue))
+                context.setStrokeColor(CGColor(red: r, green: g, blue: b, alpha: 0.96))
+                context.setFillColor(CGColor(red: r, green: g, blue: b, alpha: 0.96))
+                context.setLineWidth(thickness)
+                context.setLineCap(.round)
+                let dx = end.x - start.x
+                let dy = end.y - start.y
+                let angle = atan2(dy, dx)
+                let headLength = max(14, thickness * 3.2)
+                let lineEnd = CGPoint(
+                    x: end.x - cos(angle) * headLength * 0.35,
+                    y: end.y - sin(angle) * headLength * 0.35
+                )
+                context.move(to: start)
+                context.addLine(to: lineEnd)
+                context.strokePath()
+                let spread = CGFloat.pi / 7
+                context.move(to: end)
+                context.addLine(to: CGPoint(x: end.x - cos(angle - spread) * headLength, y: end.y - sin(angle - spread) * headLength))
+                context.addLine(to: CGPoint(x: end.x - cos(angle + spread) * headLength, y: end.y - sin(angle + spread) * headLength))
+                context.closePath()
+                context.fillPath()
             }
             return rep.flatMap { CIImage(bitmapImageRep: $0) }
         }
@@ -871,6 +1202,14 @@ private enum RenderBitmaps {
               let context = NSGraphicsContext(bitmapImageRep: rep)?.cgContext else { return }
         context.clear(CGRect(x: 0, y: 0, width: rep.pixelsWide, height: rep.pixelsHigh))
         block(context, CGRect(x: 0, y: 0, width: rep.pixelsWide, height: rep.pixelsHigh))
+    }
+}
+
+private extension CGPoint {
+    func distance(to other: CGPoint) -> CGFloat {
+        let dx = x - other.x
+        let dy = y - other.y
+        return (dx * dx + dy * dy).squareRoot()
     }
 }
 

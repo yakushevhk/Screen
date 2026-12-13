@@ -9,17 +9,23 @@ python3 Scripts/smoke_test.py
 Current validation coverage:
 
 ```text
-mcp-surface ok (108 tools, 0 missing of 78)
+mcp-surface ok (113 tools, 0 missing of 78)
 camera-sync ok (audiovisual-transient)
 project-package ok
+automatic-zoom-planner ok
+annotations ok
 timeline-mutations ok
 ocr-search ok
 playback-frame ok
+export-settings/estimate ok
 export ok
+chapter-sidecar ok
 project-archive ok
 self-hosted-share/preset-sync ok
 SMOKE TEST PASSED
 ```
+
+GitHub Actions runs the same build + smoke test on pushes and pull requests.
 
 ## Manual verification performed during development
 
@@ -33,7 +39,8 @@ SMOKE TEST PASSED
 | Crash recovery | killed capture process leaves readable fragmented media |
 | Floating controls/editor exclusion | controls/editor absent from captured frame |
 | Interaction capture | mouse/key/marker events captured through CGEvent tap in MCP/UI harness tests |
-| End-to-end MCP | record → project → export succeeds |
+| End-to-end MCP | moving-screen record → sidecar import → automatic zoom → export succeeds |
+| UI inspector | project opens; recording/zoom/cursor/annotation/export controls verified; 720p→1080p estimate updates to 1920×1080 |
 | Camera composition | synthetic second-video-track overlay/split/cutout exports succeed |
 | Camera sync | synthetic clap/flash transient detection produces expected sub-second offset |
 | Transcription | whisper.cpp produces word-level English transcript and SRT |
@@ -54,20 +61,20 @@ SMOKE TEST PASSED
 | Countdown/teleprompter/floating controls | implemented |
 | Hide editor/Dock icon/desktop content | implemented |
 | Multi-clip editing/speed/volume/fades | implemented |
-| Cursor capture/smoothing/click rings/styles | implemented |
-| Automatic zooms | implemented with interaction + dwell + pixel-hover analysis |
+| Cursor capture/smoothing/scaling/tilt/idle hiding/8 styles/click effects | implemented |
+| Automatic zooms | shot planner implemented with click/typing/dwell/scroll + pixel-hover analysis, wide opening/closing beats, merge/minimum-hold and cursor-follow dead zones |
 | Camera overlay/fullscreen/split/cutout | implemented; synthetic render verified |
 | Face-aware camera framing | implemented through Vision |
 | Lip-sync delay | audiovisual transient detection + track-start fallback |
 | Transcription/captions/SRT | implemented; word-level Whisper path verified |
 | OCR/privacy masks | implemented and smoke-tested |
 | Audio mix/voiceover/music/enhancement | implemented; hardware input pending validation |
-| MP4/HEVC/ProRes/GIF/SRT | implemented |
+| MP4/HEVC/ProRes/GIF/SRT | implemented with custom writer, explicit quality controls, estimates and hardware-encoder acceleration |
 | Device frames/backgrounds/LUTs/presets | implemented |
 | Package/archive/copy | implemented and smoke-tested |
 | Local/self-hosted share links | implemented and smoke-tested |
 | Team/custom presets | local + self-hosted sync implemented |
-| MCP exact-name surface | 78/78 represented; 108 total tools |
+| MCP exact-name surface | 78/78 represented; 113 total tools |
 
 ## Honest limitations
 
@@ -77,3 +84,4 @@ SMOKE TEST PASSED
 4. Pixel-hover detection is heuristic rather than semantic UI understanding.
 5. Electron DOM QA operations cannot apply to a native app.
 6. Commercial-level animation/preset/stock-asset polish requires further design iteration.
+7. Drawing/freehand capture-time annotation, push-to-talk, smart vertical reframing, 3D device mockups and batch export queues remain open roadmap items.

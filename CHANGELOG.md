@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 — competitor-parity capture/render/export update
+
+- Shot-planner automatic zooms with opening/closing wide beats, click/typing/dwell/scroll interests, merge/minimum-hold logic, logarithmic transitions and cursor-follow dead zones
+- Offline cursor smoothing, global cursor scale, 8 cursor styles, idle hiding, dynamic motion tilt and configurable click effects
+- Text, arrow and spotlight annotations with timing, fades, editable geometry and MCP automation
+- Capture frame-rate, resolution-scale, codec, quality, countdown and timed-recording controls
+- Custom AVAssetReader/AVAssetWriter export pipeline with concurrent audio/video pumps, hardware-encoder acceleration, explicit bitrate/keyframe/frame-rate controls and compatibility fallback
+- Aspect-ratio/resolution-tier output sizing, bitrate/file-size estimation, chapter sidecars and improved GIF scaling/palette controls
+- Static backdrop/shadow/device-frame caching and playback-event caching for faster frame composition
+- Expanded smoke verification for automatic zooms, annotations, export estimates, composed frames and chapter sidecars
+
+
 ## 0.1.0 — initial public open-source release
 
 - Native Swift/SwiftUI recorder/editor implementation

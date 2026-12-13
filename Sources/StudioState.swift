@@ -10,12 +10,15 @@ final class StudioState: ObservableObject {
     @Published var mediaURL: URL?
     @Published var sourceDuration: Double = 0
     @Published var duration: Double = 0
+    @Published var compositionOutputSize: CGSize = .zero
+    @Published var compositionNaturalVideoSize: CGSize = .zero
     @Published var currentTime: Double = 0
     @Published var clips: [TimelineClip] = []
     @Published var zooms: [ZoomSegment] = []
     @Published var cameraLayouts: [CameraLayout] = []
     @Published var masks: [MaskSegment] = []
     @Published var captions: [CaptionSegment] = []
+    @Published var annotations: [AnnotationSegment] = []
     @Published var shortcuts: [ShortcutOverlay] = []
     @Published var cursorSegments: [CursorSegment] = []
     @Published var audioSegments: [AudioSegment] = []
@@ -158,6 +161,13 @@ final class StudioState: ObservableObject {
     }
 
     var canEdit: Bool { !clips.isEmpty && duration > 0 }
+
+    var previewExportOutputSize: CGSize {
+        guard compositionNaturalVideoSize.width > 0, compositionNaturalVideoSize.height > 0 else {
+            return compositionOutputSize
+        }
+        return CompositionEngine.makeOutputSize(naturalVideoSize: compositionNaturalVideoSize, settings: settings)
+    }
     var selectedDuration: Double { duration }
     var trimStart: Double {
         clips.first?.sourceStart ?? 0
@@ -177,6 +187,7 @@ final class StudioState: ObservableObject {
             cameraLayouts: cameraLayouts,
             masks: masks,
             captions: captions,
+            annotations: annotations,
             shortcuts: shortcuts,
             cursorSegments: cursorSegments,
             audioSegments: audioSegments,
@@ -254,6 +265,7 @@ final class StudioState: ObservableObject {
                 cameraLayouts = []
                 masks = []
                 captions = []
+                annotations = []
                 shortcuts = []
                 cursorSegments = []
                 audioSegments = []
@@ -284,6 +296,7 @@ final class StudioState: ObservableObject {
                     cameraLayouts = []
                     masks = []
                     captions = []
+                    annotations = []
                     shortcuts = []
                     cursorSegments = []
                     audioSegments = []
@@ -319,6 +332,7 @@ final class StudioState: ObservableObject {
         cameraLayouts = document.cameraLayouts
         masks = document.masks
         captions = document.captions
+        annotations = document.annotations
         shortcuts = document.shortcuts
         cursorSegments = document.cursorSegments
         audioSegments = document.audioSegments
@@ -353,6 +367,8 @@ final class StudioState: ObservableObject {
                     item.audioMix = composition.audioMix
                     player.replaceCurrentItem(with: item)
                     duration = composition.duration
+                    compositionOutputSize = composition.outputSize
+                    compositionNaturalVideoSize = composition.naturalVideoSize
                     if rememberedTime > 0 {
                         seek(min(rememberedTime, max(0, composition.duration - 0.05)))
                     }
@@ -570,7 +586,11 @@ final class StudioState: ObservableObject {
                             showSystemCursor: !(settings.cursorEnabled && interactionCaptureStarted),
                             hideDesktopContent: settings.hideDesktopContent,
                             microphoneDeviceID: settings.microphoneDeviceID.isEmpty ? nil : settings.microphoneDeviceID,
-                            cameraDeviceID: settings.cameraDeviceID.isEmpty ? nil : settings.cameraDeviceID
+                            cameraDeviceID: settings.cameraDeviceID.isEmpty ? nil : settings.cameraDeviceID,
+                            frameRate: settings.recordingFrameRate,
+                            resolutionScale: settings.recordingResolutionScale,
+                            codec: settings.recordingCodec,
+                            quality: settings.recordingQuality
                         )
                     } catch {
                         _ = interactionRecorder.stop()
@@ -584,6 +604,17 @@ final class StudioState: ObservableObject {
                     recordingStartedAt = Date()
                     setDockHiddenDuringRecording(true)
                     statusMessage = interactionCaptureStarted ? "Recording screen and interactions…" : "Recording screen… Input Monitoring permission is needed for cursor/keyboard events."
+                    if settings.recordingDurationLimit > 0.5 {
+                        let limit = settings.recordingDurationLimit
+                        Task { [weak self] in
+                            try? await Task.sleep(nanoseconds: UInt64(limit * 1_000_000_000))
+                            await MainActor.run {
+                                guard let self, self.isRecording else { return }
+                                self.statusMessage = "Timed recording finished."
+                                self.toggleRecording()
+                            }
+                        }
+                    }
                 } catch {
                     isPreparingRecording = false
                     recordingCountdownRemaining = 0
@@ -959,59 +990,70 @@ final class StudioState: ObservableObject {
         }
     }
 
-    func generateAutoZooms() {
-        let mappedEvents = playbackInteractionEvents()
-        let clicks = mappedEvents.filter { $0.type == .click || $0.type == .mouseDown || $0.type == .marker || $0.type == .keyDown }.sorted { $0.time < $1.time }
-        let moves = mappedEvents.filter { $0.type == .mouseMove }.sorted { $0.time < $1.time }
-        var mouseHoverCandidates: [(time: Double, x: Double, y: Double)] = []
-        for (index, move) in moves.enumerated() {
-            let nextTime = index + 1 < moves.count ? moves[index + 1].time : duration
-            if nextTime - move.time > 0.8 {
-                mouseHoverCandidates.append((move.time + min(0.5, nextTime - move.time - 0.25), move.x, move.y))
-            }
-        }
-        statusMessage = "Analyzing cursor and pixel hover changes…"
-        let mediaPath = clips.first?.mediaPath ?? mediaURL?.path
-        let analysisDuration = max(duration, clips.map(\.sourceEnd).max() ?? duration)
-        Task { [weak self] in
-            var pixelHovers: [HoverChange] = []
-            if let mediaPath {
-                pixelHovers = (try? await CursorHoverAnalyzer.detectHoverChanges(url: URL(fileURLWithPath: mediaPath), duration: analysisDuration)) ?? []
-            }
-            await MainActor.run {
-                self?.finishGeneratingAutoZooms(clicks: clicks, mouseHovers: mouseHoverCandidates, pixelHovers: pixelHovers)
-            }
-        }
+    func addAnnotation(kind: AnnotationKind = .text) {
+        guard canEdit else { return }
+        checkpoint()
+        let start = min(currentTime, max(0, duration - 0.1))
+        let annotation = AnnotationSegment(
+            start: start,
+            end: min(duration, start + 3),
+            kind: kind,
+            text: kind == .text ? "Callout" : ""
+        )
+        annotations.append(annotation)
+        annotations.sort { $0.start < $1.start }
+        statusMessage = "Annotation added."
     }
 
-    private func finishGeneratingAutoZooms(clicks: [InteractionEvent], mouseHovers: [(time: Double, x: Double, y: Double)], pixelHovers: [HoverChange]) {
-        let pixelCandidates: [(time: Double, x: Double, y: Double)] = pixelHovers.compactMap { change in
-            guard let playbackTime = TimelineMapper.playbackTime(forSourceTime: change.time, in: clips) else { return nil }
-            return (playbackTime, change.x, change.y)
-        }
-        let hoverCandidates = mouseHovers + pixelCandidates
-        guard !clicks.isEmpty || !hoverCandidates.isEmpty else {
+    func updateAnnotation(_ id: UUID, _ mutate: (inout AnnotationSegment) -> Void) {
+        guard let index = annotations.firstIndex(where: { $0.id == id }) else { return }
+        checkpoint()
+        mutate(&annotations[index])
+        annotations.sort { $0.start < $1.start }
+    }
+
+    func removeAnnotation(_ id: UUID) {
+        checkpoint()
+        annotations.removeAll { $0.id == id }
+    }
+
+    func generateAutoZooms() {
+        guard canEdit, !interactionEvents.isEmpty else {
             statusMessage = "No recorded cursor activity is available for automatic zooms."
             return
         }
-        checkpoint()
-        var generated: [ZoomSegment] = []
-        var lastTime = -10.0
-        for click in clicks where click.time - lastTime > 2.2 {
-            let start = max(0, click.time - 0.25)
-            generated.append(ZoomSegment(start: start, end: min(duration, click.time + 1.8), scale: 1.65, centerX: click.x, centerY: click.y))
-            lastTime = click.time
-        }
-        for candidate in hoverCandidates where generated.count < 18 {
-            let exists = generated.contains { abs($0.start - candidate.time) < 1.6 || (candidate.time >= $0.start && candidate.time <= $0.end) }
-            if !exists {
-                generated.append(ZoomSegment(start: max(0, candidate.time - 0.3), end: min(duration, candidate.time + 1.45), scale: 1.38, centerX: candidate.x, centerY: candidate.y))
+        statusMessage = "Analyzing cursor, typing and pixel hover changes…"
+        let mediaPath = clips.first?.mediaPath ?? mediaURL?.path
+        let analysisDuration = max(duration, clips.map(\.sourceEnd).max() ?? duration)
+        let sourceEvents = interactionEvents
+        let currentClips = clips
+        let outputDuration = duration
+        let manualZooms = zooms.filter { $0.origin == .manual }
+        let sensitivity = settings.autoZoomSensitivity
+        let preferredScale = settings.autoZoomPreferredScale
+        Task { [weak self] in
+            var telemetry = sourceEvents
+            if let mediaPath {
+                let pixelHovers = (try? await CursorHoverAnalyzer.detectHoverChanges(url: URL(fileURLWithPath: mediaPath), duration: analysisDuration)) ?? []
+                telemetry += pixelHovers.map { InteractionEvent(time: $0.time, type: .mouseMove, x: $0.x, y: $0.y) }
+            }
+            let generated = AutoZoomPlanner.generate(
+                events: telemetry,
+                clips: currentClips,
+                duration: outputDuration,
+                existingZooms: manualZooms,
+                options: AutoZoomPlanOptions(sensitivity: sensitivity, preferredScale: preferredScale)
+            )
+            await MainActor.run {
+                guard let self else { return }
+                self.checkpoint()
+                self.zooms.removeAll { $0.origin == .automatic }
+                self.zooms.append(contentsOf: generated)
+                self.zooms.sort { $0.start < $1.start }
+                self.statusMessage = generated.isEmpty ? "No automatic zoom moments were strong enough." : "Planned \(generated.count) automatic zoom shots."
+                self.refreshComposition()
             }
         }
-        zooms.append(contentsOf: generated)
-        zooms.sort { $0.start < $1.start }
-        statusMessage = generated.isEmpty ? "No new automatic zooms were needed." : "Generated \(generated.count) automatic zooms."
-        refreshComposition()
     }
 
     func chooseBackgroundImage() {
@@ -1487,33 +1529,45 @@ final class StudioState: ObservableObject {
         settings.exportPreset = preset
         switch preset {
         case "studio-720p":
-            settings.exportWidth = 1280
-            settings.exportHeight = 720
+            settings.exportWidth = 0
+            settings.exportHeight = 0
+            settings.exportAspectRatio = "16:9"
+            settings.exportResolution = "720p"
             settings.exportFrameRate = 60
             exportFormat = .mp4
         case "studio-4k":
-            settings.exportWidth = 3840
-            settings.exportHeight = 2160
+            settings.exportWidth = 0
+            settings.exportHeight = 0
+            settings.exportAspectRatio = "16:9"
+            settings.exportResolution = "4k"
             settings.exportFrameRate = 60
             exportFormat = .hevc
         case "social-square":
-            settings.exportWidth = 1080
-            settings.exportHeight = 1080
+            settings.exportWidth = 0
+            settings.exportHeight = 0
+            settings.exportAspectRatio = "1:1"
+            settings.exportResolution = "1080p"
             settings.exportFrameRate = 30
             exportFormat = .mp4
         case "social-vertical":
-            settings.exportWidth = 1080
-            settings.exportHeight = 1920
+            settings.exportWidth = 0
+            settings.exportHeight = 0
+            settings.exportAspectRatio = "9:16"
+            settings.exportResolution = "1080p"
             settings.exportFrameRate = 30
             exportFormat = .mp4
         case "gif-social":
             settings.exportWidth = 960
             settings.exportHeight = 0
+            settings.exportAspectRatio = "source"
+            settings.exportResolution = "source"
             settings.exportFrameRate = 30
             exportFormat = .gif
         default:
-            settings.exportWidth = 1920
-            settings.exportHeight = 1080
+            settings.exportWidth = 0
+            settings.exportHeight = 0
+            settings.exportAspectRatio = "16:9"
+            settings.exportResolution = "1080p"
             settings.exportFrameRate = 60
             exportFormat = .mp4
         }
@@ -1648,9 +1702,14 @@ final class StudioState: ObservableObject {
         if output.pathExtension.isEmpty {
             output.appendPathExtension(exportFormat.fileExtension)
         }
+        if isPlaying {
+            player.pause()
+            isPlaying = false
+        }
         isExporting = true
         exportProgress = 0
         localShareLink = nil
+        let exportStarted = Date()
         let document = currentDocument()
         let format = exportFormat
         Task {
@@ -1662,7 +1721,9 @@ final class StudioState: ObservableObject {
                     isExporting = false
                     lastExportedURL = output
                     showQuickExport = false
-                    statusMessage = "Exported \(output.lastPathComponent)"
+                    let elapsed = max(0.01, Date().timeIntervalSince(exportStarted))
+                    let speed = duration > 0 ? duration / elapsed : 0
+                    statusMessage = String(format: "Exported %@ in %.1fs (%.1fx realtime)", output.lastPathComponent, elapsed, speed)
                     NSWorkspace.shared.activateFileViewerSelecting([output])
                 }
             } catch {

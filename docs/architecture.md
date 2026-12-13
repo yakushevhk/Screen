@@ -40,8 +40,10 @@ The project distinguishes:
 1. `CompositionEngine` builds an `AVMutableComposition` with the edited clip slices and audio mix.
 2. `RenderEngine` implements `AVVideoCompositing` and synthesizes each output frame with Core Image.
 3. Visual operations include backgrounds, device frames, LUTs, masks, zoom interpolation, motion blur, camera layouts, face-aware framing, person segmentation, captions, keyboard overlays, cursor rendering and click rings.
-4. `AVAssetExportSession` writes MP4/MOV through AVFoundation/VideoToolbox.
-5. GIF export first renders a deterministic MP4 and then uses open-source FFmpeg palette generation/dithering.
+4. The primary writer path uses `AVAssetReader`/`AVAssetWriter` with concurrent video/audio pumps, explicit bitrate, keyframe, frame-rate and hardware-encoder controls.
+5. `AVAssetExportSession` remains the compatibility fallback for codec/machine combinations rejected by the custom writer.
+6. GIF export first renders a deterministic MP4 and then uses open-source FFmpeg palette generation/dithering.
+7. Recording markers are exported as portable `.chapters.txt` sidecars when enabled.
 
 ## Intelligence pipeline
 

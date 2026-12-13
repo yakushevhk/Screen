@@ -10,17 +10,17 @@ The server speaks JSON-RPC over stdio with `Content-Length` headers. A small dep
 
 ## Surface
 
-The server currently exposes **108 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
+The server currently exposes **113 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
 
 Major groups:
 
 - project: open/save/export/search/undo/redo/config/recent/archive/rename/assets
-- timeline: clips, zooms, layouts, masks, captions, shortcuts, cursor ranges and audio tracks
+- timeline: clips, automatic zoom generation, layouts, masks, captions, annotations, shortcuts, cursor ranges and audio tracks
 - transcript: generate/get/replace/cut/fillers/pauses/SRT
 - recording: lifecycle, pause/resume/restart/cancel, markers, windows/devices, recovery and preferences
 - playback: playhead positioning and frame capture
 - presets: create/apply/list/update/remove plus self-hosted synchronization
-- export/share: file export, local links, self-hosted links
+- export/share: file export, bitrate/file-size estimation, chapter sidecars, local links, self-hosted links
 - QA: screenshots, window listing and end-to-end record/export automation
 
 Electron-only QA operations (`qa_eval_js`, `qa_reload_window`, `qa_install_and_restart`, `qa_screenshot_element`) remain exposed for exact-name compatibility but intentionally return explicit native-mode unsupported errors.
@@ -38,11 +38,11 @@ try:
         "mediaPath": "/tmp/input.mp4",
         "projectPath": "/tmp/demo.openstudio"
     })
-    client.tool("zoom_add", {
+    client.tool("zoom_generate_automatic", {"projectPath": "/tmp/demo.openstudio"})
+    client.tool("annotation_add", {
         "projectPath": "/tmp/demo.openstudio",
-        "start": 0.5,
-        "end": 2.0,
-        "scale": 1.6
+        "kind": "text", "start": 0.5, "end": 2.0,
+        "x": 0.5, "y": 0.2, "text": "OpenStudio"
     })
     print(client.tool("project_export", {
         "projectPath": "/tmp/demo.openstudio",

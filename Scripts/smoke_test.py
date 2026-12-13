@@ -80,6 +80,8 @@ def main():
         print(f"camera-sync ok ({sync['method']}, offset {sync['trackOffsetSeconds']:.3f}s)")
 
         project = work / "smoke.openstudio"
+        sidecar = source.with_suffix(".interactions.json")
+        sidecar.write_text(json.dumps([{"time": 0.4, "type": "marker", "x": 0.5, "y": 0.5}]))
         client.tool("project_create_from_video", {"mediaPath": str(source), "projectPath": str(project)}, 30)
         require((project / "project.json").exists(), "project package was not created")
         require((project / "thumbnail.png").exists(), "project thumbnail was not created")
@@ -88,6 +90,39 @@ def main():
 
         contents = json.loads(client.tool("project_get_contents", {"projectPath": str(project)}))
         require(contents["clips"], "project has no clips")
+        require(len(contents.get("interactionEvents", [])) == 1, "recording interaction sidecar was not imported")
+
+        # Synthetic telemetry makes the automatic shot planner deterministic in CI:
+        # two nearby clicks, a typing burst, and continuous pointer movement.
+        project_json = project / "project.json"
+        document = json.loads(project_json.read_text())
+        events = []
+        for index in range(31):
+            t = index / 10
+            events.append({"time": t, "type": "mouseMove", "x": 0.25 + 0.5 * t / 3, "y": 0.35 + 0.12 * (index % 5) / 4})
+        events += [
+            {"time": 1.0, "type": "click", "x": 0.36, "y": 0.4},
+            {"time": 1.55, "type": "click", "x": 0.42, "y": 0.42},
+            {"time": 1.7, "type": "keyDown", "x": 0.42, "y": 0.42, "keys": "A"},
+            {"time": 1.88, "type": "keyDown", "x": 0.42, "y": 0.42, "keys": "B"},
+            {"time": 2.05, "type": "keyDown", "x": 0.42, "y": 0.42, "keys": "C"},
+            {"time": 1.2, "type": "marker", "x": 0.42, "y": 0.42},
+        ]
+        document["interactionEvents"] = sorted(events, key=lambda event: event["time"])
+        project_json.write_text(json.dumps(document, indent=2, sort_keys=True))
+        generated = client.tool("zoom_generate_automatic", {"projectPath": str(project)}, 10)
+        require("Generated" in generated, "automatic zoom planner did not run")
+        contents = json.loads(client.tool("project_get_contents", {"projectPath": str(project)}))
+        require(any(zoom.get("origin") == "automatic" and zoom.get("followCursor") for zoom in contents.get("zooms", [])), "automatic follow-cursor zoom missing")
+        print("automatic-zoom-planner ok")
+
+        client.tool("annotation_add", {"projectPath": str(project), "kind": "text", "start": 0.3, "end": 2.4, "x": 0.5, "y": 0.18, "text": "Smoke annotation"}, 10)
+        client.tool("annotation_add", {"projectPath": str(project), "kind": "arrow", "start": 0.4, "end": 2.2, "x": 0.3, "y": 0.3, "endX": 0.42, "endY": 0.43}, 10)
+        client.tool("annotation_add", {"projectPath": str(project), "kind": "spotlight", "start": 1.4, "end": 2.8, "x": 0.58, "y": 0.52, "width": 0.3, "height": 0.28}, 10)
+        contents = json.loads(client.tool("project_get_contents", {"projectPath": str(project)}))
+        require(len(contents.get("annotations", [])) == 3, "annotations were not saved")
+        print("annotations ok")
+
         client.tool("zoom_add", {"projectPath": str(project), "start": 0.2, "end": 1.2, "scale": 1.5})
         client.tool("layout_add", {"projectPath": str(project), "start": 0, "end": 2, "mode": "overlay"})
         client.tool("mask_add", {"projectPath": str(project), "start": 0, "end": 1, "x": 0.1, "y": 0.1, "width": 0.2, "height": 0.2, "kind": "blur"})
@@ -105,11 +140,42 @@ def main():
         require(frame_path.exists() and frame_path.stat().st_size > 1000, "playback frame was not captured")
         print("playback-frame ok")
 
+        client.tool("project_config_update", {
+            "projectPath": str(project),
+            "cursorScale": 1.6,
+            "cursorSmoothingAmount": 0.85,
+            "clickEffectStyle": "pulse",
+            "exportAspectRatio": "16:9",
+            "exportResolution": "720p",
+            "exportFrameRate": 30,
+            "exportCodec": "h264",
+            "exportQuality": "high",
+            "exportBitrateMbps": 3,
+            "exportAudioBitrateKbps": 160,
+            "exportKeyframeSeconds": 2,
+            "exportHardwareAcceleration": True,
+            "exportWidth": 0,
+            "exportHeight": 0,
+        }, 10)
+        estimate = json.loads(client.tool("export_estimate", {"projectPath": str(project)}, 20))
+        require((estimate["width"], estimate["height"]) == (1280, 720), f"unexpected export estimate dimensions: {estimate}")
+        require(estimate["videoBitrate"] == 3_000_000, "manual export bitrate was not honored")
+        print("export-settings/estimate ok")
+
         output = work / "export.mp4"
+        export_started = time.time()
         client.tool("project_export", {"projectPath": str(project), "outputPath": str(output)}, 60)
-        duration = float(run([FFPROBE, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(output)]))
+        export_seconds = time.time() - export_started
+        probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height,r_frame_rate", "-of", "json", str(output)]))
+        duration = float(probe["format"]["duration"])
+        video = next(stream for stream in probe["streams"] if stream["codec_type"] == "video")
         require(duration > 1.0, f"export duration too short: {duration}")
-        print(f"export ok ({duration:.2f}s)")
+        require((video["width"], video["height"]) == (1280, 720), f"unexpected export dimensions: {video}")
+        require(video["codec_name"] == "h264", f"unexpected export codec: {video}")
+        print(f"export ok ({duration:.2f}s media, {export_seconds:.1f}s render, {video['width']}x{video['height']} {video['codec_name']})")
+        chapters = output.with_suffix(".chapters.txt")
+        require(chapters.exists() and "00:01 Marker 1" in chapters.read_text(), "chapter sidecar was not written")
+        print("chapter-sidecar ok")
 
         archive = work / "smoke.zip"
         client.tool("project_copy_and_zip", {"projectPath": str(project), "outputPath": str(archive)}, 30)

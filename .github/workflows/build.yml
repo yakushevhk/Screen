@@ -16,6 +16,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build app
         run: ./build.sh
+      - name: Smoke test
+        run: python3 Scripts/smoke_test.py
       - name: Upload app artifact
         uses: actions/upload-artifact@v4
         with:

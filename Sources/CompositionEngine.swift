@@ -7,6 +7,7 @@ struct StudioComposition {
     var audioMix: AVMutableAudioMix?
     var duration: Double
     var outputSize: CGSize
+    var naturalVideoSize: CGSize
     var videoRect: CGRect
     var screenTrackID: CMPersistentTrackID
     var cameraTrackID: CMPersistentTrackID?
@@ -173,6 +174,7 @@ enum CompositionEngine {
             audioMix: audioMix,
             duration: duration,
             outputSize: outputSize,
+            naturalVideoSize: naturalSize,
             videoRect: videoRect,
             screenTrackID: screenTrack.trackID,
             cameraTrackID: cameraTrack?.trackID
@@ -238,15 +240,53 @@ enum CompositionEngine {
         }
     }
 
-    private static func makeOutputSize(naturalVideoSize: CGSize, settings: ProjectSettings) -> CGSize {
-        let naturalOutputWidth = Double(naturalVideoSize.width + CGFloat(settings.padding * 2))
-        let naturalOutputHeight = Double(naturalVideoSize.height + CGFloat(settings.padding * 2))
-        var width = settings.exportWidth > 0 ? settings.exportWidth : naturalOutputWidth
-        var height = settings.exportHeight > 0 ? settings.exportHeight : naturalOutputHeight
-        if settings.exportWidth > 0 && settings.exportHeight == 0 {
-            height = naturalOutputHeight * (width / naturalOutputWidth)
-        } else if settings.exportHeight > 0 && settings.exportWidth == 0 {
-            width = naturalOutputWidth * (height / naturalOutputHeight)
+    static func makeOutputSize(naturalVideoSize: CGSize, settings: ProjectSettings) -> CGSize {
+        let naturalOutputWidth = max(2, Double(naturalVideoSize.width + CGFloat(settings.padding * 2)))
+        let naturalOutputHeight = max(2, Double(naturalVideoSize.height + CGFloat(settings.padding * 2)))
+
+        // Explicit legacy/custom dimensions are an intentional override.
+        if settings.exportWidth > 0 || settings.exportHeight > 0 {
+            var width = settings.exportWidth > 0 ? settings.exportWidth : naturalOutputWidth
+            var height = settings.exportHeight > 0 ? settings.exportHeight : naturalOutputHeight
+            if settings.exportWidth > 0 && settings.exportHeight == 0 {
+                height = naturalOutputHeight * (width / naturalOutputWidth)
+            } else if settings.exportHeight > 0 && settings.exportWidth == 0 {
+                width = naturalOutputWidth * (height / naturalOutputHeight)
+            }
+            return CGSize(width: even(CGFloat(width)), height: even(CGFloat(height)))
+        }
+
+        var aspect = naturalOutputWidth / naturalOutputHeight
+        switch settings.exportAspectRatio.lowercased() {
+        case "16:9", "wide": aspect = 16.0 / 9.0
+        case "4:3": aspect = 4.0 / 3.0
+        case "1:1", "square": aspect = 1
+        case "4:5": aspect = 4.0 / 5.0
+        case "9:16", "vertical": aspect = 9.0 / 16.0
+        default: break
+        }
+
+        // Preserve approximately the source canvas area when only the aspect changes.
+        let area = naturalOutputWidth * naturalOutputHeight
+        var width = sqrt(area * aspect)
+        var height = width / aspect
+
+        let resolutionTarget: Double?
+        switch settings.exportResolution.lowercased() {
+        case "720p", "720": resolutionTarget = 720
+        case "1080p", "1080": resolutionTarget = 1080
+        case "1440p", "1440": resolutionTarget = 1440
+        case "4k", "2160p", "2160": resolutionTarget = 2160
+        default: resolutionTarget = nil
+        }
+        if let resolutionTarget {
+            if aspect >= 1 {
+                height = resolutionTarget
+                width = height * aspect
+            } else {
+                width = resolutionTarget
+                height = width / aspect
+            }
         }
         return CGSize(width: even(CGFloat(width)), height: even(CGFloat(height)))
     }
@@ -277,6 +317,7 @@ enum CompositionEngine {
             cameraLayouts: document.cameraLayouts,
             masks: document.masks,
             captions: document.captions,
+            annotations: document.annotations,
             shortcuts: document.shortcuts,
             cursorSegments: document.cursorSegments,
             interactionEvents: document.interactionEvents,

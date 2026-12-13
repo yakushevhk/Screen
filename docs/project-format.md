@@ -16,7 +16,7 @@ media/             copied source media, LUTs, backgrounds and audio assets
 
 - Source media is immutable; edits are data.
 - Timeline clips store source ranges, speed, volume, mute and fades.
-- Zooms/camera layouts/masks/captions/shortcuts/cursor ranges/audio segments are typed Codable models.
+- Zooms/camera layouts/masks/captions/annotations/shortcuts/cursor ranges/audio segments are typed Codable models.
 - Interaction events use normalized coordinates and source-time timestamps.
 - The loader resolves packaged relative paths; the saver copies external assets into `media/` and avoids collisions by content comparison, not just file size.
 - Explicit decoders preserve backward compatibility when new fields are introduced.

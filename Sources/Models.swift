@@ -46,6 +46,11 @@ struct TimelineClip: Identifiable, Codable, Hashable {
     }
 }
 
+enum ZoomOrigin: String, Codable, Hashable, CaseIterable {
+    case manual
+    case automatic
+}
+
 struct ZoomSegment: Identifiable, Codable, Hashable {
     var id = UUID()
     var start: Double
@@ -53,17 +58,28 @@ struct ZoomSegment: Identifiable, Codable, Hashable {
     var scale: Double = 1.8
     var centerX: Double = 0.5
     var centerY: Double = 0.5
+    var followCursor: Bool = false
+    var followDeadZone: Double = 0.2
+    var transitionIn: Double = 0
+    var transitionOut: Double = 0
+    var origin: ZoomOrigin = .manual
+    var staysInRecording: Bool = true
 
+    enum CodingKeys: String, CodingKey { case id, start, end, scale, centerX, centerY, followCursor, followDeadZone, transitionIn, transitionOut, origin, staysInRecording }
 
-    enum CodingKeys: String, CodingKey { case id, start, end, scale, centerX, centerY }
-
-    init(id: UUID = UUID(), start: Double, end: Double, scale: Double = 1.8, centerX: Double = 0.5, centerY: Double = 0.5) {
+    init(id: UUID = UUID(), start: Double, end: Double, scale: Double = 1.8, centerX: Double = 0.5, centerY: Double = 0.5, followCursor: Bool = false, followDeadZone: Double = 0.2, transitionIn: Double = 0, transitionOut: Double = 0, origin: ZoomOrigin = .manual, staysInRecording: Bool = true) {
         self.id = id
         self.start = start
         self.end = end
         self.scale = scale
         self.centerX = centerX
         self.centerY = centerY
+        self.followCursor = followCursor
+        self.followDeadZone = followDeadZone
+        self.transitionIn = transitionIn
+        self.transitionOut = transitionOut
+        self.origin = origin
+        self.staysInRecording = staysInRecording
     }
 
     init(from decoder: Decoder) throws {
@@ -74,6 +90,12 @@ struct ZoomSegment: Identifiable, Codable, Hashable {
         scale = try container.decodeIfPresent(Double.self, forKey: .scale) ?? 1.8
         centerX = try container.decodeIfPresent(Double.self, forKey: .centerX) ?? 0.5
         centerY = try container.decodeIfPresent(Double.self, forKey: .centerY) ?? 0.5
+        followCursor = try container.decodeIfPresent(Bool.self, forKey: .followCursor) ?? false
+        followDeadZone = try container.decodeIfPresent(Double.self, forKey: .followDeadZone) ?? 0.2
+        transitionIn = try container.decodeIfPresent(Double.self, forKey: .transitionIn) ?? 0
+        transitionOut = try container.decodeIfPresent(Double.self, forKey: .transitionOut) ?? 0
+        origin = try container.decodeIfPresent(ZoomOrigin.self, forKey: .origin) ?? .manual
+        staysInRecording = try container.decodeIfPresent(Bool.self, forKey: .staysInRecording) ?? true
     }
 }
 
@@ -139,9 +161,13 @@ struct CameraLayout: Identifiable, Codable, Hashable {
 
 enum CursorVisualStyle: String, Codable, Hashable, CaseIterable {
     case arrow
+    case invertedArrow
     case dot
+    case ring
+    case crosshair
     case hand
     case beam
+    case touch
 }
 
 struct CursorSegment: Identifiable, Codable, Hashable {
@@ -175,6 +201,80 @@ struct CursorSegment: Identifiable, Codable, Hashable {
         scale = try container.decodeIfPresent(Double.self, forKey: .scale) ?? 1
         rotation = try container.decodeIfPresent(Double.self, forKey: .rotation) ?? 0
         style = try container.decodeIfPresent(CursorVisualStyle.self, forKey: .style) ?? .arrow
+    }
+}
+
+enum AnnotationKind: String, Codable, Hashable, CaseIterable {
+    case text
+    case arrow
+    case spotlight
+}
+
+enum AnnotationVisualStyle: String, Codable, Hashable, CaseIterable {
+    case dark
+    case light
+    case accent
+    case blue
+}
+
+struct AnnotationSegment: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var kind: AnnotationKind = .text
+    var x: Double = 0.5
+    var y: Double = 0.5
+    var endX: Double = 0.62
+    var endY: Double = 0.38
+    var width: Double = 0.28
+    var height: Double = 0.2
+    var text: String = ""
+    var style: AnnotationVisualStyle = .accent
+    var size: Double = 1
+    var dim: Double = 0.65
+
+    enum CodingKeys: String, CodingKey {
+        case id, start, end, kind, x, y, endX, endY, width, height, text, style, size, dim
+    }
+
+    init(id: UUID = UUID(), start: Double, end: Double, kind: AnnotationKind = .text, x: Double = 0.5, y: Double = 0.5, endX: Double = 0.62, endY: Double = 0.38, width: Double = 0.28, height: Double = 0.2, text: String = "", style: AnnotationVisualStyle = .accent, size: Double = 1, dim: Double = 0.65) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.kind = kind
+        self.x = x
+        self.y = y
+        self.endX = endX
+        self.endY = endY
+        self.width = width
+        self.height = height
+        self.text = text
+        self.style = style
+        self.size = size
+        self.dim = dim
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try container.decodeIfPresent(Double.self, forKey: .start) ?? 0
+        end = try container.decodeIfPresent(Double.self, forKey: .end) ?? 0
+        kind = try container.decodeIfPresent(AnnotationKind.self, forKey: .kind) ?? .text
+        x = try container.decodeIfPresent(Double.self, forKey: .x) ?? 0.5
+        y = try container.decodeIfPresent(Double.self, forKey: .y) ?? 0.5
+        endX = try container.decodeIfPresent(Double.self, forKey: .endX) ?? 0.62
+        endY = try container.decodeIfPresent(Double.self, forKey: .endY) ?? 0.38
+        width = try container.decodeIfPresent(Double.self, forKey: .width) ?? 0.28
+        height = try container.decodeIfPresent(Double.self, forKey: .height) ?? 0.2
+        text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
+        style = try container.decodeIfPresent(AnnotationVisualStyle.self, forKey: .style) ?? .accent
+        size = try container.decodeIfPresent(Double.self, forKey: .size) ?? 1
+        dim = try container.decodeIfPresent(Double.self, forKey: .dim) ?? 0.65
+    }
+
+    func opacity(at time: Double) -> Double {
+        let fade = min(0.18, max(0.04, (end - start) / 3))
+        return max(0, min(1, min((time - start) / fade, (end - time) / fade)))
     }
 }
 
@@ -417,12 +517,26 @@ struct ProjectSettings: Codable, Hashable {
     var recordingControlsShown: Bool = true
     var recordingAreaCoverShown: Bool = true
     var recordingCountdownSeconds: Int = 3
+    var recordingFrameRate: Double = 60
+    var recordingResolutionScale: Double = 1
+    var recordingCodec: String = "h264"
+    var recordingQuality: Double = 0.85
+    var recordingDurationLimit: Double = 0
+    var autoZoomSensitivity: Double = 0.5
+    var autoZoomPreferredScale: Double = 1.8
     var colorLUTPath: String?
     var hideDesktopContent: Bool = false
     var hideAppWhileRecording: Bool = true
     var cursorEnabled: Bool = true
     var cursorSmoothing: Bool = true
+    var cursorScale: Double = 1.5
+    var cursorSmoothingAmount: Double = 0.7
+    var cursorHideWhenIdle: Bool = true
+    var cursorIdleDelay: Double = 2.5
+    var cursorTiltWithMotion: Bool = true
     var clickEffects: Bool = true
+    var clickEffectStyle: String = "ripple"
+    var clickEffectColorHex: String = "#FFFFFF"
     var clickSoundsEnabled: Bool = false
     var keyboardOverlayEnabled: Bool = true
     var enhanceAudio: Bool = false
@@ -433,15 +547,23 @@ struct ProjectSettings: Codable, Hashable {
     var exportFrameRate: Double = 60
     var exportCodec: String = "h264"
     var exportQuality: String = "high"
+    var exportAspectRatio: String = "source"
+    var exportResolution: String = "source"
+    var exportBitrateMbps: Double = 0
+    var exportAudioBitrateKbps: Double = 192
+    var exportKeyframeSeconds: Double = 2
+    var exportHardwareAcceleration: Bool = true
+    var exportGIFLoop: Bool = true
+    var exportChaptersEnabled: Bool = true
     var exportPreset: String = "studio-1080p"
     var visualPreset: String = "studio-dark"
 
     enum CodingKeys: String, CodingKey {
         case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, padding, cornerRadius, shadow
         case microphoneEnabled, microphoneDeviceID, cameraDeviceID, cameraEnabled, cameraDelay, systemAudioEnabled, recordingMode, recordingDisplayID, recordingWindowID
-        case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, colorLUTPath, hideDesktopContent, hideAppWhileRecording
-        case cursorEnabled, cursorSmoothing, clickEffects, clickSoundsEnabled, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled
-        case exportWidth, exportHeight, exportFrameRate, exportCodec, exportQuality, exportPreset, visualPreset
+        case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
+        case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled
+        case exportWidth, exportHeight, exportFrameRate, exportCodec, exportQuality, exportAspectRatio, exportResolution, exportBitrateMbps, exportAudioBitrateKbps, exportKeyframeSeconds, exportHardwareAcceleration, exportGIFLoop, exportChaptersEnabled, exportPreset, visualPreset
     }
 
     init() {
@@ -475,12 +597,26 @@ struct ProjectSettings: Codable, Hashable {
         recordingControlsShown = try container.decodeIfPresent(Bool.self, forKey: .recordingControlsShown) ?? true
         recordingAreaCoverShown = try container.decodeIfPresent(Bool.self, forKey: .recordingAreaCoverShown) ?? true
         recordingCountdownSeconds = try container.decodeIfPresent(Int.self, forKey: .recordingCountdownSeconds) ?? 3
+        recordingFrameRate = try container.decodeIfPresent(Double.self, forKey: .recordingFrameRate) ?? 60
+        recordingResolutionScale = try container.decodeIfPresent(Double.self, forKey: .recordingResolutionScale) ?? 1
+        recordingCodec = try container.decodeIfPresent(String.self, forKey: .recordingCodec) ?? "h264"
+        recordingQuality = try container.decodeIfPresent(Double.self, forKey: .recordingQuality) ?? 0.85
+        recordingDurationLimit = try container.decodeIfPresent(Double.self, forKey: .recordingDurationLimit) ?? 0
+        autoZoomSensitivity = try container.decodeIfPresent(Double.self, forKey: .autoZoomSensitivity) ?? 0.5
+        autoZoomPreferredScale = try container.decodeIfPresent(Double.self, forKey: .autoZoomPreferredScale) ?? 1.8
         colorLUTPath = try container.decodeIfPresent(String.self, forKey: .colorLUTPath)
         hideDesktopContent = try container.decodeIfPresent(Bool.self, forKey: .hideDesktopContent) ?? false
         hideAppWhileRecording = try container.decodeIfPresent(Bool.self, forKey: .hideAppWhileRecording) ?? true
         cursorEnabled = try container.decodeIfPresent(Bool.self, forKey: .cursorEnabled) ?? true
         cursorSmoothing = try container.decodeIfPresent(Bool.self, forKey: .cursorSmoothing) ?? true
+        cursorScale = try container.decodeIfPresent(Double.self, forKey: .cursorScale) ?? 1.5
+        cursorSmoothingAmount = try container.decodeIfPresent(Double.self, forKey: .cursorSmoothingAmount) ?? 0.7
+        cursorHideWhenIdle = try container.decodeIfPresent(Bool.self, forKey: .cursorHideWhenIdle) ?? true
+        cursorIdleDelay = try container.decodeIfPresent(Double.self, forKey: .cursorIdleDelay) ?? 2.5
+        cursorTiltWithMotion = try container.decodeIfPresent(Bool.self, forKey: .cursorTiltWithMotion) ?? true
         clickEffects = try container.decodeIfPresent(Bool.self, forKey: .clickEffects) ?? true
+        clickEffectStyle = try container.decodeIfPresent(String.self, forKey: .clickEffectStyle) ?? "ripple"
+        clickEffectColorHex = try container.decodeIfPresent(String.self, forKey: .clickEffectColorHex) ?? "#FFFFFF"
         clickSoundsEnabled = try container.decodeIfPresent(Bool.self, forKey: .clickSoundsEnabled) ?? false
         keyboardOverlayEnabled = try container.decodeIfPresent(Bool.self, forKey: .keyboardOverlayEnabled) ?? true
         enhanceAudio = try container.decodeIfPresent(Bool.self, forKey: .enhanceAudio) ?? false
@@ -491,6 +627,14 @@ struct ProjectSettings: Codable, Hashable {
         exportFrameRate = try container.decodeIfPresent(Double.self, forKey: .exportFrameRate) ?? 60
         exportCodec = try container.decodeIfPresent(String.self, forKey: .exportCodec) ?? "h264"
         exportQuality = try container.decodeIfPresent(String.self, forKey: .exportQuality) ?? "high"
+        exportAspectRatio = try container.decodeIfPresent(String.self, forKey: .exportAspectRatio) ?? "source"
+        exportResolution = try container.decodeIfPresent(String.self, forKey: .exportResolution) ?? "source"
+        exportBitrateMbps = try container.decodeIfPresent(Double.self, forKey: .exportBitrateMbps) ?? 0
+        exportAudioBitrateKbps = try container.decodeIfPresent(Double.self, forKey: .exportAudioBitrateKbps) ?? 192
+        exportKeyframeSeconds = try container.decodeIfPresent(Double.self, forKey: .exportKeyframeSeconds) ?? 2
+        exportHardwareAcceleration = try container.decodeIfPresent(Bool.self, forKey: .exportHardwareAcceleration) ?? true
+        exportGIFLoop = try container.decodeIfPresent(Bool.self, forKey: .exportGIFLoop) ?? true
+        exportChaptersEnabled = try container.decodeIfPresent(Bool.self, forKey: .exportChaptersEnabled) ?? true
         exportPreset = try container.decodeIfPresent(String.self, forKey: .exportPreset) ?? "studio-1080p"
         visualPreset = try container.decodeIfPresent(String.self, forKey: .visualPreset) ?? "studio-dark"
     }
@@ -506,6 +650,7 @@ struct ProjectDocument: Codable {
     var cameraLayouts: [CameraLayout]
     var masks: [MaskSegment]
     var captions: [CaptionSegment]
+    var annotations: [AnnotationSegment]
     var shortcuts: [ShortcutOverlay]
     var cursorSegments: [CursorSegment]
     var audioSegments: [AudioSegment]
@@ -523,6 +668,7 @@ struct ProjectDocument: Codable {
         cameraLayouts: [CameraLayout] = [],
         masks: [MaskSegment] = [],
         captions: [CaptionSegment] = [],
+        annotations: [AnnotationSegment] = [],
         shortcuts: [ShortcutOverlay] = [],
         cursorSegments: [CursorSegment] = [],
         audioSegments: [AudioSegment] = [],
@@ -539,6 +685,7 @@ struct ProjectDocument: Codable {
         self.cameraLayouts = cameraLayouts
         self.masks = masks
         self.captions = captions
+        self.annotations = annotations
         self.shortcuts = shortcuts
         self.cursorSegments = cursorSegments
         self.audioSegments = audioSegments
@@ -548,7 +695,7 @@ struct ProjectDocument: Codable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case version, mediaPath, trimStart, trimEnd, clips, zooms, cameraLayouts, masks, captions, shortcuts, cursorSegments, audioSegments, transcript, interactionEvents, settings
+        case version, mediaPath, trimStart, trimEnd, clips, zooms, cameraLayouts, masks, captions, annotations, shortcuts, cursorSegments, audioSegments, transcript, interactionEvents, settings
     }
 
     init(from decoder: Decoder) throws {
@@ -562,6 +709,7 @@ struct ProjectDocument: Codable {
         cameraLayouts = try container.decodeIfPresent([CameraLayout].self, forKey: .cameraLayouts) ?? []
         masks = try container.decodeIfPresent([MaskSegment].self, forKey: .masks) ?? []
         captions = try container.decodeIfPresent([CaptionSegment].self, forKey: .captions) ?? []
+        annotations = try container.decodeIfPresent([AnnotationSegment].self, forKey: .annotations) ?? []
         shortcuts = try container.decodeIfPresent([ShortcutOverlay].self, forKey: .shortcuts) ?? []
         cursorSegments = try container.decodeIfPresent([CursorSegment].self, forKey: .cursorSegments) ?? []
         audioSegments = try container.decodeIfPresent([AudioSegment].self, forKey: .audioSegments) ?? []

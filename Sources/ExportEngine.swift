@@ -1,5 +1,7 @@
 import Foundation
 import AVFoundation
+import VideoToolbox
+import CoreMedia
 
 enum StudioExportFormat: String, Codable, CaseIterable, Hashable {
     case mp4
@@ -17,6 +19,12 @@ enum StudioExportFormat: String, Codable, CaseIterable, Hashable {
 }
 
 enum ExportEngine {
+    private static func debugLog(_ message: String) {
+        if ProcessInfo.processInfo.environment["OPENSTUDIO_EXPORT_DEBUG"] != nil {
+            FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
+        }
+    }
+
     static func export(
         document: ProjectDocument,
         output: URL,
@@ -30,31 +38,32 @@ enum ExportEngine {
 
         try? FileManager.default.removeItem(at: output)
         let studioComposition = try await CompositionEngine.compose(document: document)
-        guard let exportSession = AVAssetExportSession(asset: studioComposition.asset, presetName: preset(for: format, quality: document.settings.exportQuality)) else {
-            throw StudioError.exportFailed("Could not create the export session.")
-        }
-        exportSession.videoComposition = studioComposition.videoComposition
-        exportSession.audioMix = studioComposition.audioMix
-
-        let progressTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { _ in
-            progress(Double(exportSession.progress))
-        }
-        defer { progressTimer.invalidate() }
-
-        if #available(macOS 15.0, *) {
-            try await exportSession.export(to: output, as: fileType(for: format))
-        } else {
-            exportSession.outputURL = output
-            exportSession.outputFileType = fileType(for: format)
-            await withCheckedContinuation { continuation in
-                exportSession.exportAsynchronously { continuation.resume() }
-            }
-            if exportSession.status != .completed {
-                throw exportSession.error ?? StudioError.exportFailed("Export did not complete.")
-            }
+        do {
+            try await exportWithWriter(
+                composition: studioComposition,
+                document: document,
+                output: output,
+                format: format,
+                progress: progress
+            )
+        } catch {
+            debugLog("export: writer pipeline failed: \(error.localizedDescription); falling back")
+            // AVAssetWriter exposes concrete bitrate/keyframe/hardware controls, but codec support
+            // varies by machine. AVAssetExportSession remains the compatibility fallback.
+            try? FileManager.default.removeItem(at: output)
+            try await exportWithSession(
+                composition: studioComposition,
+                document: document,
+                output: output,
+                format: format,
+                progress: progress
+            )
         }
         if document.settings.enhanceAudio {
             try MediaTools.enhanceAudioInPlace(url: output)
+        }
+        if document.settings.exportChaptersEnabled {
+            embedMarkerChapters(document: document, output: output, duration: studioComposition.duration)
         }
         progress(1)
     }
@@ -77,6 +86,219 @@ enum ExportEngine {
             settings: settings
         )
         try await export(document: document, output: output, format: .mp4, progress: progress)
+    }
+
+    static func estimatedBitrates(settings: ProjectSettings, outputSize: CGSize) -> (video: Int, audio: Int) {
+        let fps = max(1, min(120, settings.exportFrameRate))
+        let audio = Int(max(96, min(320, settings.exportAudioBitrateKbps))) * 1000
+        if settings.exportBitrateMbps > 0 {
+            return (Int(settings.exportBitrateMbps * 1_000_000), audio)
+        }
+        let quality = qualityValue(settings.exportQuality)
+        let hevc = settings.exportCodec.lowercased() == "hevc" || settings.exportCodec.lowercased() == "h265"
+        let bitsPerPixelFrame = (hevc ? 0.022 : 0.03) + (hevc ? 0.085 : 0.12) * quality
+        let video = max(1_500_000, Int(Double(outputSize.width * outputSize.height) * fps * bitsPerPixelFrame))
+        return (video, audio)
+    }
+
+    static func estimatedFileSizeBytes(settings: ProjectSettings, outputSize: CGSize, duration: Double) -> Int64 {
+        let rates = estimatedBitrates(settings: settings, outputSize: outputSize)
+        return Int64(Double(rates.video + rates.audio) * max(0, duration) / 8)
+    }
+
+    private static func embedMarkerChapters(document: ProjectDocument, output: URL, duration: Double) {
+        let markers = document.interactionEvents.compactMap { event -> Double? in
+            guard event.type == .marker else { return nil }
+            return TimelineMapper.playbackTime(forSourceTime: event.time, in: document.clips)
+        }.sorted().filter { $0 >= 0 && $0 < duration }
+        guard !markers.isEmpty else { return }
+
+        // Chapter sidecars use the timestamp format accepted by YouTube and common
+        // publishing workflows. Embedding a chapter track is container-specific, so the
+        // sidecar is intentionally portable and never risks corrupting the video file.
+        let lines = markers.enumerated().map { index, time -> String in
+            let total = max(0, Int(time.rounded(.down)))
+            let minutes = total / 60
+            let seconds = total % 60
+            return String(format: "%02d:%02d Marker %d", minutes, seconds, index + 1)
+        }
+        let sidecar = output.deletingPathExtension().appendingPathExtension("chapters.txt")
+        try? lines.joined(separator: "\n").write(to: sidecar, atomically: true, encoding: .utf8)
+    }
+
+    private static func exportWithWriter(
+        composition: StudioComposition,
+        document: ProjectDocument,
+        output: URL,
+        format: StudioExportFormat,
+        progress: @escaping (Double) -> Void
+    ) async throws {
+        let asset = composition.asset
+        let reader = try AVAssetReader(asset: asset)
+        let videoTracks = asset.tracks(withMediaType: .video)
+        guard !videoTracks.isEmpty else { throw StudioError.noVideoTrack }
+        let videoOutput = AVAssetReaderVideoCompositionOutput(videoTracks: videoTracks, videoSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+        videoOutput.videoComposition = composition.videoComposition
+        videoOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(videoOutput) else { throw StudioError.exportFailed("Could not configure the video reader.") }
+        reader.add(videoOutput)
+
+        let audioTracks = asset.tracks(withMediaType: .audio)
+        var audioOutput: AVAssetReaderAudioMixOutput?
+        if !audioTracks.isEmpty {
+            let outputAudio = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM
+            ])
+            outputAudio.audioMix = composition.audioMix
+            outputAudio.alwaysCopiesSampleData = false
+            if reader.canAdd(outputAudio) {
+                reader.add(outputAudio)
+                audioOutput = outputAudio
+            }
+        }
+
+        let writer = try AVAssetWriter(outputURL: output, fileType: fileType(for: format))
+        writer.shouldOptimizeForNetworkUse = true
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings(for: format, settings: document.settings, outputSize: composition.outputSize))
+        videoInput.expectsMediaDataInRealTime = false
+        guard writer.canAdd(videoInput) else { throw StudioError.exportFailed("Could not configure the video encoder.") }
+        writer.add(videoInput)
+
+        var audioInput: AVAssetWriterInput?
+        if audioOutput != nil {
+            let channels = audioTracks.count > 1 ? 2 : 2
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: 48_000,
+                AVNumberOfChannelsKey: channels,
+                AVEncoderBitRateKey: Int(max(96, min(320, document.settings.exportAudioBitrateKbps))) * 1000
+            ])
+            input.expectsMediaDataInRealTime = false
+            if writer.canAdd(input) {
+                writer.add(input)
+                audioInput = input
+            }
+        }
+
+        debugLog("export: configured reader/writer audio=\(audioOutput != nil)")
+        guard reader.startReading(), writer.startWriting() else {
+            throw reader.error ?? writer.error ?? StudioError.exportFailed("Could not start the hardware export pipeline.")
+        }
+        writer.startSession(atSourceTime: .zero)
+        debugLog("export: session started")
+
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                try await SampleBufferPump.pump(input: videoInput, output: videoOutput) { sample in
+                    let seconds = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                    if seconds.isFinite, composition.duration > 0 {
+                        progress(min(0.995, max(0, seconds / composition.duration)))
+                    }
+                }
+            }
+            if let audioInput, let audioOutput {
+                group.addTask {
+                    try await SampleBufferPump.pump(input: audioInput, output: audioOutput)
+                }
+            }
+            try await group.waitForAll()
+        }
+        debugLog("export: pumps finished reader=\(reader.status.rawValue) writer=\(writer.status.rawValue)")
+        if reader.status == .failed {
+            throw reader.error ?? StudioError.exportFailed("The export reader failed.")
+        }
+        if writer.status == .failed {
+            throw writer.error ?? StudioError.exportFailed("The export writer failed.")
+        }
+        debugLog("export: finishing writer")
+        await writer.finishWriting()
+        debugLog("export: writer finished status=\(writer.status.rawValue)")
+        guard writer.status == .completed else {
+            throw writer.error ?? StudioError.exportFailed("The export writer did not complete.")
+        }
+    }
+
+    private static func exportWithSession(
+        composition: StudioComposition,
+        document: ProjectDocument,
+        output: URL,
+        format: StudioExportFormat,
+        progress: @escaping (Double) -> Void
+    ) async throws {
+        guard let exportSession = AVAssetExportSession(asset: composition.asset, presetName: preset(for: format, quality: document.settings.exportQuality)) else {
+            throw StudioError.exportFailed("Could not create the export session.")
+        }
+        exportSession.videoComposition = composition.videoComposition
+        exportSession.audioMix = composition.audioMix
+
+        let progressTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { _ in
+            progress(Double(exportSession.progress))
+        }
+        defer { progressTimer.invalidate() }
+
+        if #available(macOS 15.0, *) {
+            try await exportSession.export(to: output, as: fileType(for: format))
+        } else {
+            exportSession.outputURL = output
+            exportSession.outputFileType = fileType(for: format)
+            await withCheckedContinuation { continuation in
+                exportSession.exportAsynchronously { continuation.resume() }
+            }
+            if exportSession.status != .completed {
+                throw exportSession.error ?? StudioError.exportFailed("Export did not complete.")
+            }
+        }
+    }
+
+    private static func videoSettings(for format: StudioExportFormat, settings: ProjectSettings, outputSize: CGSize) -> [String: Any] {
+        let codec: AVVideoCodecType
+        switch format {
+        case .hevc: codec = .hevc
+        case .proRes: codec = .proRes422
+        default:
+            let requested = settings.exportCodec.lowercased()
+            codec = (requested == "hevc" || requested == "h265") ? .hevc : .h264
+        }
+        let fps = max(1, min(120, settings.exportFrameRate))
+        let width = Int(outputSize.width)
+        let height = Int(outputSize.height)
+        var result: [String: Any] = [
+            AVVideoCodecKey: codec,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height
+        ]
+        guard format != .proRes else { return result }
+
+        let rates = estimatedBitrates(settings: settings, outputSize: outputSize)
+        let quality = qualityValue(settings.exportQuality)
+        var compression: [String: Any] = [
+            AVVideoAverageBitRateKey: rates.video,
+            AVVideoMaxKeyFrameIntervalKey: max(1, Int((fps * max(0.5, settings.exportKeyframeSeconds)).rounded())),
+            AVVideoMaxKeyFrameIntervalDurationKey: max(0.5, settings.exportKeyframeSeconds),
+            AVVideoQualityKey: quality,
+            AVVideoExpectedSourceFrameRateKey: Int(fps.rounded()),
+            AVVideoAllowFrameReorderingKey: true
+        ]
+        if codec == .h264 {
+            compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel
+        }
+        result[AVVideoCompressionPropertiesKey] = compression
+        result[AVVideoEncoderSpecificationKey] = [
+            kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder as String: settings.exportHardwareAcceleration
+        ]
+        return result
+    }
+
+    private static func qualityValue(_ quality: String) -> Double {
+        switch quality.lowercased() {
+        case "draft": return 0.45
+        case "low": return 0.55
+        case "medium", "balanced": return 0.7
+        case "studio", "maximum", "max": return 0.95
+        default: return 0.85
+        }
     }
 
     private static func preset(for format: StudioExportFormat, quality: String) -> String {
@@ -105,6 +327,54 @@ enum ExportEngine {
             return .mp4
         default:
             return .mp4
+        }
+    }
+}
+
+private final class SampleBufferPump: @unchecked Sendable {
+    private final class ResumeState {
+        private let lock = NSLock()
+        private var resumed = false
+
+        func resume(_ continuation: CheckedContinuation<Void, Error>, result: Result<Void, Error>) {
+            lock.lock()
+            if resumed {
+                lock.unlock()
+                return
+            }
+            resumed = true
+            lock.unlock()
+            switch result {
+            case .success:
+                continuation.resume()
+            case .failure(let error):
+                continuation.resume(throwing: error)
+            }
+        }
+    }
+
+    static func pump(
+        input: AVAssetWriterInput,
+        output: AVAssetReaderOutput,
+        progress: @escaping (CMSampleBuffer) -> Void = { _ in }
+    ) async throws {
+        let queue = DispatchQueue(label: "openstudio.export-pump.\(UUID().uuidString)", qos: .userInitiated)
+        try await withCheckedThrowingContinuation { continuation in
+            let state = ResumeState()
+            input.requestMediaDataWhenReady(on: queue) {
+                while input.isReadyForMoreMediaData {
+                    guard let sample = output.copyNextSampleBuffer() else {
+                        input.markAsFinished()
+                        state.resume(continuation, result: .success(()))
+                        return
+                    }
+                    progress(sample)
+                    guard input.append(sample) else {
+                        state.resume(continuation, result: .failure(StudioError.exportFailed("The encoder rejected a media sample.")))
+                        return
+                    }
+                }
+            }
         }
     }
 }

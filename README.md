@@ -18,9 +18,9 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Display, window and area recording through ScreenCaptureKit
 - Pause/resume/restart/cancel, countdown, markers and crash-resilient fragmented capture files
 - Floating recording controls with speaker notes/teleprompter
-- Cursor, click, scroll, keyboard and marker capture through a CGEvent tap
+- Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 8 styles and click effects
 - Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume and fades
-- Automatic zooms from clicks, dwell and pixel-level hover analysis
+- Shot-planner automatic zooms from clicks, typing, dwell, scroll and pixel-level hover analysis
 - Camera overlay/fullscreen/split/hidden/person-cutout layouts
 - Vision face-aware camera framing and person segmentation
 - Whisper.cpp word-level transcription with native Speech fallback
@@ -28,10 +28,12 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Vision OCR screen-text search and sensitive-data masks
 - Music/voiceover tracks, waveform inspection, click sounds and FFmpeg audio enhancement
 - `.cube` LUT grading, device frames, procedural backgrounds, motion blur and click rings
-- MP4/H.264, HEVC, ProRes MOV, GIF and SRT export
+- Hardware-accelerated MP4/H.264, HEVC, ProRes MOV, GIF and SRT export with aspect/resolution/fps/bitrate/keyframe controls
 - Portable `.openstudio` project packages
 - Local-network sharing plus an optional self-hosted share/preset server
-- stdio MCP/agent automation with 108 tools
+- Text, arrow and spotlight annotations with timing, fades and editable geometry
+- Timed recording, capture resolution scaling and H.264/HEVC capture-quality controls
+- stdio MCP/agent automation with 113 tools
 
 ## Screenshots
 
@@ -42,6 +44,10 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 | Camera overlay | Split camera | LUT grading |
 | --- | --- | --- |
 | ![Camera overlay](assets/renders/camera-overlay-frame.png) | ![Split camera](assets/renders/camera-split-frame.png) | ![LUT grading](assets/renders/lut-frame.png) |
+
+| Automatic zoom/cursor | Text and arrow annotation | Spotlight annotation |
+| --- | --- | --- |
+| ![Automatic zoom and cursor](assets/renders/auto-zoom-frame.png) | ![Text and arrow annotation](assets/renders/annotation-frame.png) | ![Spotlight annotation](assets/renders/spotlight-frame.png) |
 
 ## Requirements
 
@@ -87,7 +93,10 @@ It validates:
 - project package creation
 - timeline mutation/undo/redo
 - OCR search
-- playback frame capture
+- deterministic automatic zoom planning
+- text/arrow/spotlight annotation persistence
+- composed playback frame capture
+- export settings, dimensions, bitrate estimation and chapter sidecars
 - MP4 export
 - project archive creation
 - self-hosted share links and preset synchronization
@@ -102,7 +111,7 @@ Run the MCP server over stdio:
 ./OpenStudioNative.app/Contents/MacOS/OpenStudioNative --mcp
 ```
 
-The server uses `Content-Length` JSON-RPC framing and exposes 108 tools, including exact-name coverage for all 78 tool names discovered in the original product analysis. It can create/edit/search/export projects, control recording, inspect playback, manage presets, transcribe media, scan sensitive content and run QA capture workflows.
+The server uses `Content-Length` JSON-RPC framing and exposes 113 tools, including exact-name coverage for all 78 tool names discovered in the original product analysis. It can create/edit/search/export projects, control recording, inspect playback, manage presets, transcribe media, scan sensitive content and run QA capture workflows.
 
 See [docs/mcp.md](docs/mcp.md) and [Scripts/mcp_client.py](Scripts/mcp_client.py).
 
@@ -126,6 +135,8 @@ Details: [docs/sharing.md](docs/sharing.md).
 - [Architecture](docs/architecture.md)
 - [MCP/agent interface](docs/mcp.md)
 - [Verification and parity matrix](docs/verification.md)
+- [Performance and quality controls](docs/performance.md)
+- [Competitor/open-source analysis](docs/competitor-analysis.md)
 - [Project package format](docs/project-format.md)
 - [Self-hosted sharing](docs/sharing.md)
 - [Reverse-engineering notes](docs/reverse-engineering.md)

@@ -185,6 +185,9 @@ struct LeftRail: View {
                 RailButton(icon: "cursorarrow", title: "Cursor", subtitle: "Style/hide range", active: false, action: { state.addCursorSegment() }).disabled(!state.canEdit)
                 RailButton(icon: "text.bubble", title: "Caption", subtitle: "Add text", active: false, action: state.addCaption).disabled(!state.canEdit)
                 RailButton(icon: "keyboard", title: "Keys", subtitle: "Shortcut overlay", active: false, action: state.addShortcutOverlay).disabled(!state.canEdit)
+                RailButton(icon: "text.bubble.fill", title: "Callout", subtitle: "Text annotation", active: false, action: { state.addAnnotation(kind: .text) }).disabled(!state.canEdit)
+                RailButton(icon: "arrow.up.right", title: "Arrow", subtitle: "Point at UI", active: false, action: { state.addAnnotation(kind: .arrow) }).disabled(!state.canEdit)
+                RailButton(icon: "light.max", title: "Spotlight", subtitle: "Focus region", active: false, action: { state.addAnnotation(kind: .spotlight) }).disabled(!state.canEdit)
                 RailButton(icon: "waveform.badge.mic", title: "Transcribe", subtitle: "Speech captions", active: state.isTranscribing, action: state.transcribe).disabled(!state.canEdit || state.isTranscribing)
 
                 Spacer(minLength: 20)
@@ -697,6 +700,7 @@ struct InspectorView: View {
                 CameraInspector()
                 MaskInspector()
                 CursorInspector()
+                AnnotationInspector()
                 ShortcutInspector()
                 CaptionInspector()
                 AudioInspector()
@@ -753,7 +757,20 @@ struct RecordingInspector: View {
             Text("Speaker notes").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
             TextField("Teleprompter notes", text: $state.settings.speakerNotes, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
-            Stepper("Countdown: \(state.settings.recordingCountdownSeconds)s", value: $state.settings.recordingCountdownSeconds, in: 0...5)
+            Stepper("Countdown: \(state.settings.recordingCountdownSeconds)s", value: $state.settings.recordingCountdownSeconds, in: 0...20)
+            Picker("Capture FPS", selection: $state.settings.recordingFrameRate) {
+                Text("24").tag(24.0)
+                Text("30").tag(30.0)
+                Text("60").tag(60.0)
+                Text("120").tag(120.0)
+            }
+            SliderRow(title: "Resolution scale", value: $state.settings.recordingResolutionScale, range: 0.25...1)
+            Picker("Capture codec", selection: $state.settings.recordingCodec) {
+                Text("H.264").tag("h264")
+                Text("HEVC").tag("hevc")
+            }.pickerStyle(.segmented)
+            SliderRow(title: "Capture quality", value: $state.settings.recordingQuality, range: 0.3...1)
+            SliderRow(title: "Auto stop seconds", value: $state.settings.recordingDurationLimit, range: 0...600)
             Toggle("Speaker notes visible", isOn: $state.settings.speakerNotesShown)
             Toggle("Recording controls visible", isOn: $state.settings.recordingControlsShown)
             Toggle("Dim outside area selection", isOn: $state.settings.recordingAreaCoverShown)
@@ -900,6 +917,11 @@ struct ZoomInspector: View {
     @EnvironmentObject private var state: StudioState
     var body: some View {
         InspectorBox(title: "Zooms") {
+            SliderRow(title: "Auto sensitivity", value: $state.settings.autoZoomSensitivity, range: 0...1)
+            SliderRow(title: "Preferred depth", value: $state.settings.autoZoomPreferredScale, range: 1.25...3.5)
+            Button("Regenerate automatic zooms", action: state.generateAutoZooms)
+                .buttonStyle(StudioButtonStyle(compact: true))
+                .disabled(!state.canEdit || state.interactionEvents.isEmpty)
             if state.zooms.isEmpty {
                 EmptyInspectorText("No zoom moments yet.")
             } else {
@@ -913,6 +935,11 @@ struct ZoomInspector: View {
                         SliderRow(title: "End", value: $zoom.end, range: 0...max(state.duration, 0.01))
                         SliderRow(title: "Center X", value: $zoom.centerX, range: 0...1)
                         SliderRow(title: "Center Y", value: $zoom.centerY, range: 0...1)
+                        Toggle("Follow cursor", isOn: $zoom.followCursor)
+                        SliderRow(title: "Follow dead zone", value: $zoom.followDeadZone, range: 0...0.45)
+                        SliderRow(title: "Zoom-in seconds", value: $zoom.transitionIn, range: 0...2.5)
+                        SliderRow(title: "Zoom-out seconds", value: $zoom.transitionOut, range: 0...2.5)
+                        Toggle("Stay inside recording", isOn: $zoom.staysInRecording)
                     }
                     .padding(9)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
@@ -1023,7 +1050,23 @@ struct MaskInspector: View {
 struct CursorInspector: View {
     @EnvironmentObject private var state: StudioState
     var body: some View {
-        InspectorBox(title: "Cursor ranges") {
+        InspectorBox(title: "Cursor") {
+            Toggle("Show re-rendered cursor", isOn: $state.settings.cursorEnabled)
+            Toggle("Smooth path", isOn: $state.settings.cursorSmoothing)
+            SliderRow(title: "Cursor scale", value: $state.settings.cursorScale, range: 0.5...3)
+            SliderRow(title: "Smoothing amount", value: $state.settings.cursorSmoothingAmount, range: 0...1)
+            Toggle("Hide while idle", isOn: $state.settings.cursorHideWhenIdle)
+            SliderRow(title: "Idle delay", value: $state.settings.cursorIdleDelay, range: 0.5...8)
+            Toggle("Tilt with motion", isOn: $state.settings.cursorTiltWithMotion)
+            Toggle("Click effects", isOn: $state.settings.clickEffects)
+            Picker("Click style", selection: $state.settings.clickEffectStyle) {
+                Text("Ripple").tag("ripple")
+                Text("Pulse").tag("pulse")
+                Text("Press").tag("press")
+            }.pickerStyle(.segmented)
+            ColorField(title: "Click color", hex: $state.settings.clickEffectColorHex)
+            Toggle("Click sounds", isOn: $state.settings.clickSoundsEnabled)
+            Divider().overlay(stroke)
             HStack {
                 Button("Add") { state.addCursorSegment() }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
                 Button("Hide range") { state.addCursorSegment(hidden: true) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
@@ -1050,6 +1093,57 @@ struct CursorInspector: View {
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
                 }
                 Button("Apply cursor") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
+            }
+        }
+    }
+}
+
+struct AnnotationInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Annotations") {
+            HStack {
+                Button("Text") { state.addAnnotation(kind: .text) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+                Button("Arrow") { state.addAnnotation(kind: .arrow) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+                Button("Spotlight") { state.addAnnotation(kind: .spotlight) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+            }
+            if state.annotations.isEmpty {
+                EmptyInspectorText("No callouts, arrows, or spotlights yet.")
+            } else {
+                ForEach($state.annotations) { $annotation in
+                    VStack(alignment: .leading, spacing: 8) {
+                        InspectorItemHeader(icon: annotation.kind == .text ? "text.bubble" : annotation.kind == .arrow ? "arrow.up.right" : "light.max", color: violet, title: "\(formatTime(annotation.start)) – \(formatTime(annotation.end))") {
+                            state.removeAnnotation(annotation.id)
+                        }
+                        Picker("Kind", selection: $annotation.kind) {
+                            ForEach(AnnotationKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.segmented)
+                        Picker("Style", selection: $annotation.style) {
+                            ForEach(AnnotationVisualStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        if annotation.kind == .text {
+                            TextField("Text", text: $annotation.text)
+                                .textFieldStyle(.roundedBorder)
+                        }
+                        SliderRow(title: "Start", value: $annotation.start, range: 0...max(state.duration, 0.01))
+                        SliderRow(title: "End", value: $annotation.end, range: 0...max(state.duration, 0.01))
+                        SliderRow(title: "X", value: $annotation.x, range: 0...1)
+                        SliderRow(title: "Y", value: $annotation.y, range: 0...1)
+                        if annotation.kind == .arrow {
+                            SliderRow(title: "Arrow end X", value: $annotation.endX, range: 0...1)
+                            SliderRow(title: "Arrow end Y", value: $annotation.endY, range: 0...1)
+                        }
+                        if annotation.kind == .spotlight {
+                            SliderRow(title: "Width", value: $annotation.width, range: 0.05...1)
+                            SliderRow(title: "Height", value: $annotation.height, range: 0.05...1)
+                            SliderRow(title: "Dim", value: $annotation.dim, range: 0...0.9)
+                        }
+                        SliderRow(title: "Size", value: $annotation.size, range: 0.5...2.5)
+                    }
+                    .padding(9)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                }
+                Button("Apply annotations") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
             }
         }
     }
@@ -1189,11 +1283,44 @@ struct ExportInspector: View {
                 Text("Draft").tag("low")
                 Text("Balanced").tag("medium")
                 Text("High").tag("high")
+                Text("Studio").tag("studio")
             }
-            SliderRow(title: "Width", value: $state.settings.exportWidth, range: 0...3840)
-            SliderRow(title: "Height", value: $state.settings.exportHeight, range: 0...2160)
-            SliderRow(title: "FPS", value: $state.settings.exportFrameRate, range: 24...60)
-            Text("Width/height 0 keeps the recording size plus canvas padding.")
+            Picker("Aspect", selection: $state.settings.exportAspectRatio) {
+                Text("Source").tag("source")
+                Text("16:9").tag("16:9")
+                Text("4:3").tag("4:3")
+                Text("1:1").tag("1:1")
+                Text("4:5").tag("4:5")
+                Text("9:16").tag("9:16")
+            }
+            Picker("Resolution", selection: $state.settings.exportResolution) {
+                Text("Source").tag("source")
+                Text("720p").tag("720p")
+                Text("1080p").tag("1080p")
+                Text("1440p").tag("1440p")
+                Text("4K").tag("4k")
+            }
+            Picker("Codec", selection: $state.settings.exportCodec) {
+                Text("H.264").tag("h264")
+                Text("HEVC").tag("hevc")
+            }.pickerStyle(.segmented)
+            SliderRow(title: "FPS", value: $state.settings.exportFrameRate, range: 24...120)
+            SliderRow(title: "Video Mbps (0 auto)", value: $state.settings.exportBitrateMbps, range: 0...60)
+            SliderRow(title: "Audio kbps", value: $state.settings.exportAudioBitrateKbps, range: 96...320)
+            SliderRow(title: "Keyframe seconds", value: $state.settings.exportKeyframeSeconds, range: 0.5...5)
+            Toggle("Hardware acceleration", isOn: $state.settings.exportHardwareAcceleration)
+            Toggle("Loop GIF", isOn: $state.settings.exportGIFLoop)
+            Toggle("Chapter sidecar", isOn: $state.settings.exportChaptersEnabled)
+            if state.previewExportOutputSize.width > 0 {
+                let outputSize = state.previewExportOutputSize
+                let estimate = ExportEngine.estimatedFileSizeBytes(settings: state.settings, outputSize: outputSize, duration: state.duration)
+                Text("Output \(Int(outputSize.width))×\(Int(outputSize.height)) · estimated \(ByteCountFormatter.string(fromByteCount: estimate, countStyle: .file))")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+            SliderRow(title: "Manual width", value: $state.settings.exportWidth, range: 0...3840)
+            SliderRow(title: "Manual height", value: $state.settings.exportHeight, range: 0...2160)
+            Text("Manual width/height 0 uses aspect + resolution controls.")
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
             TextField("Self-hosted share server", text: Binding(

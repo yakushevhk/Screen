@@ -45,7 +45,7 @@ This is why a fully native Swift rewrite is technically feasible: the difficult 
 
 ## MCP surface comparison
 
-`analysis/mcp-tool-scan.txt` preserves the 78 exact original tool names found during analysis. The open implementation exposes 108 tools and the smoke test verifies zero missing exact names.
+`analysis/mcp-tool-scan.txt` preserves the 78 exact original tool names found during analysis. The open implementation exposes 113 tools and the smoke test verifies zero missing exact names.
 
 Electron-specific operations cannot have identical implementation semantics in a native app; those tools return explicit unsupported errors rather than pretending to manipulate a DOM that does not exist.
 

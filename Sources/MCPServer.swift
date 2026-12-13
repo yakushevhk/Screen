@@ -149,6 +149,7 @@ enum MCPServer {
             ["name": "zoom_add", "description": "Add a zoom segment to a project", "inputSchema": schema(project, ["projectPath"])],
             ["name": "zoom_update", "description": "Update a zoom segment by id or index", "inputSchema": schema(project, ["projectPath"])],
             ["name": "zoom_remove", "description": "Remove a zoom segment by id or index", "inputSchema": schema(project, ["projectPath"])],
+            ["name": "zoom_generate_automatic", "description": "Generate deterministic automatic zoom shots from clicks, typing, dwells and scrolls", "inputSchema": schema(project, ["projectPath"])],
             ["name": "layout_add", "description": "Add a camera layout segment", "inputSchema": schema(project, ["projectPath"])],
             ["name": "layout_update", "description": "Update a camera layout segment", "inputSchema": schema(project, ["projectPath"])],
             ["name": "layout_remove", "description": "Remove a camera layout segment", "inputSchema": schema(project, ["projectPath"])],
@@ -182,6 +183,9 @@ enum MCPServer {
             ["name": "cursor_add", "description": "Add a cursor visibility/style segment", "inputSchema": schema(project, ["projectPath"])],
             ["name": "cursor_update", "description": "Update a cursor segment", "inputSchema": schema(project, ["projectPath"])],
             ["name": "cursor_remove", "description": "Remove a cursor segment", "inputSchema": schema(project, ["projectPath"])],
+            ["name": "annotation_add", "description": "Add a text, arrow or spotlight annotation", "inputSchema": schema(project, ["projectPath"])],
+            ["name": "annotation_update", "description": "Update an annotation segment", "inputSchema": schema(project, ["projectPath"])],
+            ["name": "annotation_remove", "description": "Remove an annotation segment", "inputSchema": schema(project, ["projectPath"])],
             ["name": "caption_add", "description": "Add a caption segment", "inputSchema": schema(project, ["projectPath"])],
             ["name": "caption_update", "description": "Update a caption segment", "inputSchema": schema(project, ["projectPath"])],
             ["name": "caption_remove", "description": "Remove a caption segment", "inputSchema": schema(project, ["projectPath"])],
@@ -218,6 +222,7 @@ enum MCPServer {
             ["name": "share_create_link", "description": "Create a remote-configured or local-network HTTP share link for an exported media file", "inputSchema": schema(["mediaPath": path, "serverURL": ["type": "string"], "token": ["type": "string"]], ["mediaPath"])],
             ["name": "preset_sync", "description": "Synchronize custom presets with a self-hosted Open Studio share server", "inputSchema": schema(["direction": ["type": "string"], "serverURL": ["type": "string"], "token": ["type": "string"]])],
             ["name": "export", "description": "Export a project as mp4, hevc, proRes, or gif", "inputSchema": schema(["projectPath": path, "outputPath": path, "format": ["type": "string"]], ["projectPath", "outputPath"])],
+            ["name": "export_estimate", "description": "Estimate export bitrate and file size for current project settings", "inputSchema": schema(project, ["projectPath"])],
             ["name": "project_export", "description": "Alias for export", "inputSchema": schema(["projectPath": path, "outputPath": path, "format": ["type": "string"]], ["projectPath", "outputPath"])],
             ["name": "transcribe", "description": "Transcribe a media file using native Speech or the open-source Whisper fallback", "inputSchema": schema(["mediaPath": path], ["mediaPath"])],
             ["name": "scan_sensitive", "description": "Scan a media file for sensitive text and faces", "inputSchema": schema(["mediaPath": path, "duration": number], ["mediaPath"])]
@@ -251,13 +256,16 @@ enum MCPServer {
                   let mediaPath = arguments["mediaPath"] as? String else { throw MCPError.failed("projectPath and mediaPath are required") }
             let asset = AVURLAsset(url: URL(fileURLWithPath: mediaPath))
             let seconds = asset.duration.seconds
-            let document = ProjectDocument(
+            let interactionsURL = URL(fileURLWithPath: mediaPath).deletingPathExtension().appendingPathExtension("interactions.json")
+            let recordedEvents = (try? JSONDecoder().decode([InteractionEvent].self, from: Data(contentsOf: interactionsURL))) ?? []
+            var document = ProjectDocument(
                 mediaPath: mediaPath,
                 trimStart: 0,
                 trimEnd: seconds,
                 clips: [TimelineClip(mediaPath: mediaPath, sourceStart: 0, sourceEnd: max(0.05, seconds))],
                 cursorSegments: [CursorSegment(start: 0, end: max(0.05, seconds))]
             )
+            document.interactionEvents = recordedEvents
             try ProjectStore.save(document: document, to: URL(fileURLWithPath: projectPath))
             return textResult("Created \(projectPath)")
         case "project_archive", "project_copy_and_zip":
@@ -497,7 +505,13 @@ enum MCPServer {
                     end: numberValue(arguments["end"]) ?? 1,
                     scale: numberValue(arguments["scale"]) ?? 1.7,
                     centerX: numberValue(arguments["centerX"]) ?? 0.5,
-                    centerY: numberValue(arguments["centerY"]) ?? 0.5
+                    centerY: numberValue(arguments["centerY"]) ?? 0.5,
+                    followCursor: boolValue(arguments["followCursor"]) ?? false,
+                    followDeadZone: numberValue(arguments["followDeadZone"]) ?? 0.2,
+                    transitionIn: numberValue(arguments["transitionIn"]) ?? 0,
+                    transitionOut: numberValue(arguments["transitionOut"]) ?? 0,
+                    origin: ZoomOrigin(rawValue: arguments["origin"] as? String ?? "manual") ?? .manual,
+                    staysInRecording: boolValue(arguments["staysInRecording"]) ?? true
                 ))
                 document.zooms.sort { $0.start < $1.start }
                 return "Zoom added"
@@ -510,6 +524,12 @@ enum MCPServer {
                 if let value = numberValue(arguments["scale"]) { document.zooms[index].scale = value }
                 if let value = numberValue(arguments["centerX"]) { document.zooms[index].centerX = value }
                 if let value = numberValue(arguments["centerY"]) { document.zooms[index].centerY = value }
+                if let value = boolValue(arguments["followCursor"]) { document.zooms[index].followCursor = value }
+                if let value = numberValue(arguments["followDeadZone"]) { document.zooms[index].followDeadZone = value }
+                if let value = numberValue(arguments["transitionIn"]) { document.zooms[index].transitionIn = value }
+                if let value = numberValue(arguments["transitionOut"]) { document.zooms[index].transitionOut = value }
+                if let value = arguments["origin"] as? String, let origin = ZoomOrigin(rawValue: value) { document.zooms[index].origin = origin }
+                if let value = boolValue(arguments["staysInRecording"]) { document.zooms[index].staysInRecording = value }
                 return "Zoom updated"
             }
         case "zoom_remove":
@@ -517,6 +537,24 @@ enum MCPServer {
                 guard let index = itemIndex(in: document.zooms, arguments: arguments) else { throw MCPError.failed("Zoom id or index is required") }
                 document.zooms.remove(at: index)
                 return "Zoom removed"
+            }
+        case "zoom_generate_automatic":
+            return try mutateProject(arguments) { document in
+                let manual = document.zooms.filter { $0.origin == .manual }
+                let generated = AutoZoomPlanner.generate(
+                    events: document.interactionEvents,
+                    clips: document.clips,
+                    duration: TimelineMapper.duration(for: document.clips),
+                    existingZooms: manual,
+                    options: AutoZoomPlanOptions(
+                        sensitivity: numberValue(arguments["sensitivity"]) ?? document.settings.autoZoomSensitivity,
+                        preferredScale: numberValue(arguments["preferredScale"]) ?? document.settings.autoZoomPreferredScale
+                    )
+                )
+                document.zooms.removeAll { $0.origin == .automatic }
+                document.zooms.append(contentsOf: generated)
+                document.zooms.sort { $0.start < $1.start }
+                return "Generated \(generated.count) automatic zoom shots"
             }
         case "layout_add":
             return try mutateProject(arguments) { document in
@@ -772,6 +810,53 @@ enum MCPServer {
                 document.cursorSegments.remove(at: index)
                 return "Cursor segment removed"
             }
+        case "annotation_add":
+            return try mutateProject(arguments) { document in
+                let start = numberValue(arguments["start"]) ?? 0
+                var annotation = AnnotationSegment(
+                    start: start,
+                    end: numberValue(arguments["end"]) ?? start + 3,
+                    kind: AnnotationKind(rawValue: arguments["kind"] as? String ?? "text") ?? .text,
+                    x: numberValue(arguments["x"]) ?? 0.5,
+                    y: numberValue(arguments["y"]) ?? 0.5,
+                    endX: numberValue(arguments["endX"]) ?? 0.62,
+                    endY: numberValue(arguments["endY"]) ?? 0.38,
+                    width: numberValue(arguments["width"]) ?? 0.28,
+                    height: numberValue(arguments["height"]) ?? 0.2,
+                    text: arguments["text"] as? String ?? "",
+                    style: AnnotationVisualStyle(rawValue: arguments["style"] as? String ?? "accent") ?? .accent,
+                    size: numberValue(arguments["size"]) ?? 1,
+                    dim: numberValue(arguments["dim"]) ?? 0.65
+                )
+                if annotation.kind == .text && annotation.text.isEmpty { annotation.text = "Callout" }
+                document.annotations.append(annotation)
+                document.annotations.sort { $0.start < $1.start }
+                return "Annotation added"
+            }
+        case "annotation_update":
+            return try mutateProject(arguments) { document in
+                guard let index = itemIndex(in: document.annotations, arguments: arguments) else { throw MCPError.failed("Annotation not found") }
+                if let value = numberValue(arguments["start"]) { document.annotations[index].start = value }
+                if let value = numberValue(arguments["end"]) { document.annotations[index].end = value }
+                if let value = arguments["kind"] as? String, let kind = AnnotationKind(rawValue: value) { document.annotations[index].kind = kind }
+                if let value = numberValue(arguments["x"]) { document.annotations[index].x = value }
+                if let value = numberValue(arguments["y"]) { document.annotations[index].y = value }
+                if let value = numberValue(arguments["endX"]) { document.annotations[index].endX = value }
+                if let value = numberValue(arguments["endY"]) { document.annotations[index].endY = value }
+                if let value = numberValue(arguments["width"]) { document.annotations[index].width = value }
+                if let value = numberValue(arguments["height"]) { document.annotations[index].height = value }
+                if let value = arguments["text"] as? String { document.annotations[index].text = value }
+                if let value = arguments["style"] as? String, let style = AnnotationVisualStyle(rawValue: value) { document.annotations[index].style = style }
+                if let value = numberValue(arguments["size"]) { document.annotations[index].size = value }
+                if let value = numberValue(arguments["dim"]) { document.annotations[index].dim = value }
+                return "Annotation updated"
+            }
+        case "annotation_remove":
+            return try mutateProject(arguments) { document in
+                guard let index = itemIndex(in: document.annotations, arguments: arguments) else { throw MCPError.failed("Annotation not found") }
+                document.annotations.remove(at: index)
+                return "Annotation removed"
+            }
         case "caption_add":
             return try mutateProject(arguments) { document in
                 let start = numberValue(arguments["start"]) ?? 0
@@ -913,6 +998,12 @@ enum MCPServer {
                 "exportFrameRate": settings.exportFrameRate,
                 "exportCodec": settings.exportCodec,
                 "exportQuality": settings.exportQuality,
+                "exportAspectRatio": settings.exportAspectRatio,
+                "exportResolution": settings.exportResolution,
+                "exportBitrateMbps": settings.exportBitrateMbps,
+                "exportAudioBitrateKbps": settings.exportAudioBitrateKbps,
+                "exportKeyframeSeconds": settings.exportKeyframeSeconds,
+                "exportHardwareAcceleration": settings.exportHardwareAcceleration,
                 "exportPreset": settings.exportPreset
             ]))
         case "qa_set_export_configs":
@@ -1004,6 +1095,19 @@ enum MCPServer {
                 try await RemoteShareClient.downloadPresets(serverOverride: arguments["serverURL"] as? String, tokenOverride: arguments["token"] as? String)
             }) else { throw MCPError.failed("Set OPENSTUDIO_SHARE_SERVER or pass serverURL") }
             return textResult(jsonString(["direction": "pull", "presets": count]))
+        case "export_estimate":
+            let document = try loadProject(arguments)
+            let composition = try runAsync { try await CompositionEngine.compose(document: document) }
+            let rates = ExportEngine.estimatedBitrates(settings: document.settings, outputSize: composition.outputSize)
+            let bytes = ExportEngine.estimatedFileSizeBytes(settings: document.settings, outputSize: composition.outputSize, duration: composition.duration)
+            return textResult(jsonString([
+                "width": Int(composition.outputSize.width),
+                "height": Int(composition.outputSize.height),
+                "duration": composition.duration,
+                "videoBitrate": rates.video,
+                "audioBitrate": rates.audio,
+                "estimatedBytes": bytes
+            ]))
         case "export", "project_export", "qa_run_export_workflow":
             let outputPath = try exportProject(arguments)
             return textResult("Exported \(outputPath)")
@@ -1030,7 +1134,9 @@ enum MCPServer {
     private static func exportProject(_ arguments: [String: Any]) throws -> String {
         let document = try loadProject(arguments)
         guard let outputPath = arguments["outputPath"] as? String else { throw MCPError.failed("outputPath is required") }
-        let format = StudioExportFormat(rawValue: arguments["format"] as? String ?? "mp4") ?? .mp4
+        let requestedFormat = (arguments["format"] as? String ?? "mp4").lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "")
+        let normalizedFormat = requestedFormat == "prores" ? "proRes" : requestedFormat
+        let format = StudioExportFormat(rawValue: normalizedFormat) ?? .mp4
         try runAsync {
             try await ExportEngine.export(document: document, output: URL(fileURLWithPath: outputPath), format: format) { _ in }
         }
@@ -1081,15 +1187,25 @@ enum MCPServer {
     private static func captureFrame(_ arguments: [String: Any]) throws -> [String: Any] {
         guard let outputPath = arguments["outputPath"] as? String else { throw MCPError.failed("outputPath is required") }
         var mediaPath = arguments["mediaPath"] as? String
+        var composition: StudioComposition?
         if mediaPath == nil, arguments["projectPath"] != nil {
             let document = try loadProject(arguments)
+            composition = try runAsync { try await CompositionEngine.compose(document: document) }
             mediaPath = document.clips.first?.mediaPath ?? document.mediaPath
         }
         guard let path = mediaPath else { throw MCPError.failed("mediaPath or projectPath is required") }
         let time = numberValue(arguments["time"]) ?? 0
-        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let asset: AVAsset
+        if let composition {
+            asset = composition.asset
+        } else {
+            asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
+        if let composition {
+            generator.videoComposition = composition.videoComposition
+        }
         generator.requestedTimeToleranceBefore = CMTime(seconds: 0.2, preferredTimescale: 600)
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.2, preferredTimescale: 600)
         let image = try generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil)
@@ -1127,7 +1243,11 @@ enum MCPServer {
                     showSystemCursor: !recordingInteractionCapture,
                     hideDesktopContent: boolValue(arguments["hideDesktopContent"]) ?? false,
                     microphoneDeviceID: arguments["microphoneDeviceID"] as? String,
-                    cameraDeviceID: arguments["cameraDeviceID"] as? String
+                    cameraDeviceID: arguments["cameraDeviceID"] as? String,
+                    frameRate: numberValue(arguments["frameRate"]) ?? 60,
+                    resolutionScale: numberValue(arguments["resolutionScale"]) ?? 1,
+                    codec: arguments["codec"] as? String ?? "h264",
+                    quality: numberValue(arguments["quality"]) ?? 0.85
                 )
             }
         } catch {
@@ -1239,7 +1359,14 @@ enum MCPServer {
         if let value = arguments["deviceFrame"] as? String, let frame = DeviceFrameStyle(rawValue: value) { settings.deviceFrame = frame }
         if let value = boolValue(arguments["cursorEnabled"]) { settings.cursorEnabled = value }
         if let value = boolValue(arguments["cursorSmoothing"]) { settings.cursorSmoothing = value }
+        if let value = numberValue(arguments["cursorScale"]) { settings.cursorScale = value }
+        if let value = numberValue(arguments["cursorSmoothingAmount"]) { settings.cursorSmoothingAmount = value }
+        if let value = boolValue(arguments["cursorHideWhenIdle"]) { settings.cursorHideWhenIdle = value }
+        if let value = numberValue(arguments["cursorIdleDelay"]) { settings.cursorIdleDelay = value }
+        if let value = boolValue(arguments["cursorTiltWithMotion"]) { settings.cursorTiltWithMotion = value }
         if let value = boolValue(arguments["clickEffects"]) { settings.clickEffects = value }
+        if let value = arguments["clickEffectStyle"] as? String { settings.clickEffectStyle = value }
+        if let value = arguments["clickEffectColorHex"] as? String { settings.clickEffectColorHex = value }
         if let value = boolValue(arguments["clickSoundsEnabled"]) { settings.clickSoundsEnabled = value }
         if let value = boolValue(arguments["keyboardOverlayEnabled"]) { settings.keyboardOverlayEnabled = value }
         if let value = boolValue(arguments["captionsEnabled"]) { settings.captionsEnabled = value }
@@ -1249,6 +1376,15 @@ enum MCPServer {
         if let value = numberValue(arguments["exportHeight"]) { settings.exportHeight = value }
         if let value = numberValue(arguments["exportFrameRate"]) { settings.exportFrameRate = value }
         if let value = arguments["exportQuality"] as? String { settings.exportQuality = value }
+        if let value = arguments["exportCodec"] as? String { settings.exportCodec = value }
+        if let value = arguments["exportAspectRatio"] as? String { settings.exportAspectRatio = value }
+        if let value = arguments["exportResolution"] as? String { settings.exportResolution = value }
+        if let value = numberValue(arguments["exportBitrateMbps"]) { settings.exportBitrateMbps = value }
+        if let value = numberValue(arguments["exportAudioBitrateKbps"]) { settings.exportAudioBitrateKbps = value }
+        if let value = numberValue(arguments["exportKeyframeSeconds"]) { settings.exportKeyframeSeconds = value }
+        if let value = boolValue(arguments["exportHardwareAcceleration"]) { settings.exportHardwareAcceleration = value }
+        if let value = boolValue(arguments["exportGIFLoop"]) { settings.exportGIFLoop = value }
+        if let value = boolValue(arguments["exportChaptersEnabled"]) { settings.exportChaptersEnabled = value }
         if let value = arguments["exportPreset"] as? String { settings.exportPreset = value }
         if let value = arguments["visualPreset"] as? String { settings.visualPreset = value }
         if let value = numberValue(arguments["cameraDelay"]) { settings.cameraDelay = max(-0.75, min(0.75, value)) }
@@ -1269,7 +1405,14 @@ enum MCPServer {
         if let value = boolValue(arguments["speakerNotesShown"]) { settings.speakerNotesShown = value }
         if let value = boolValue(arguments["recordingControlsShown"]) { settings.recordingControlsShown = value }
         if let value = boolValue(arguments["recordingAreaCoverShown"]) { settings.recordingAreaCoverShown = value }
-        if let value = numberValue(arguments["recordingCountdownSeconds"]) { settings.recordingCountdownSeconds = max(0, min(10, Int(value))) }
+        if let value = numberValue(arguments["recordingCountdownSeconds"]) { settings.recordingCountdownSeconds = max(0, min(20, Int(value))) }
+        if let value = numberValue(arguments["recordingFrameRate"]) { settings.recordingFrameRate = value }
+        if let value = numberValue(arguments["recordingResolutionScale"]) { settings.recordingResolutionScale = value }
+        if let value = arguments["recordingCodec"] as? String { settings.recordingCodec = value }
+        if let value = numberValue(arguments["recordingQuality"]) { settings.recordingQuality = value }
+        if let value = numberValue(arguments["recordingDurationLimit"]) { settings.recordingDurationLimit = value }
+        if let value = numberValue(arguments["autoZoomSensitivity"]) { settings.autoZoomSensitivity = value }
+        if let value = numberValue(arguments["autoZoomPreferredScale"]) { settings.autoZoomPreferredScale = value }
         if let value = boolValue(arguments["hideDesktopContent"]) { settings.hideDesktopContent = value }
         if let value = boolValue(arguments["hideAppWhileRecording"]) { settings.hideAppWhileRecording = value }
     }

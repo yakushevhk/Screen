@@ -37,7 +37,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
         return CFTimeInterval(mach_absolute_time()) * CFTimeInterval(info.numer) / CFTimeInterval(info.denom) / 1_000_000_000
     }
 
-    func start(recordMicrophone: Bool = true, recordCamera: Bool = false, recordSystemAudio: Bool = true, mode: RecordingCaptureMode = .display, displayID: UInt32 = 0, windowID: UInt32 = 0, area: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), showSystemCursor: Bool = true, hideDesktopContent: Bool = false, microphoneDeviceID: String? = nil, cameraDeviceID: String? = nil) async throws {
+    func start(recordMicrophone: Bool = true, recordCamera: Bool = false, recordSystemAudio: Bool = true, mode: RecordingCaptureMode = .display, displayID: UInt32 = 0, windowID: UInt32 = 0, area: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), showSystemCursor: Bool = true, hideDesktopContent: Bool = false, microphoneDeviceID: String? = nil, cameraDeviceID: String? = nil, frameRate: Double = 60, resolutionScale: Double = 1, codec: String = "h264", quality: Double = 0.85) async throws {
         stopStaleWriter()
         isPaused = false
         pauseWallStart = nil
@@ -94,14 +94,19 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
             pixelHeight = max(2, Int(configurationCrop.height))
         }
 
-        captureDebugLog("capture: configured filter mode=\(mode.rawValue) size=\(pixelWidth)x\(pixelHeight)")
+        let scaleFactor = min(1, max(0.25, resolutionScale))
+        func evenPixel(_ value: Int) -> Int { max(2, value & ~1) }
+        pixelWidth = evenPixel(Int((Double(pixelWidth) * scaleFactor).rounded()))
+        pixelHeight = evenPixel(Int((Double(pixelHeight) * scaleFactor).rounded()))
+        let captureFPS = max(1, min(120, frameRate))
+        captureDebugLog("capture: configured filter mode=\(mode.rawValue) size=\(pixelWidth)x\(pixelHeight) fps=\(captureFPS)")
         let configuration = SCStreamConfiguration()
         configuration.width = pixelWidth
         configuration.height = pixelHeight
         if mode == .area {
             configuration.sourceRect = configurationCrop
         }
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(captureFPS.rounded()))
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
         configuration.showsCursor = showSystemCursor
         configuration.capturesAudio = recordSystemAudio
@@ -116,14 +121,23 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
 
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
+        let normalizedQuality = min(1, max(0.1, quality))
+        let isHEVC = codec.lowercased() == "hevc" || codec.lowercased() == "h265"
+        let bitsPerPixelFrame = (isHEVC ? 0.022 : 0.03) + (isHEVC ? 0.085 : 0.12) * normalizedQuality
+        let bitrate = max(1_500_000, Int(Double(configuration.width * configuration.height) * captureFPS * bitsPerPixelFrame))
+        var compression: [String: Any] = [
+            AVVideoAverageBitRateKey: bitrate,
+            AVVideoMaxKeyFrameIntervalKey: max(1, Int(captureFPS * 2)),
+            AVVideoQualityKey: normalizedQuality
+        ]
+        if !isHEVC {
+            compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel
+        }
         let videoSettings: [String: Any] = [
-            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoCodecKey: isHEVC ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
             AVVideoWidthKey: configuration.width,
             AVVideoHeightKey: configuration.height,
-            AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: max(configuration.width * configuration.height * 6, 8_000_000),
-                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
-            ]
+            AVVideoCompressionPropertiesKey: compression
         ]
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
         input.expectsMediaDataInRealTime = true

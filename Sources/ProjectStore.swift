@@ -71,6 +71,9 @@ enum ProjectStore {
         } else {
             packaged.settings.colorLUTPath = nil
         }
+        if !packaged.settings.cursorCustomImagePath.isEmpty {
+            packaged.settings.cursorCustomImagePath = try packagePath(for: packaged.settings.cursorCustomImagePath)
+        }
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -147,6 +150,9 @@ enum ProjectStore {
             resolved.settings.colorLUTPath = absolute(colorLUTPath)
         } else {
             resolved.settings.colorLUTPath = nil
+        }
+        if !resolved.settings.cursorCustomImagePath.isEmpty {
+            resolved.settings.cursorCustomImagePath = absolute(resolved.settings.cursorCustomImagePath)
         }
         return resolved
     }

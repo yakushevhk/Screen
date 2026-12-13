@@ -1066,6 +1066,22 @@ struct CursorInspector: View {
             }.pickerStyle(.segmented)
             ColorField(title: "Click color", hex: $state.settings.clickEffectColorHex)
             Toggle("Click sounds", isOn: $state.settings.clickSoundsEnabled)
+            HStack {
+                Button("Custom cursor", action: state.chooseCustomCursorImage)
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                Button("Clear", action: state.clearCustomCursorImage)
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                    .disabled(state.settings.cursorCustomImagePath.isEmpty)
+            }
+            if !state.settings.cursorCustomImagePath.isEmpty {
+                Text(URL(fileURLWithPath: state.settings.cursorCustomImagePath).lastPathComponent)
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                SliderRow(title: "Hotspot X", value: $state.settings.cursorHotspotX, range: 0...1)
+                SliderRow(title: "Hotspot Y", value: $state.settings.cursorHotspotY, range: 0...1)
+            }
             Divider().overlay(stroke)
             HStack {
                 Button("Add") { state.addCursorSegment() }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
@@ -1293,6 +1309,7 @@ struct ExportInspector: View {
                 Text("4:5").tag("4:5")
                 Text("9:16").tag("9:16")
             }
+            Toggle("Smart vertical reframe", isOn: $state.settings.exportSmartVerticalReframe)
             Picker("Resolution", selection: $state.settings.exportResolution) {
                 Text("Source").tag("source")
                 Text("720p").tag("720p")
@@ -1304,7 +1321,7 @@ struct ExportInspector: View {
                 Text("H.264").tag("h264")
                 Text("HEVC").tag("hevc")
             }.pickerStyle(.segmented)
-            SliderRow(title: "FPS", value: $state.settings.exportFrameRate, range: 24...120)
+            SliderRow(title: "FPS", value: $state.settings.exportFrameRate, range: 10...120)
             SliderRow(title: "Video Mbps (0 auto)", value: $state.settings.exportBitrateMbps, range: 0...60)
             SliderRow(title: "Audio kbps", value: $state.settings.exportAudioBitrateKbps, range: 96...320)
             SliderRow(title: "Keyframe seconds", value: $state.settings.exportKeyframeSeconds, range: 0.5...5)
@@ -1346,6 +1363,11 @@ struct ExportInspector: View {
                 Button("Copy share link", action: state.copyLocalShareLink)
                     .buttonStyle(StudioButtonStyle(compact: true))
                     .disabled(state.lastExportedURL == nil)
+            }
+            HStack {
+                Button("Batch MP4+HEVC", action: state.exportBatch)
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                    .disabled(!state.canEdit || state.isExporting)
                 Button("Archive project", action: state.exportProjectArchive)
                     .buttonStyle(StudioButtonStyle(compact: true))
                     .disabled(state.projectURL == nil)
@@ -1420,7 +1442,10 @@ struct SliderRow: View {
             HStack {
                 Text(title).foregroundStyle(.secondary)
                 Spacer()
-                Text(String(format: "%.2f", value)).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
+                Text(value.rounded() == value ? String(format: "%.0f", value) : String(format: "%.2f", value))
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             Slider(value: $value, in: range)
         }

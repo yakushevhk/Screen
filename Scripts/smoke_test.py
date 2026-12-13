@@ -14,6 +14,8 @@ import tempfile
 import time
 import socket
 import urllib.request
+import struct
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -37,6 +39,34 @@ def require(condition, message):
         raise AssertionError(message)
 
 
+def write_png(path, width, height, pixel):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+    rows = []
+    for y in range(height):
+        row = bytearray([0])
+        for x in range(width):
+            row.extend(pixel(x, y))
+        rows.append(bytes(row))
+    payload = zlib.compress(b"".join(rows))
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + chunk(b"IDAT", payload) + chunk(b"IEND", b"")
+    path.write_bytes(png)
+
+
+def arrow_cursor_png(path):
+    polygon = [(6, 4), (6, 38), (16, 28), (23, 44), (29, 41), (22, 26), (34, 26)]
+    def inside(x, y):
+        hit = False
+        j = len(polygon) - 1
+        for i, (xi, yi) in enumerate(polygon):
+            xj, yj = polygon[j]
+            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / ((yj - yi) or 1) + xi:
+                hit = not hit
+            j = i
+        return hit
+    write_png(path, 32, 46, lambda x, y: (255, 24, 64, 255) if inside(x, y) else (0, 0, 0, 0))
+
+
 def main():
     require(os.path.exists(FFMPEG), "ffmpeg is required for smoke media generation")
     require(SCAN.exists(), "original MCP scan is missing")
@@ -44,6 +74,8 @@ def main():
     print(f"workdir {work}")
 
     source = work / "two-video-audio.mp4"
+    cursor_png = work / "custom-cursor.png"
+    arrow_cursor_png(cursor_png)
     run([
         FFMPEG, "-hide_banner", "-loglevel", "error",
         "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=3",
@@ -140,10 +172,21 @@ def main():
         require(frame_path.exists() and frame_path.stat().st_size > 1000, "playback frame was not captured")
         print("playback-frame ok")
 
+        client.tool("project_config_update", {"projectPath": str(project), "exportAspectRatio": "9:16", "exportResolution": "720p", "exportSmartVerticalReframe": True}, 10)
+        vertical_frame = work / "vertical-frame.png"
+        client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.6, "outputPath": str(vertical_frame)}, 20)
+        vertical_probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "stream=width,height", "-of", "json", str(vertical_frame)]))
+        vertical_stream = vertical_probe["streams"][0]
+        require((vertical_stream["width"], vertical_stream["height"]) == (720, 1280), f"unexpected smart vertical frame dimensions: {vertical_stream}")
+        print("smart-vertical-reframe ok (720x1280, cursor-follow crop)")
+
         client.tool("project_config_update", {
             "projectPath": str(project),
             "cursorScale": 1.6,
             "cursorSmoothingAmount": 0.85,
+            "cursorCustomImagePath": str(cursor_png),
+            "cursorHotspotX": 0.12,
+            "cursorHotspotY": 0.12,
             "clickEffectStyle": "pulse",
             "exportAspectRatio": "16:9",
             "exportResolution": "720p",
@@ -176,6 +219,25 @@ def main():
         chapters = output.with_suffix(".chapters.txt")
         require(chapters.exists() and "00:01 Marker 1" in chapters.read_text(), "chapter sidecar was not written")
         print("chapter-sidecar ok")
+
+        cursor_raw = work / "cursor.rgba"
+        run([FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", "0.6", "-i", str(output), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-y", str(cursor_raw)], 30)
+        pixels = cursor_raw.read_bytes()
+        red_cursor_pixels = sum(1 for index in range(0, len(pixels) - 4, 16) if pixels[index] > 170 and pixels[index + 1] < 100 and pixels[index + 2] < 130)
+        require(red_cursor_pixels > 12, f"custom cursor pixels were not visible in export ({red_cursor_pixels})")
+        print("custom-cursor ok (packaged asset rendered)")
+
+        batch_dir = work / "batch"
+        batch = json.loads(client.tool("export_batch", {"projectPath": str(project), "outputDirectory": str(batch_dir), "baseName": "smoke", "formats": ["mp4", "hevc"]}, 90))
+        require(batch.get("count") == 2, f"batch export returned unexpected result: {batch}")
+        batch_codecs = []
+        for output_name in batch.get("outputs", []):
+            probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height", "-of", "json", output_name]))
+            video = next(stream for stream in probe["streams"] if stream["codec_type"] == "video")
+            require((video["width"], video["height"]) == (1280, 720), f"unexpected batch dimensions: {video}")
+            batch_codecs.append(video["codec_name"])
+        require(sorted(batch_codecs) == ["h264", "hevc"], f"unexpected batch codecs: {batch_codecs}")
+        print("batch-export ok (mp4+hevc, shared composition)")
 
         archive = work / "smoke.zip"
         client.tool("project_copy_and_zip", {"projectPath": str(project), "outputPath": str(archive)}, 30)

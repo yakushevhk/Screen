@@ -534,6 +534,9 @@ struct ProjectSettings: Codable, Hashable {
     var cursorHideWhenIdle: Bool = true
     var cursorIdleDelay: Double = 2.5
     var cursorTiltWithMotion: Bool = true
+    var cursorCustomImagePath: String = ""
+    var cursorHotspotX: Double = 0.12
+    var cursorHotspotY: Double = 0.12
     var clickEffects: Bool = true
     var clickEffectStyle: String = "ripple"
     var clickEffectColorHex: String = "#FFFFFF"
@@ -548,6 +551,7 @@ struct ProjectSettings: Codable, Hashable {
     var exportCodec: String = "h264"
     var exportQuality: String = "high"
     var exportAspectRatio: String = "source"
+    var exportSmartVerticalReframe: Bool = true
     var exportResolution: String = "source"
     var exportBitrateMbps: Double = 0
     var exportAudioBitrateKbps: Double = 192
@@ -562,8 +566,8 @@ struct ProjectSettings: Codable, Hashable {
         case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, padding, cornerRadius, shadow
         case microphoneEnabled, microphoneDeviceID, cameraDeviceID, cameraEnabled, cameraDelay, systemAudioEnabled, recordingMode, recordingDisplayID, recordingWindowID
         case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
-        case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled
-        case exportWidth, exportHeight, exportFrameRate, exportCodec, exportQuality, exportAspectRatio, exportResolution, exportBitrateMbps, exportAudioBitrateKbps, exportKeyframeSeconds, exportHardwareAcceleration, exportGIFLoop, exportChaptersEnabled, exportPreset, visualPreset
+        case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled
+        case exportWidth, exportHeight, exportFrameRate, exportCodec, exportQuality, exportAspectRatio, exportSmartVerticalReframe, exportResolution, exportBitrateMbps, exportAudioBitrateKbps, exportKeyframeSeconds, exportHardwareAcceleration, exportGIFLoop, exportChaptersEnabled, exportPreset, visualPreset
     }
 
     init() {
@@ -614,6 +618,9 @@ struct ProjectSettings: Codable, Hashable {
         cursorHideWhenIdle = try container.decodeIfPresent(Bool.self, forKey: .cursorHideWhenIdle) ?? true
         cursorIdleDelay = try container.decodeIfPresent(Double.self, forKey: .cursorIdleDelay) ?? 2.5
         cursorTiltWithMotion = try container.decodeIfPresent(Bool.self, forKey: .cursorTiltWithMotion) ?? true
+        cursorCustomImagePath = try container.decodeIfPresent(String.self, forKey: .cursorCustomImagePath) ?? ""
+        cursorHotspotX = try container.decodeIfPresent(Double.self, forKey: .cursorHotspotX) ?? 0.12
+        cursorHotspotY = try container.decodeIfPresent(Double.self, forKey: .cursorHotspotY) ?? 0.12
         clickEffects = try container.decodeIfPresent(Bool.self, forKey: .clickEffects) ?? true
         clickEffectStyle = try container.decodeIfPresent(String.self, forKey: .clickEffectStyle) ?? "ripple"
         clickEffectColorHex = try container.decodeIfPresent(String.self, forKey: .clickEffectColorHex) ?? "#FFFFFF"
@@ -628,6 +635,7 @@ struct ProjectSettings: Codable, Hashable {
         exportCodec = try container.decodeIfPresent(String.self, forKey: .exportCodec) ?? "h264"
         exportQuality = try container.decodeIfPresent(String.self, forKey: .exportQuality) ?? "high"
         exportAspectRatio = try container.decodeIfPresent(String.self, forKey: .exportAspectRatio) ?? "source"
+        exportSmartVerticalReframe = try container.decodeIfPresent(Bool.self, forKey: .exportSmartVerticalReframe) ?? true
         exportResolution = try container.decodeIfPresent(String.self, forKey: .exportResolution) ?? "source"
         exportBitrateMbps = try container.decodeIfPresent(Double.self, forKey: .exportBitrateMbps) ?? 0
         exportAudioBitrateKbps = try container.decodeIfPresent(Double.self, forKey: .exportAudioBitrateKbps) ?? 192

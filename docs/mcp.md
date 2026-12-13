@@ -10,7 +10,7 @@ The server speaks JSON-RPC over stdio with `Content-Length` headers. A small dep
 
 ## Surface
 
-The server currently exposes **113 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
+The server currently exposes **114 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
 
 Major groups:
 
@@ -20,7 +20,7 @@ Major groups:
 - recording: lifecycle, pause/resume/restart/cancel, markers, windows/devices, recovery and preferences
 - playback: playhead positioning and frame capture
 - presets: create/apply/list/update/remove plus self-hosted synchronization
-- export/share: file export, bitrate/file-size estimation, chapter sidecars, local links, self-hosted links
+- export/share: file export, shared-composition batch export, bitrate/file-size estimation, chapter sidecars, local links, self-hosted links
 - QA: screenshots, window listing and end-to-end record/export automation
 
 Electron-only QA operations (`qa_eval_js`, `qa_reload_window`, `qa_install_and_restart`, `qa_screenshot_element`) remain exposed for exact-name compatibility but intentionally return explicit native-mode unsupported errors.
@@ -51,6 +51,39 @@ try:
 finally:
     client.close()
 ```
+
+## Useful automation operations
+
+### Cursor artwork
+
+`project_config_update` accepts `cursorCustomImagePath`, `cursorHotspotX` and `cursorHotspotY`. Paths are copied into `.openstudio` packages on save and resolved back to absolute paths on load. Use transparent PNG artwork; hotspots are normalized from the artwork's top-left corner.
+
+### Smart vertical export
+
+Set these fields together:
+
+```json
+{
+  "exportAspectRatio": "9:16",
+  "exportResolution": "720p",
+  "exportSmartVerticalReframe": true
+}
+```
+
+The renderer scales landscape source video to fill the vertical viewport and pans horizontally toward cursor/action telemetry while clamping empty edges.
+
+### Batch export
+
+```python
+client.tool("export_batch", {
+    "projectPath": "/tmp/demo.openstudio",
+    "outputDirectory": "/tmp/delivery",
+    "baseName": "demo",
+    "formats": ["mp4", "hevc", "gif"]
+})
+```
+
+Outputs are named `demo-mp4.mp4`, `demo-hevc.mov`, `demo-gif.gif` and so on. Non-GIF formats share one composition; GIF reuses the batch MP4 intermediate instead of rendering the timeline twice.
 
 ## Environment variables
 

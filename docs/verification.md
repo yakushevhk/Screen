@@ -9,17 +9,20 @@ python3 Scripts/smoke_test.py
 Current validation coverage:
 
 ```text
-mcp-surface ok (113 tools, 0 missing of 78)
-camera-sync ok (audiovisual-transient)
+mcp-surface ok (114 tools, 0 missing of 78)
+camera-sync ok (audiovisual-transient, offset 0.292s)
 project-package ok
 automatic-zoom-planner ok
 annotations ok
 timeline-mutations ok
-ocr-search ok
+ocr-search ok (3 matches)
 playback-frame ok
+smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok
+export ok (3.00s media, 2.6s render, 1280x720 h264)
 chapter-sidecar ok
+custom-cursor ok (packaged asset rendered)
+batch-export ok (mp4+hevc, shared composition)
 project-archive ok
 self-hosted-share/preset-sync ok
 SMOKE TEST PASSED
@@ -40,7 +43,12 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Floating controls/editor exclusion | controls/editor absent from captured frame |
 | Interaction capture | mouse/key/marker events captured through CGEvent tap in MCP/UI harness tests |
 | End-to-end MCP | moving-screen record → sidecar import → automatic zoom → export succeeds |
-| UI inspector | project opens; recording/zoom/cursor/annotation/export controls verified; 720p→1080p estimate updates to 1920×1080 |
+| UI inspector | project opens; recording/zoom/cursor/annotation/export controls verified; 720p→1080p estimate updates to 1920×1080; export action rows fit |
+| Custom cursor UI/package | picker, hotspot sliders, clear status, package copy/reopen and exported-pixel rendering verified |
+| Batch export UI | disabled when empty, enabled after project load, produces valid H.264+HEVC outputs and chapter sidecars |
+| Smart vertical playback | exported 9:16 video visibly pans across left/right action regions in QuickTime |
+| Data-loss guard | fresh empty launch has no false prompt; real edits trigger discard confirmation and Cancel preserves the project |
+| Export frame rate | explicit 20 fps export verified as `20/1`, 160 frames over 8 s |
 | Camera composition | synthetic second-video-track overlay/split/cutout exports succeed |
 | Camera sync | synthetic clap/flash transient detection produces expected sub-second offset |
 | Transcription | whisper.cpp produces word-level English transcript and SRT |
@@ -61,7 +69,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Countdown/teleprompter/floating controls | implemented |
 | Hide editor/Dock icon/desktop content | implemented |
 | Multi-clip editing/speed/volume/fades | implemented |
-| Cursor capture/smoothing/scaling/tilt/idle hiding/8 styles/click effects | implemented |
+| Cursor capture/smoothing/scaling/tilt/idle hiding/8 styles/custom PNG artwork/hotspots/click effects | implemented and smoke-tested |
 | Automatic zooms | shot planner implemented with click/typing/dwell/scroll + pixel-hover analysis, wide opening/closing beats, merge/minimum-hold and cursor-follow dead zones |
 | Camera overlay/fullscreen/split/cutout | implemented; synthetic render verified |
 | Face-aware camera framing | implemented through Vision |
@@ -69,12 +77,13 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Transcription/captions/SRT | implemented; word-level Whisper path verified |
 | OCR/privacy masks | implemented and smoke-tested |
 | Audio mix/voiceover/music/enhancement | implemented; hardware input pending validation |
-| MP4/HEVC/ProRes/GIF/SRT | implemented with custom writer, explicit quality controls, estimates and hardware-encoder acceleration |
+| MP4/HEVC/ProRes/GIF/SRT | implemented with custom writer, explicit quality controls, estimates, hardware-encoder acceleration and shared-composition batch export |
 | Device frames/backgrounds/LUTs/presets | implemented |
 | Package/archive/copy | implemented and smoke-tested |
 | Local/self-hosted share links | implemented and smoke-tested |
 | Team/custom presets | local + self-hosted sync implemented |
-| MCP exact-name surface | 78/78 represented; 113 total tools |
+| Smart vertical reframing | implemented; 720×1280 smoke frame and left/right action-focus crops visually verified |
+| MCP exact-name surface | 78/78 represented; 114 total tools |
 
 ## Honest limitations
 
@@ -84,4 +93,4 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 4. Pixel-hover detection is heuristic rather than semantic UI understanding.
 5. Electron DOM QA operations cannot apply to a native app.
 6. Commercial-level animation/preset/stock-asset polish requires further design iteration.
-7. Drawing/freehand capture-time annotation, push-to-talk, smart vertical reframing, 3D device mockups and batch export queues remain open roadmap items.
+7. Drawing/freehand capture-time annotation, push-to-talk, 3D device mockups/orbit camera, a full 40-style stock cursor library, direct upload plugins and multi-pass x264 remain open roadmap items.

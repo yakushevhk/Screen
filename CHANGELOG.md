@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1 — readiness and delivery polish
+
+- Custom transparent-PNG cursor artwork with normalized hotspot correction, project-package asset copying and smoke-verified export rendering
+- Shared-composition batch export through the UI (`MP4+HEVC`) and MCP `export_batch` with MP4/HEVC/ProRes/GIF support
+- Smart vertical reframing for landscape recordings exported to 9:16: full-height crop, cursor/action-follow horizontal panning and coordinate-correct cursor/mask/zoom/annotation rendering
+- Detailed operator manual covering permissions, recording, timeline editing, cursor/zooms, annotations, export recipes, batch delivery, automation and troubleshooting
+- Export frame-rate support corrected down to 10 fps; explicit 20 fps output is now honored exactly
+- Unsaved-project discard confirmation, launch TCC-noise reduction, custom-cursor clear status, export-row layout and inspector numeric formatting polish
+- Smoke coverage expanded to 114 MCP tools, smart vertical frame dimensions, custom cursor pixels and batch codecs/dimensions
+
 ## 0.2.0 — competitor-parity capture/render/export update
 
 - Shot-planner automatic zooms with opening/closing wide beats, click/typing/dwell/scroll interests, merge/minimum-hold logic, logarithmic transitions and cursor-follow dead zones

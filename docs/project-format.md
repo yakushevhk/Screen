@@ -9,7 +9,7 @@ project.json       versioned timeline/project document
 metadata.json      package metadata
 interactions.json  optional cursor/keyboard/marker timeline
 thumbnail.png      generated project thumbnail
-media/             copied source media, LUTs, backgrounds and audio assets
+media/             copied source media, LUTs, backgrounds, cursor artwork and audio assets
 ```
 
 ## Design rules

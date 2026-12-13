@@ -36,11 +36,63 @@ enum ExportEngine {
             return
         }
 
-        try? FileManager.default.removeItem(at: output)
         let studioComposition = try await CompositionEngine.compose(document: document)
+        try await exportNonGIF(document: document, composition: studioComposition, output: output, format: format, progress: progress)
+    }
+
+    /// Export several delivery formats from one composition. Sharing the composition is an
+    /// intentional performance optimization: timeline construction and render-model setup happen
+    /// once, while each hardware encode still receives exactly the same frame source.
+    static func exportBatch(
+        document: ProjectDocument,
+        outputDirectory: URL,
+        baseName: String,
+        formats: [StudioExportFormat],
+        progress: @escaping (Double) -> Void = { _ in }
+    ) async throws -> [URL] {
+        let uniqueFormats = formats.reduce(into: [StudioExportFormat]()) { result, format in
+            if !result.contains(format) { result.append(format) }
+        }
+        guard !uniqueFormats.isEmpty else { return [] }
+        try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+        let composition = try await CompositionEngine.compose(document: document)
+        var outputs: [URL] = []
+        let cleanBaseName = baseName.isEmpty ? "openstudio-export" : baseName
+        for (index, format) in uniqueFormats.enumerated() {
+            let output = outputDirectory.appendingPathComponent("\(cleanBaseName)-\(format.rawValue).\(format.fileExtension)")
+            let offset = Double(index) / Double(uniqueFormats.count)
+            let span = 1.0 / Double(uniqueFormats.count)
+            if format == .gif {
+                let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-batch-\(UUID().uuidString).mp4")
+                defer { try? FileManager.default.removeItem(at: temporary) }
+                try await exportNonGIF(document: document, composition: composition, output: temporary, format: .mp4) { value in
+                    progress(offset + value * span * 0.72)
+                }
+                try await GIFExporter.export(document: document, output: output, renderedSource: temporary) { value in
+                    progress(offset + span * (0.72 + value * 0.28))
+                }
+            } else {
+                try await exportNonGIF(document: document, composition: composition, output: output, format: format) { value in
+                    progress(offset + value * span)
+                }
+            }
+            outputs.append(output)
+        }
+        progress(1)
+        return outputs
+    }
+
+    private static func exportNonGIF(
+        document: ProjectDocument,
+        composition: StudioComposition,
+        output: URL,
+        format: StudioExportFormat,
+        progress: @escaping (Double) -> Void
+    ) async throws {
+        try? FileManager.default.removeItem(at: output)
         do {
             try await exportWithWriter(
-                composition: studioComposition,
+                composition: composition,
                 document: document,
                 output: output,
                 format: format,
@@ -52,7 +104,7 @@ enum ExportEngine {
             // varies by machine. AVAssetExportSession remains the compatibility fallback.
             try? FileManager.default.removeItem(at: output)
             try await exportWithSession(
-                composition: studioComposition,
+                composition: composition,
                 document: document,
                 output: output,
                 format: format,
@@ -63,7 +115,7 @@ enum ExportEngine {
             try MediaTools.enhanceAudioInPlace(url: output)
         }
         if document.settings.exportChaptersEnabled {
-            embedMarkerChapters(document: document, output: output, duration: studioComposition.duration)
+            embedMarkerChapters(document: document, output: output, duration: composition.duration)
         }
         progress(1)
     }

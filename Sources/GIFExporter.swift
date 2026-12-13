@@ -1,15 +1,19 @@
 import Foundation
 
 enum GIFExporter {
-    static func export(document: ProjectDocument, output: URL, progress: @escaping (Double) -> Void) async throws {
+    static func export(document: ProjectDocument, output: URL, renderedSource: URL? = nil, progress: @escaping (Double) -> Void) async throws {
         guard let ffmpeg = ffmpegPath() else {
             throw StudioError.exportFailed("GIF export requires the open-source FFmpeg executable. Install it with `brew install ffmpeg`.")
         }
-        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-gif-\(UUID().uuidString).mp4")
-        defer { try? FileManager.default.removeItem(at: temporary) }
-
-        try await ExportEngine.export(document: document, output: temporary, format: .mp4) { value in
-            progress(value * 0.72)
+        let temporary: URL
+        if let renderedSource {
+            temporary = renderedSource
+        } else {
+            temporary = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-gif-\(UUID().uuidString).mp4")
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            try await ExportEngine.export(document: document, output: temporary, format: .mp4) { value in
+                progress(value * 0.72)
+            }
         }
 
         try? FileManager.default.removeItem(at: output)

@@ -155,6 +155,7 @@ enum CompositionEngine {
             duration: duration,
             outputSize: outputSize,
             videoRect: videoRect,
+            naturalVideoSize: naturalSize,
             screenTrack: screenTrack,
             cameraTrack: cameraTrack,
             document: document
@@ -294,6 +295,14 @@ enum CompositionEngine {
     private static func makeVideoRect(outputSize: CGSize, naturalVideoSize: CGSize, settings: ProjectSettings) -> CGRect {
         let padding = CGFloat(settings.padding)
         let available = CGSize(width: max(2, outputSize.width - padding * 2), height: max(2, outputSize.height - padding * 2))
+        // Social-vertical exports use the full safe viewport as the visible crop. The renderer
+        // then pans the landscape source inside that viewport instead of letterboxing it into a
+        // tiny horizontal strip.
+        if settings.exportSmartVerticalReframe,
+           outputSize.height > outputSize.width,
+           naturalVideoSize.width > naturalVideoSize.height {
+            return CGRect(x: padding, y: padding, width: available.width, height: available.height).integral
+        }
         let scale = min(available.width / max(1, naturalVideoSize.width), available.height / max(1, naturalVideoSize.height))
         let size = CGSize(width: floor(naturalVideoSize.width * scale), height: floor(naturalVideoSize.height * scale))
         return CGRect(x: (outputSize.width - size.width) / 2, y: (outputSize.height - size.height) / 2, width: size.width, height: size.height).integral
@@ -303,6 +312,7 @@ enum CompositionEngine {
         duration: Double,
         outputSize: CGSize,
         videoRect: CGRect,
+        naturalVideoSize: CGSize,
         screenTrack: AVMutableCompositionTrack,
         cameraTrack: AVMutableCompositionTrack?,
         document: ProjectDocument
@@ -311,6 +321,7 @@ enum CompositionEngine {
             outputSize: outputSize,
             duration: duration,
             videoRect: videoRect,
+            naturalVideoSize: naturalVideoSize,
             screenTrackID: screenTrack.trackID,
             cameraTrackID: cameraTrack?.trackID,
             zooms: document.zooms,
@@ -328,7 +339,7 @@ enum CompositionEngine {
         let composition = AVMutableVideoComposition()
         composition.customVideoCompositorClass = StudioVideoCompositor.self
         composition.renderSize = outputSize
-        composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(24, min(120, document.settings.exportFrameRate))))
+        composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(10, min(120, document.settings.exportFrameRate))))
         composition.renderScale = 1
 
         let instruction = AVMutableVideoCompositionInstruction()

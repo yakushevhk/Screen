@@ -223,6 +223,7 @@ enum MCPServer {
             ["name": "preset_sync", "description": "Synchronize custom presets with a self-hosted Open Studio share server", "inputSchema": schema(["direction": ["type": "string"], "serverURL": ["type": "string"], "token": ["type": "string"]])],
             ["name": "export", "description": "Export a project as mp4, hevc, proRes, or gif", "inputSchema": schema(["projectPath": path, "outputPath": path, "format": ["type": "string"]], ["projectPath", "outputPath"])],
             ["name": "export_estimate", "description": "Estimate export bitrate and file size for current project settings", "inputSchema": schema(project, ["projectPath"])],
+            ["name": "export_batch", "description": "Export multiple formats from one shared composition", "inputSchema": schema(["projectPath": path, "outputDirectory": path, "baseName": ["type": "string"], "formats": ["type": "array"]], ["projectPath", "outputDirectory"])],
             ["name": "project_export", "description": "Alias for export", "inputSchema": schema(["projectPath": path, "outputPath": path, "format": ["type": "string"]], ["projectPath", "outputPath"])],
             ["name": "transcribe", "description": "Transcribe a media file using native Speech or the open-source Whisper fallback", "inputSchema": schema(["mediaPath": path], ["mediaPath"])],
             ["name": "scan_sensitive", "description": "Scan a media file for sensitive text and faces", "inputSchema": schema(["mediaPath": path, "duration": number], ["mediaPath"])]
@@ -1108,6 +1109,8 @@ enum MCPServer {
                 "audioBitrate": rates.audio,
                 "estimatedBytes": bytes
             ]))
+        case "export_batch", "project_export_batch":
+            return try exportBatchProject(arguments)
         case "export", "project_export", "qa_run_export_workflow":
             let outputPath = try exportProject(arguments)
             return textResult("Exported \(outputPath)")
@@ -1131,12 +1134,40 @@ enum MCPServer {
         }
     }
 
+    private static func parseExportFormat(_ value: String?) -> StudioExportFormat? {
+        let normalized = (value ?? "mp4").lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "")
+        return StudioExportFormat(rawValue: normalized == "prores" ? "proRes" : normalized)
+    }
+
+    private static func exportBatchProject(_ arguments: [String: Any]) throws -> [String: Any] {
+        let document = try loadProject(arguments)
+        guard let outputDirectory = arguments["outputDirectory"] as? String else { throw MCPError.failed("outputDirectory is required") }
+        var formatStrings: [String] = []
+        if let array = arguments["formats"] as? [Any] {
+            formatStrings = array.compactMap { $0 as? String }
+        } else if let text = arguments["formats"] as? String {
+            formatStrings = text.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+        }
+        let formats = (formatStrings.isEmpty ? ["mp4", "hevc"] : formatStrings).compactMap(parseExportFormat)
+        guard !formats.isEmpty else { throw MCPError.failed("No valid export formats requested") }
+        let projectPath = arguments["projectPath"] as? String ?? "openstudio"
+        let defaultBase = URL(fileURLWithPath: projectPath).deletingPathExtension().lastPathComponent
+        let baseName = arguments["baseName"] as? String ?? defaultBase
+        let outputs = try runAsync {
+            try await ExportEngine.exportBatch(
+                document: document,
+                outputDirectory: URL(fileURLWithPath: outputDirectory),
+                baseName: baseName,
+                formats: formats
+            )
+        }
+        return textResult(jsonString(["outputs": outputs.map(\.path), "count": outputs.count]))
+    }
+
     private static func exportProject(_ arguments: [String: Any]) throws -> String {
         let document = try loadProject(arguments)
         guard let outputPath = arguments["outputPath"] as? String else { throw MCPError.failed("outputPath is required") }
-        let requestedFormat = (arguments["format"] as? String ?? "mp4").lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "")
-        let normalizedFormat = requestedFormat == "prores" ? "proRes" : requestedFormat
-        let format = StudioExportFormat(rawValue: normalizedFormat) ?? .mp4
+        let format = parseExportFormat(arguments["format"] as? String) ?? .mp4
         try runAsync {
             try await ExportEngine.export(document: document, output: URL(fileURLWithPath: outputPath), format: format) { _ in }
         }
@@ -1364,6 +1395,9 @@ enum MCPServer {
         if let value = boolValue(arguments["cursorHideWhenIdle"]) { settings.cursorHideWhenIdle = value }
         if let value = numberValue(arguments["cursorIdleDelay"]) { settings.cursorIdleDelay = value }
         if let value = boolValue(arguments["cursorTiltWithMotion"]) { settings.cursorTiltWithMotion = value }
+        if let value = arguments["cursorCustomImagePath"] as? String { settings.cursorCustomImagePath = value }
+        if let value = numberValue(arguments["cursorHotspotX"]) { settings.cursorHotspotX = value }
+        if let value = numberValue(arguments["cursorHotspotY"]) { settings.cursorHotspotY = value }
         if let value = boolValue(arguments["clickEffects"]) { settings.clickEffects = value }
         if let value = arguments["clickEffectStyle"] as? String { settings.clickEffectStyle = value }
         if let value = arguments["clickEffectColorHex"] as? String { settings.clickEffectColorHex = value }
@@ -1378,6 +1412,7 @@ enum MCPServer {
         if let value = arguments["exportQuality"] as? String { settings.exportQuality = value }
         if let value = arguments["exportCodec"] as? String { settings.exportCodec = value }
         if let value = arguments["exportAspectRatio"] as? String { settings.exportAspectRatio = value }
+        if let value = boolValue(arguments["exportSmartVerticalReframe"]) { settings.exportSmartVerticalReframe = value }
         if let value = arguments["exportResolution"] as? String { settings.exportResolution = value }
         if let value = numberValue(arguments["exportBitrateMbps"]) { settings.exportBitrateMbps = value }
         if let value = numberValue(arguments["exportAudioBitrateKbps"]) { settings.exportAudioBitrateKbps = value }

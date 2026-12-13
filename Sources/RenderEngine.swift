@@ -9,6 +9,7 @@ struct StudioRenderModel: Sendable {
     var outputSize: CGSize
     var duration: Double
     var videoRect: CGRect
+    var naturalVideoSize: CGSize
     var screenTrackID: CMPersistentTrackID
     var cameraTrackID: CMPersistentTrackID?
     var zooms: [ZoomSegment]
@@ -185,10 +186,11 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
 
         let positionEvents = positionEvents(for: model)
         let zoom = zoomState(at: time, zooms: model.zooms, events: positionEvents, settings: model.settings)
-        let fitted = fit(image: screen, in: model.videoRect)
-        let gradedSource = ColorLUT.apply(to: fitted, path: model.settings.colorLUTPath)
-        let maskedSource = applyMasks(to: gradedSource, at: time, model: model)
-        var videoImage = applyZoom(maskedSource, rect: model.videoRect, zoom: zoom)
+        let contentTransform = contentTransform(at: time, model: model)
+        let transformedSource = screen.transformed(by: contentTransform)
+        let gradedSource = ColorLUT.apply(to: transformedSource, path: model.settings.colorLUTPath)
+        let maskedSource = applyMasks(to: gradedSource, at: time, model: model, contentTransform: contentTransform)
+        var videoImage = maskedSource.transformed(by: contentZoomTransform(contentTransform: contentTransform, zoom: zoom, model: model))
         if model.settings.motionBlur {
             let before = zoomState(at: max(0, time - 0.045), zooms: model.zooms, events: positionEvents, settings: model.settings)
             let after = zoomState(at: time + 0.045, zooms: model.zooms, events: positionEvents, settings: model.settings)
@@ -238,10 +240,10 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         }
 
         if model.settings.cursorEnabled {
-            canvas = renderInteractionCursor(at: time, model: model).composited(over: canvas)
+            canvas = renderInteractionCursor(at: time, model: model, contentTransform: contentTransform).composited(over: canvas)
         }
 
-        canvas = renderAnnotations(at: time, model: model, zoom: zoom, over: canvas)
+        canvas = renderAnnotations(at: time, model: model, zoom: zoom, contentTransform: contentTransform, over: canvas)
 
         if model.settings.captionsEnabled, let caption = activeCaption(at: time, captions: model.captions) {
             if let textImage = RenderBitmaps.captionImage(text: caption.text, fontSize: CGFloat(caption.fontSize)) {
@@ -515,6 +517,66 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         return output.cropped(to: rect)
     }
 
+    private func contentTransform(at time: Double, model: StudioRenderModel) -> CGAffineTransform {
+        let source = CGSize(width: max(1, model.naturalVideoSize.width), height: max(1, model.naturalVideoSize.height))
+        let rect = model.videoRect
+        let smartVertical = model.settings.exportSmartVerticalReframe
+            && model.outputSize.height > model.outputSize.width
+            && source.width > source.height
+            && rect.height > rect.width
+        if smartVertical {
+            let scale = max(rect.width / source.width, rect.height / source.height)
+            let scaledWidth = source.width * scale
+            let scaledHeight = source.height * scale
+            let events = positionEvents(for: model)
+            let cursor = CursorMotion.smoothedPosition(at: time, events: events, amount: max(0.78, model.settings.cursorSmoothingAmount))
+            let plannedZoom = zoomState(at: time, zooms: model.zooms, events: events, settings: model.settings)
+            let focusX = CGFloat(cursor?.x ?? plannedZoom.centerX)
+            var tx = rect.midX - scaledWidth * focusX
+            if scaledWidth <= rect.width + 0.5 {
+                tx = rect.midX - scaledWidth / 2
+            } else {
+                tx = min(rect.minX, max(rect.maxX - scaledWidth, tx))
+            }
+            let ty = rect.midY - scaledHeight / 2
+            return CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: tx, ty: ty)
+        }
+        let scale = min(rect.width / source.width, rect.height / source.height)
+        let width = source.width * scale
+        let height = source.height * scale
+        return CGAffineTransform(
+            a: scale,
+            b: 0,
+            c: 0,
+            d: scale,
+            tx: rect.midX - width / 2,
+            ty: rect.midY - height / 2
+        )
+    }
+
+    private func contentPoint(x: Double, y: Double, model: StudioRenderModel, contentTransform: CGAffineTransform) -> CGPoint {
+        // Interaction coordinates are normalized from the visual top-left. CIImage coordinates
+        // are bottom-left based, so y is inverted before applying the same affine as the pixels.
+        CGPoint(
+            x: model.naturalVideoSize.width * CGFloat(x),
+            y: model.naturalVideoSize.height * (1 - CGFloat(y))
+        ).applying(contentTransform)
+    }
+
+    private func contentZoomTransform(contentTransform: CGAffineTransform, zoom: (scale: Double, centerX: Double, centerY: Double), model: StudioRenderModel) -> CGAffineTransform {
+        guard zoom.scale > 1.001 else { return .identity }
+        let scale = CGFloat(zoom.scale)
+        let focus = contentPoint(x: zoom.centerX, y: zoom.centerY, model: model, contentTransform: contentTransform)
+        return CGAffineTransform(
+            a: scale,
+            b: 0,
+            c: 0,
+            d: scale,
+            tx: model.videoRect.midX - focus.x * scale,
+            ty: model.videoRect.midY - focus.y * scale
+        )
+    }
+
     private func fit(image: CIImage, in rect: CGRect) -> CIImage {
         let extent = image.extent
         guard extent.width > 0, extent.height > 0 else { return image }
@@ -572,14 +634,16 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         return image.cropped(to: rect)
     }
 
-    private func applyMasks(to video: CIImage, at time: Double, model: StudioRenderModel) -> CIImage {
+    private func applyMasks(to video: CIImage, at time: Double, model: StudioRenderModel, contentTransform: CGAffineTransform) -> CIImage {
         var output = video
         for mask in model.masks where time >= mask.start && time <= mask.end {
+            let lowerLeft = contentPoint(x: mask.x, y: mask.y + mask.height, model: model, contentTransform: contentTransform)
+            let upperRight = contentPoint(x: mask.x + mask.width, y: mask.y, model: model, contentTransform: contentTransform)
             let rect = CGRect(
-                x: model.videoRect.minX + model.videoRect.width * CGFloat(mask.x),
-                y: model.videoRect.minY + model.videoRect.height * (1 - CGFloat(mask.y) - CGFloat(mask.height)),
-                width: model.videoRect.width * CGFloat(mask.width),
-                height: model.videoRect.height * CGFloat(mask.height)
+                x: min(lowerLeft.x, upperRight.x),
+                y: min(lowerLeft.y, upperRight.y),
+                width: abs(upperRight.x - lowerLeft.x),
+                height: abs(upperRight.y - lowerLeft.y)
             ).integral
             guard rect.width > 1, rect.height > 1 else { continue }
             let cropped = output.cropped(to: rect)
@@ -600,7 +664,7 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         return output
     }
 
-    private func renderInteractionCursor(at time: Double, model: StudioRenderModel) -> CIImage {
+    private func renderInteractionCursor(at time: Double, model: StudioRenderModel, contentTransform: CGAffineTransform) -> CIImage {
         let playbackEvents = playbackEvents(for: model)
         let positionEvents = positionEvents(for: model)
         let outputRect = CGRect(origin: .zero, size: model.outputSize)
@@ -609,7 +673,10 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
             return CIImage(color: .clear).cropped(to: outputRect)
         }
         let amount = model.settings.cursorSmoothing ? model.settings.cursorSmoothingAmount : 0
-        guard let cursor = RenderBitmaps.cursorImage(style: activeCursorSegment?.style ?? .arrow),
+        let customCursorPath = model.settings.cursorCustomImagePath
+        let customCursor = customCursorPath.isEmpty ? nil : RenderBitmaps.customCursorImage(path: customCursorPath)
+        let usesCustomCursor = customCursor != nil
+        guard let cursor = customCursor ?? RenderBitmaps.cursorImage(style: activeCursorSegment?.style ?? .arrow),
               let point = CursorMotion.smoothedPosition(at: time, events: positionEvents, amount: amount)
         else { return CIImage(color: .clear).cropped(to: outputRect) }
 
@@ -622,11 +689,8 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         guard opacity > 0.01 else { return CIImage(color: .clear).cropped(to: outputRect) }
 
         let zoom = zoomState(at: time, zooms: model.zooms, events: positionEvents, settings: model.settings)
-        let transform = zoomTransform(rect: model.videoRect, zoom: zoom)
-        let sourcePoint = CGPoint(
-            x: model.videoRect.minX + model.videoRect.width * CGFloat(point.x),
-            y: model.videoRect.minY + model.videoRect.height * (1 - CGFloat(point.y))
-        ).applying(transform)
+        let transform = contentZoomTransform(contentTransform: contentTransform, zoom: zoom, model: model)
+        let sourcePoint = contentPoint(x: point.x, y: point.y, model: model, contentTransform: contentTransform).applying(transform)
 
         var transformedCursor = cursor
         var cursorScale = CGFloat((activeCursorSegment?.scale ?? 1) * model.settings.cursorScale)
@@ -647,15 +711,23 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
                 "inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))
             ])
         }
-        var layer = transformedCursor.transformed(by: CGAffineTransform(translationX: sourcePoint.x - 3, y: sourcePoint.y - transformedCursor.extent.height + 4))
+        let layerX: CGFloat
+        let layerY: CGFloat
+        if usesCustomCursor {
+            let hotspotX = CGFloat(max(0, min(1, model.settings.cursorHotspotX)))
+            let hotspotY = CGFloat(max(0, min(1, model.settings.cursorHotspotY)))
+            layerX = sourcePoint.x - transformedCursor.extent.width * hotspotX
+            layerY = sourcePoint.y - transformedCursor.extent.height * (1 - hotspotY)
+        } else {
+            layerX = sourcePoint.x - 3
+            layerY = sourcePoint.y - transformedCursor.extent.height + 4
+        }
+        var layer = transformedCursor.transformed(by: CGAffineTransform(translationX: layerX, y: layerY))
 
         if model.settings.clickEffects,
            let click = playbackEvents.filter({ $0.type == .click && time >= $0.time && time <= $0.time + 0.62 }).last,
            let effect = RenderBitmaps.clickEffect(progress: CGFloat((time - click.time) / 0.62), style: model.settings.clickEffectStyle, colorHex: model.settings.clickEffectColorHex) {
-            let clickPoint = CGPoint(
-                x: model.videoRect.minX + model.videoRect.width * CGFloat(click.x),
-                y: model.videoRect.minY + model.videoRect.height * (1 - CGFloat(click.y))
-            ).applying(transform)
+            let clickPoint = contentPoint(x: click.x, y: click.y, model: model, contentTransform: contentTransform).applying(transform)
             let effectX = clickPoint.x - effect.extent.width / 2
             let effectY = clickPoint.y - effect.extent.height / 2
             layer = effect.transformed(by: CGAffineTransform(translationX: effectX, y: effectY)).composited(over: layer)
@@ -663,15 +735,12 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         return layer.cropped(to: outputRect)
     }
 
-    private func renderAnnotations(at time: Double, model: StudioRenderModel, zoom: (scale: Double, centerX: Double, centerY: Double), over input: CIImage) -> CIImage {
+    private func renderAnnotations(at time: Double, model: StudioRenderModel, zoom: (scale: Double, centerX: Double, centerY: Double), contentTransform: CGAffineTransform, over input: CIImage) -> CIImage {
         var canvas = input
         let outputRect = CGRect(origin: .zero, size: model.outputSize)
-        let transform = zoomTransform(rect: model.videoRect, zoom: zoom)
+        let transform = contentZoomTransform(contentTransform: contentTransform, zoom: zoom, model: model)
         func sourcePoint(x: Double, y: Double) -> CGPoint {
-            CGPoint(
-                x: model.videoRect.minX + model.videoRect.width * CGFloat(x),
-                y: model.videoRect.minY + model.videoRect.height * (1 - CGFloat(y))
-            ).applying(transform)
+            contentPoint(x: x, y: y, model: model, contentTransform: contentTransform).applying(transform)
         }
         for annotation in model.annotations where time >= annotation.start - 0.2 && time <= annotation.end + 0.2 {
             let opacity = annotation.opacity(at: time)
@@ -1051,6 +1120,17 @@ private enum RenderBitmaps {
                 }
             }
             return rep.flatMap { CIImage(bitmapImageRep: $0) }
+        }
+    }
+
+    static func customCursorImage(path: String) -> CIImage? {
+        cached("custom-cursor-\(path)") {
+            guard let source = fileImage(path: path), source.extent.height > 0 else { return nil }
+            // Normalize custom cursor artwork to the same 46 px height as the built-in
+            // vector cursors. Project/session scale is applied later, so a custom PNG
+            // behaves predictably regardless of the source asset's pixel dimensions.
+            let scale = 46 / source.extent.height
+            return source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         }
     }
 

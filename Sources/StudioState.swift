@@ -24,7 +24,14 @@ final class StudioState: ObservableObject {
     @Published var audioSegments: [AudioSegment] = []
     @Published var transcript: [TranscriptWord] = []
     @Published var interactionEvents: [InteractionEvent] = []
-    @Published var settings = ProjectSettings()
+    @Published var settings = ProjectSettings() {
+        didSet {
+            if !suppressesDirtyTracking {
+                hasUnsavedChanges = true
+            }
+        }
+    }
+    @Published var hasUnsavedChanges = false
     @Published var selectedClipID: UUID?
     @Published var exportFormat: StudioExportFormat = .mp4
     @Published var projectURL: URL?
@@ -68,6 +75,7 @@ final class StudioState: ObservableObject {
     private var timeObserver: Any?
     private var compositionGeneration = 0
     private var waveformMediaPath: String?
+    private var suppressesDirtyTracking = false
     private var undoStack: [ProjectDocument] = []
     private var redoStack: [ProjectDocument] = []
     private var localHotkeyMonitor: Any?
@@ -203,6 +211,7 @@ final class StudioState: ObservableObject {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK else { return }
+        guard confirmDiscardingUnsavedChanges() else { return }
         let urls = panel.urls
         if urls.count <= 1, let url = urls.first {
             loadMedia(url)
@@ -272,6 +281,7 @@ final class StudioState: ObservableObject {
                 transcript = []
                 interactionEvents = []
                 statusMessage = "\(newClips.count) clips"
+                hasUnsavedChanges = true
                 refreshComposition(preserveTime: false)
             }
         }
@@ -317,6 +327,7 @@ final class StudioState: ObservableObject {
                         zooms = [ZoomSegment(start: min(1, seconds * 0.15), end: min(seconds * 0.55, 5), scale: 1.7)]
                     }
                     statusMessage = url.lastPathComponent
+                    hasUnsavedChanges = true
                     refreshComposition(preserveTime: false)
                 }
             } catch {
@@ -338,7 +349,9 @@ final class StudioState: ObservableObject {
         audioSegments = document.audioSegments
         transcript = document.transcript
         interactionEvents = document.interactionEvents
+        suppressesDirtyTracking = true
         settings = document.settings
+        suppressesDirtyTracking = false
         selectedClipID = clips.first?.id
         self.projectURL = projectURL
         sourceDuration = clips.map(\.sourceEnd).max() ?? 0
@@ -481,16 +494,21 @@ final class StudioState: ObservableObject {
                 await MainActor.run {
                     availableWindows = windows
                     availableDisplays = displays
+                    suppressesDirtyTracking = true
                     if settings.recordingDisplayID == 0, let first = displays.first {
                         settings.recordingDisplayID = first.id
                     }
                     if settings.recordingWindowID == 0, let first = windows.first {
                         settings.recordingWindowID = first.id
                     }
+                    suppressesDirtyTracking = false
                     statusMessage = "Found \(windows.count) capturable windows."
                 }
             } catch {
-                await MainActor.run { lastError = error.localizedDescription }
+                // Source enumeration can require Screen Recording permission. Do not open a
+                // blocking error modal merely because the app launched; the explicit record
+                // action surfaces the same error at the moment the user needs to fix it.
+                await MainActor.run { statusMessage = "Screen source access is not available yet." }
             }
         }
     }
@@ -748,9 +766,11 @@ final class StudioState: ObservableObject {
     }
 
     func openProject(at url: URL) {
+        guard confirmDiscardingUnsavedChanges() else { return }
         do {
             let document = try ProjectStore.load(from: url)
             apply(document: document, projectURL: url.pathExtension == "openstudio" ? url : nil)
+            hasUnsavedChanges = false
             registerRecentProject(url)
             statusMessage = "Opened \(url.lastPathComponent)"
         } catch {
@@ -772,6 +792,7 @@ final class StudioState: ObservableObject {
         do {
             try ProjectStore.save(document: currentDocument(), to: url)
             projectURL = url
+            hasUnsavedChanges = false
             registerRecentProject(url)
             statusMessage = "Saved \(url.lastPathComponent)"
         } catch {
@@ -814,6 +835,20 @@ final class StudioState: ObservableObject {
         redoStack.removeAll()
         canUndo = true
         canRedo = false
+        hasUnsavedChanges = true
+    }
+
+    private func confirmDiscardingUnsavedChanges() -> Bool {
+        // Automatic capture-source discovery may normalize recording preferences before a
+        // project exists. Preference normalization alone is not user content, so an empty
+        // launch never needs a data-loss warning.
+        guard hasUnsavedChanges, canEdit else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Discard unsaved changes?"
+        alert.informativeText = "The current project has edits that have not been saved to an .openstudio package. Importing or opening another project will replace them."
+        alert.addButton(withTitle: "Discard Changes")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     func addZoom() {
@@ -1085,6 +1120,27 @@ final class StudioState: ObservableObject {
         checkpoint()
         settings.colorLUTPath = url.path
         statusMessage = "Color LUT selected."
+        refreshComposition()
+    }
+
+    func chooseCustomCursorImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = "Choose cursor artwork; PNG with transparency is recommended"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        checkpoint()
+        settings.cursorCustomImagePath = url.path
+        statusMessage = "Custom cursor selected."
+        refreshComposition()
+    }
+
+    func clearCustomCursorImage() {
+        guard !settings.cursorCustomImagePath.isEmpty else { return }
+        checkpoint()
+        settings.cursorCustomImagePath = ""
+        statusMessage = "Custom cursor cleared."
         refreshComposition()
     }
 
@@ -1690,6 +1746,52 @@ final class StudioState: ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects([lastExportedURL as NSURL])
         statusMessage = "Copied exported file."
+    }
+
+    func exportBatch() {
+        guard canEdit else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a folder for batch MP4 and HEVC exports"
+        guard panel.runModal() == .OK, let directory = panel.url else { return }
+        if isPlaying {
+            player.pause()
+            isPlaying = false
+        }
+        isExporting = true
+        exportProgress = 0
+        localShareLink = nil
+        let exportStarted = Date()
+        let document = currentDocument()
+        let baseName = projectURL?.deletingPathExtension().lastPathComponent ?? mediaURL?.deletingPathExtension().lastPathComponent ?? "openstudio"
+        Task {
+            do {
+                let outputs = try await ExportEngine.exportBatch(
+                    document: document,
+                    outputDirectory: directory,
+                    baseName: baseName,
+                    formats: [.mp4, .hevc]
+                ) { [weak self] progress in
+                    Task { @MainActor in self?.exportProgress = progress }
+                }
+                await MainActor.run {
+                    isExporting = false
+                    lastExportedURL = outputs.first
+                    let elapsed = max(0.01, Date().timeIntervalSince(exportStarted))
+                    statusMessage = String(format: "Batch exported %d files in %.1fs", outputs.count, elapsed)
+                    if let first = outputs.first {
+                        NSWorkspace.shared.activateFileViewerSelecting([first])
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    isExporting = false
+                    lastError = error.localizedDescription
+                }
+            }
+        }
     }
 
     func export() {

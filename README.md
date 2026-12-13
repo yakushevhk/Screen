@@ -1,0 +1,145 @@
+# Open Studio Native
+
+**Open-source native macOS screen recorder and polished video editor written in Swift/SwiftUI.**
+
+Open Studio Native is an independent, clean-room reconstruction of the Screen Studio-style workflow: capture a display/window/area with cursor and keyboard context, edit the timeline visually, add cinematic zooms/captions/camera layouts/privacy masks, then export or share the result.
+
+The implementation is original MIT-licensed code. It does **not** include or copy proprietary Screen Studio binaries, source code, assets, or project files.
+
+![Open Studio Native editor](assets/screenshots/editor-main.png)
+
+## Highlights
+
+- Native Swift/SwiftUI editor with a dark studio interface
+- Display, window and area recording through ScreenCaptureKit
+- Pause/resume/restart/cancel, countdown, markers and crash-resilient fragmented capture files
+- Floating recording controls with speaker notes/teleprompter
+- Cursor, click, scroll, keyboard and marker capture through a CGEvent tap
+- Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume and fades
+- Automatic zooms from clicks, dwell and pixel-level hover analysis
+- Camera overlay/fullscreen/split/hidden/person-cutout layouts
+- Vision face-aware camera framing and person segmentation
+- Whisper.cpp word-level transcription with native Speech fallback
+- Captions, transcript editing, filler removal, pause tightening and SRT export
+- Vision OCR screen-text search and sensitive-data masks
+- Music/voiceover tracks, waveform inspection, click sounds and FFmpeg audio enhancement
+- `.cube` LUT grading, device frames, procedural backgrounds, motion blur and click rings
+- MP4/H.264, HEVC, ProRes MOV, GIF and SRT export
+- Portable `.openstudio` project packages
+- Local-network sharing plus an optional self-hosted share/preset server
+- stdio MCP/agent automation with 108 tools
+
+## Screenshots
+
+| Empty editor | Window capture | Composition render |
+| --- | --- | --- |
+| ![Empty editor](assets/screenshots/editor-empty.png) | ![Window capture](assets/screenshots/window-capture-frame.png) | ![Composition render](assets/renders/composition-frame.png) |
+
+| Camera overlay | Split camera | LUT grading |
+| --- | --- | --- |
+| ![Camera overlay](assets/renders/camera-overlay-frame.png) | ![Split camera](assets/renders/camera-split-frame.png) | ![LUT grading](assets/renders/lut-frame.png) |
+
+## Requirements
+
+- macOS 14+
+- Xcode/Swift 6 command-line toolchain
+- Screen Recording permission for capture
+- Input Monitoring permission for cursor/keyboard events
+- Microphone/camera permissions for narration and presenter video
+- Optional: `ffmpeg`/`ffprobe` for GIF, silence detection and audio enhancement
+- Optional: `whisper-cli` for fully local open-source transcription fallback
+
+```bash
+brew install ffmpeg whisper-cpp
+```
+
+## Build and run
+
+```bash
+git clone https://github.com/yakushevhk/Screen.git
+cd Screen
+./build.sh
+open OpenStudioNative.app
+```
+
+The build signs the app with the local `OpenStudio Native Code Signing` identity when present, otherwise ad-hoc. A stable signing identity matters because macOS binds Screen Recording and Input Monitoring permissions to the app's code-signing identity.
+
+## Verify
+
+Run the reproducible smoke test:
+
+```bash
+python3 Scripts/smoke_test.py
+```
+
+It validates:
+
+- exact MCP surface coverage against the 78 originally discovered tool names
+- synthetic camera/audio transient synchronization
+- project package creation
+- timeline mutation/undo/redo
+- OCR search
+- playback frame capture
+- MP4 export
+- project archive creation
+- self-hosted share links and preset synchronization
+
+The current smoke output ends with `SMOKE TEST PASSED`. See [docs/verification.md](docs/verification.md) for the complete manual verification matrix.
+
+## MCP / agent automation
+
+Run the MCP server over stdio:
+
+```bash
+./OpenStudioNative.app/Contents/MacOS/OpenStudioNative --mcp
+```
+
+The server uses `Content-Length` JSON-RPC framing and exposes 108 tools, including exact-name coverage for all 78 tool names discovered in the original product analysis. It can create/edit/search/export projects, control recording, inspect playback, manage presets, transcribe media, scan sensitive content and run QA capture workflows.
+
+See [docs/mcp.md](docs/mcp.md) and [Scripts/mcp_client.py](Scripts/mcp_client.py).
+
+## Self-hosted sharing
+
+Open Studio Native can share files on the local network without any external service. For internet sharing or team preset synchronization, run the dependency-free self-hosted server:
+
+```bash
+python3 Scripts/share_server.py \
+  --host 0.0.0.0 \
+  --port 8787 \
+  --token "$OPENSTUDIO_SHARE_TOKEN"
+```
+
+Then configure the server URL in the Export inspector. The token is stored in macOS Keychain. For public internet use, place the server behind HTTPS/a reverse proxy.
+
+Details: [docs/sharing.md](docs/sharing.md).
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [MCP/agent interface](docs/mcp.md)
+- [Verification and parity matrix](docs/verification.md)
+- [Project package format](docs/project-format.md)
+- [Self-hosted sharing](docs/sharing.md)
+- [Reverse-engineering notes](docs/reverse-engineering.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+
+## Current limitations
+
+This is a broad functional reconstruction, not a byte-for-byte clone of a mature commercial product.
+
+- Camera/microphone recording is implemented but needs validation on physical hardware; the development VM exposes no camera/input-audio devices.
+- `.openstudio` is an open original package format, not binary-compatible with proprietary `.screenstudio` files.
+- Managed proprietary cloud accounts/team administration are not cloned; use the self-hosted share/preset server instead.
+- Pixel-level hover detection is approximate and does not semantically understand arbitrary application UI.
+- Electron-specific QA operations exist for MCP compatibility but intentionally report unsupported in native mode.
+- Stock visual assets, animation depth and inspector micro-interactions are simpler than the commercial product.
+
+## License
+
+[MIT](LICENSE)
+
+## Legal note
+
+Open Studio Native is an independent interoperability/research implementation. Screen Studio is a separate commercial product; this repository does not redistribute its binaries, proprietary code or assets.

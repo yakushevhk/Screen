@@ -1,0 +1,10 @@
+.DS_Store
+OpenStudioNative
+OpenStudioNative.app/
+*.openstudio/
+*.mov
+*.mp4
+*.gif
+*.zip
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,686 @@
+import Foundation
+import CoreMedia
+import CoreGraphics
+
+struct TimelineClip: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var mediaPath: String
+    var sourceStart: Double
+    var sourceEnd: Double
+    var speed: Double = 1
+    var volume: Double = 1
+    var muted: Bool = false
+    var fadeIn: Double = 0
+    var fadeOut: Double = 0
+
+    var sourceDuration: Double { max(0, sourceEnd - sourceStart) }
+    var playbackDuration: Double { speed > 0 ? sourceDuration / speed : sourceDuration }
+
+    enum CodingKeys: String, CodingKey {
+        case id, mediaPath, sourceStart, sourceEnd, speed, volume, muted, fadeIn, fadeOut
+    }
+
+    init(id: UUID = UUID(), mediaPath: String, sourceStart: Double, sourceEnd: Double, speed: Double = 1, volume: Double = 1, muted: Bool = false, fadeIn: Double = 0, fadeOut: Double = 0) {
+        self.id = id
+        self.mediaPath = mediaPath
+        self.sourceStart = sourceStart
+        self.sourceEnd = sourceEnd
+        self.speed = speed
+        self.volume = volume
+        self.muted = muted
+        self.fadeIn = fadeIn
+        self.fadeOut = fadeOut
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        mediaPath = try container.decode(String.self, forKey: .mediaPath)
+        sourceStart = try container.decodeIfPresent(Double.self, forKey: .sourceStart) ?? 0
+        sourceEnd = try container.decodeIfPresent(Double.self, forKey: .sourceEnd) ?? 0
+        speed = try container.decodeIfPresent(Double.self, forKey: .speed) ?? 1
+        volume = try container.decodeIfPresent(Double.self, forKey: .volume) ?? 1
+        muted = try container.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        fadeIn = try container.decodeIfPresent(Double.self, forKey: .fadeIn) ?? 0
+        fadeOut = try container.decodeIfPresent(Double.self, forKey: .fadeOut) ?? 0
+    }
+}
+
+struct ZoomSegment: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var scale: Double = 1.8
+    var centerX: Double = 0.5
+    var centerY: Double = 0.5
+
+
+    enum CodingKeys: String, CodingKey { case id, start, end, scale, centerX, centerY }
+
+    init(id: UUID = UUID(), start: Double, end: Double, scale: Double = 1.8, centerX: Double = 0.5, centerY: Double = 0.5) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.scale = scale
+        self.centerX = centerX
+        self.centerY = centerY
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try container.decodeIfPresent(Double.self, forKey: .start) ?? 0
+        end = try container.decodeIfPresent(Double.self, forKey: .end) ?? 0
+        scale = try container.decodeIfPresent(Double.self, forKey: .scale) ?? 1.8
+        centerX = try container.decodeIfPresent(Double.self, forKey: .centerX) ?? 0.5
+        centerY = try container.decodeIfPresent(Double.self, forKey: .centerY) ?? 0.5
+    }
+}
+
+enum CameraLayoutMode: String, Codable, Hashable, CaseIterable {
+    case overlay
+    case fullscreen
+    case cutout
+    case split
+    case hidden
+}
+
+enum CameraAnchor: String, Codable, Hashable, CaseIterable {
+    case bottomRight
+    case bottomLeft
+    case topRight
+    case topLeft
+    case center
+}
+
+enum CameraColorPreset: String, Codable, Hashable, CaseIterable {
+    case natural
+    case vivid
+    case warm
+    case cool
+    case mono
+}
+
+struct CameraLayout: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var mode: CameraLayoutMode = .overlay
+    var anchor: CameraAnchor = .bottomRight
+    var size: Double = 0.22
+    var cornerRadius: Double = 24
+    var opacity: Double = 1
+    var borderWidth: Double = 2
+    var colorPreset: CameraColorPreset = .natural
+
+    enum CodingKeys: String, CodingKey {
+        case id, start, end, mode, anchor, size, cornerRadius, opacity, borderWidth, colorPreset
+    }
+
+    init(start: Double, end: Double) {
+        self.start = start
+        self.end = end
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try container.decodeIfPresent(Double.self, forKey: .start) ?? 0
+        end = try container.decodeIfPresent(Double.self, forKey: .end) ?? 0
+        mode = try container.decodeIfPresent(CameraLayoutMode.self, forKey: .mode) ?? .overlay
+        anchor = try container.decodeIfPresent(CameraAnchor.self, forKey: .anchor) ?? .bottomRight
+        size = try container.decodeIfPresent(Double.self, forKey: .size) ?? 0.22
+        cornerRadius = try container.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 24
+        opacity = try container.decodeIfPresent(Double.self, forKey: .opacity) ?? 1
+        borderWidth = try container.decodeIfPresent(Double.self, forKey: .borderWidth) ?? 2
+        colorPreset = try container.decodeIfPresent(CameraColorPreset.self, forKey: .colorPreset) ?? .natural
+    }
+}
+
+enum CursorVisualStyle: String, Codable, Hashable, CaseIterable {
+    case arrow
+    case dot
+    case hand
+    case beam
+}
+
+struct CursorSegment: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var hidden: Bool = false
+    var scale: Double = 1
+    var rotation: Double = 0
+    var style: CursorVisualStyle = .arrow
+
+
+    enum CodingKeys: String, CodingKey { case id, start, end, hidden, scale, rotation, style }
+
+    init(id: UUID = UUID(), start: Double, end: Double, hidden: Bool = false, scale: Double = 1, rotation: Double = 0, style: CursorVisualStyle = .arrow) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.hidden = hidden
+        self.scale = scale
+        self.rotation = rotation
+        self.style = style
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try container.decodeIfPresent(Double.self, forKey: .start) ?? 0
+        end = try container.decodeIfPresent(Double.self, forKey: .end) ?? 0
+        hidden = try container.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+        scale = try container.decodeIfPresent(Double.self, forKey: .scale) ?? 1
+        rotation = try container.decodeIfPresent(Double.self, forKey: .rotation) ?? 0
+        style = try container.decodeIfPresent(CursorVisualStyle.self, forKey: .style) ?? .arrow
+    }
+}
+
+enum MaskKind: String, Codable, Hashable, CaseIterable {
+    case blur
+    case pixelate
+    case blackout
+}
+
+struct MaskSegment: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var x: Double = 0.4
+    var y: Double = 0.4
+    var width: Double = 0.2
+    var height: Double = 0.12
+    var kind: MaskKind = .blur
+    var strength: Double = 18
+
+
+    enum CodingKeys: String, CodingKey { case id, start, end, x, y, width, height, kind, strength }
+
+    init(id: UUID = UUID(), start: Double, end: Double, x: Double = 0.4, y: Double = 0.4, width: Double = 0.2, height: Double = 0.12, kind: MaskKind = .blur, strength: Double = 18) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.kind = kind
+        self.strength = strength
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try container.decodeIfPresent(Double.self, forKey: .start) ?? 0
+        end = try container.decodeIfPresent(Double.self, forKey: .end) ?? 0
+        x = try container.decodeIfPresent(Double.self, forKey: .x) ?? 0.4
+        y = try container.decodeIfPresent(Double.self, forKey: .y) ?? 0.4
+        width = try container.decodeIfPresent(Double.self, forKey: .width) ?? 0.2
+        height = try container.decodeIfPresent(Double.self, forKey: .height) ?? 0.12
+        kind = try container.decodeIfPresent(MaskKind.self, forKey: .kind) ?? .blur
+        strength = try container.decodeIfPresent(Double.self, forKey: .strength) ?? 18
+    }
+}
+
+struct CaptionSegment: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var text: String
+    var fontSize: Double = 44
+    var positionY: Double = 0.86
+
+
+    enum CodingKeys: String, CodingKey { case id, start, end, text, fontSize, positionY }
+
+    init(id: UUID = UUID(), start: Double, end: Double, text: String, fontSize: Double = 44, positionY: Double = 0.86) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.text = text
+        self.fontSize = fontSize
+        self.positionY = positionY
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try container.decodeIfPresent(Double.self, forKey: .start) ?? 0
+        end = try container.decodeIfPresent(Double.self, forKey: .end) ?? 0
+        text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
+        fontSize = try container.decodeIfPresent(Double.self, forKey: .fontSize) ?? 44
+        positionY = try container.decodeIfPresent(Double.self, forKey: .positionY) ?? 0.86
+    }
+}
+
+struct ShortcutOverlay: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var keys: String
+
+
+    enum CodingKeys: String, CodingKey { case id, start, end, keys }
+
+    init(id: UUID = UUID(), start: Double, end: Double, keys: String) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.keys = keys
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try container.decodeIfPresent(Double.self, forKey: .start) ?? 0
+        end = try container.decodeIfPresent(Double.self, forKey: .end) ?? 0
+        keys = try container.decodeIfPresent(String.self, forKey: .keys) ?? ""
+    }
+}
+
+enum AudioSegmentKind: String, Codable, Hashable, CaseIterable {
+    case recording
+    case microphone
+    case system
+    case music
+    case voiceover
+}
+
+struct AudioSegment: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var mediaPath: String
+    var sourceStart: Double
+    var sourceEnd: Double
+    var insertAt: Double
+    var speed: Double = 1
+    var volume: Double = 1
+    var kind: AudioSegmentKind = .music
+
+
+    enum CodingKeys: String, CodingKey { case id, mediaPath, sourceStart, sourceEnd, insertAt, speed, volume, kind }
+
+    init(id: UUID = UUID(), mediaPath: String, sourceStart: Double, sourceEnd: Double, insertAt: Double, speed: Double = 1, volume: Double = 1, kind: AudioSegmentKind = .music) {
+        self.id = id
+        self.mediaPath = mediaPath
+        self.sourceStart = sourceStart
+        self.sourceEnd = sourceEnd
+        self.insertAt = insertAt
+        self.speed = speed
+        self.volume = volume
+        self.kind = kind
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        mediaPath = try container.decode(String.self, forKey: .mediaPath)
+        sourceStart = try container.decodeIfPresent(Double.self, forKey: .sourceStart) ?? 0
+        sourceEnd = try container.decodeIfPresent(Double.self, forKey: .sourceEnd) ?? 0
+        insertAt = try container.decodeIfPresent(Double.self, forKey: .insertAt) ?? 0
+        speed = try container.decodeIfPresent(Double.self, forKey: .speed) ?? 1
+        volume = try container.decodeIfPresent(Double.self, forKey: .volume) ?? 1
+        kind = try container.decodeIfPresent(AudioSegmentKind.self, forKey: .kind) ?? .music
+    }
+}
+
+struct TranscriptWord: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var word: String
+    var start: Double
+    var end: Double
+    var confidence: Double = 1
+}
+
+enum InteractionEventType: String, Codable, Hashable {
+    case mouseMove
+    case mouseDown
+    case mouseUp
+    case click
+    case scroll
+    case keyDown
+    case marker
+}
+
+struct InteractionEvent: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var time: Double
+    var type: InteractionEventType
+    var x: Double = 0.5
+    var y: Double = 0.5
+    var keys: String?
+    var deltaX: Double = 0
+    var deltaY: Double = 0
+
+
+    enum CodingKeys: String, CodingKey { case id, time, type, x, y, keys, deltaX, deltaY }
+
+    init(id: UUID = UUID(), time: Double, type: InteractionEventType, x: Double = 0.5, y: Double = 0.5, keys: String? = nil, deltaX: Double = 0, deltaY: Double = 0) {
+        self.id = id
+        self.time = time
+        self.type = type
+        self.x = x
+        self.y = y
+        self.keys = keys
+        self.deltaX = deltaX
+        self.deltaY = deltaY
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        time = try container.decodeIfPresent(Double.self, forKey: .time) ?? 0
+        type = try container.decodeIfPresent(InteractionEventType.self, forKey: .type) ?? .mouseMove
+        x = try container.decodeIfPresent(Double.self, forKey: .x) ?? 0.5
+        y = try container.decodeIfPresent(Double.self, forKey: .y) ?? 0.5
+        keys = try container.decodeIfPresent(String.self, forKey: .keys)
+        deltaX = try container.decodeIfPresent(Double.self, forKey: .deltaX) ?? 0
+        deltaY = try container.decodeIfPresent(Double.self, forKey: .deltaY) ?? 0
+    }
+}
+
+struct ScreenTextMatch: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var time: Double
+    var text: String
+    var x: Double
+    var y: Double
+    var width: Double
+    var height: Double
+}
+
+struct ProjectSettings: Codable, Hashable {
+    var backgroundHex: String = "#101014"
+    var backgroundGradientHex: String = "#1D2240"
+    var backgroundStyle: BackgroundRenderStyle = .gradient
+    var backgroundImagePath: String?
+    var deviceFrame: DeviceFrameStyle = .none
+    var padding: Double = 72
+    var cornerRadius: Double = 28
+    var shadow: Double = 0.36
+    var microphoneEnabled: Bool = true
+    var microphoneDeviceID: String = ""
+    var cameraDeviceID: String = ""
+    var cameraEnabled: Bool = false
+    var cameraDelay: Double = 0
+    var systemAudioEnabled: Bool = true
+    var recordingMode: RecordingCaptureMode = .display
+    var recordingDisplayID: UInt32 = 0
+    var recordingWindowID: UInt32 = 0
+    var recordingAreaX: Double = 0
+    var recordingAreaY: Double = 0
+    var recordingAreaWidth: Double = 1
+    var recordingAreaHeight: Double = 1
+    var speakerNotes: String = ""
+    var speakerNotesShown: Bool = true
+    var recordingControlsShown: Bool = true
+    var recordingAreaCoverShown: Bool = true
+    var recordingCountdownSeconds: Int = 3
+    var colorLUTPath: String?
+    var hideDesktopContent: Bool = false
+    var hideAppWhileRecording: Bool = true
+    var cursorEnabled: Bool = true
+    var cursorSmoothing: Bool = true
+    var clickEffects: Bool = true
+    var clickSoundsEnabled: Bool = false
+    var keyboardOverlayEnabled: Bool = true
+    var enhanceAudio: Bool = false
+    var motionBlur: Bool = true
+    var captionsEnabled: Bool = false
+    var exportWidth: Double = 0
+    var exportHeight: Double = 0
+    var exportFrameRate: Double = 60
+    var exportCodec: String = "h264"
+    var exportQuality: String = "high"
+    var exportPreset: String = "studio-1080p"
+    var visualPreset: String = "studio-dark"
+
+    enum CodingKeys: String, CodingKey {
+        case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, padding, cornerRadius, shadow
+        case microphoneEnabled, microphoneDeviceID, cameraDeviceID, cameraEnabled, cameraDelay, systemAudioEnabled, recordingMode, recordingDisplayID, recordingWindowID
+        case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, colorLUTPath, hideDesktopContent, hideAppWhileRecording
+        case cursorEnabled, cursorSmoothing, clickEffects, clickSoundsEnabled, keyboardOverlayEnabled, enhanceAudio, motionBlur, captionsEnabled
+        case exportWidth, exportHeight, exportFrameRate, exportCodec, exportQuality, exportPreset, visualPreset
+    }
+
+    init() {
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        backgroundHex = try container.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#101014"
+        backgroundGradientHex = try container.decodeIfPresent(String.self, forKey: .backgroundGradientHex) ?? "#1D2240"
+        backgroundStyle = try container.decodeIfPresent(BackgroundRenderStyle.self, forKey: .backgroundStyle) ?? .gradient
+        backgroundImagePath = try container.decodeIfPresent(String.self, forKey: .backgroundImagePath)
+        deviceFrame = try container.decodeIfPresent(DeviceFrameStyle.self, forKey: .deviceFrame) ?? .none
+        padding = try container.decodeIfPresent(Double.self, forKey: .padding) ?? 72
+        cornerRadius = try container.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 28
+        shadow = try container.decodeIfPresent(Double.self, forKey: .shadow) ?? 0.36
+        microphoneEnabled = try container.decodeIfPresent(Bool.self, forKey: .microphoneEnabled) ?? true
+        microphoneDeviceID = try container.decodeIfPresent(String.self, forKey: .microphoneDeviceID) ?? ""
+        cameraDeviceID = try container.decodeIfPresent(String.self, forKey: .cameraDeviceID) ?? ""
+        cameraEnabled = try container.decodeIfPresent(Bool.self, forKey: .cameraEnabled) ?? false
+        cameraDelay = try container.decodeIfPresent(Double.self, forKey: .cameraDelay) ?? 0
+        systemAudioEnabled = try container.decodeIfPresent(Bool.self, forKey: .systemAudioEnabled) ?? true
+        recordingMode = try container.decodeIfPresent(RecordingCaptureMode.self, forKey: .recordingMode) ?? .display
+        recordingDisplayID = try container.decodeIfPresent(UInt32.self, forKey: .recordingDisplayID) ?? 0
+        recordingWindowID = try container.decodeIfPresent(UInt32.self, forKey: .recordingWindowID) ?? 0
+        recordingAreaX = try container.decodeIfPresent(Double.self, forKey: .recordingAreaX) ?? 0
+        recordingAreaY = try container.decodeIfPresent(Double.self, forKey: .recordingAreaY) ?? 0
+        recordingAreaWidth = try container.decodeIfPresent(Double.self, forKey: .recordingAreaWidth) ?? 1
+        recordingAreaHeight = try container.decodeIfPresent(Double.self, forKey: .recordingAreaHeight) ?? 1
+        speakerNotes = try container.decodeIfPresent(String.self, forKey: .speakerNotes) ?? ""
+        speakerNotesShown = try container.decodeIfPresent(Bool.self, forKey: .speakerNotesShown) ?? true
+        recordingControlsShown = try container.decodeIfPresent(Bool.self, forKey: .recordingControlsShown) ?? true
+        recordingAreaCoverShown = try container.decodeIfPresent(Bool.self, forKey: .recordingAreaCoverShown) ?? true
+        recordingCountdownSeconds = try container.decodeIfPresent(Int.self, forKey: .recordingCountdownSeconds) ?? 3
+        colorLUTPath = try container.decodeIfPresent(String.self, forKey: .colorLUTPath)
+        hideDesktopContent = try container.decodeIfPresent(Bool.self, forKey: .hideDesktopContent) ?? false
+        hideAppWhileRecording = try container.decodeIfPresent(Bool.self, forKey: .hideAppWhileRecording) ?? true
+        cursorEnabled = try container.decodeIfPresent(Bool.self, forKey: .cursorEnabled) ?? true
+        cursorSmoothing = try container.decodeIfPresent(Bool.self, forKey: .cursorSmoothing) ?? true
+        clickEffects = try container.decodeIfPresent(Bool.self, forKey: .clickEffects) ?? true
+        clickSoundsEnabled = try container.decodeIfPresent(Bool.self, forKey: .clickSoundsEnabled) ?? false
+        keyboardOverlayEnabled = try container.decodeIfPresent(Bool.self, forKey: .keyboardOverlayEnabled) ?? true
+        enhanceAudio = try container.decodeIfPresent(Bool.self, forKey: .enhanceAudio) ?? false
+        motionBlur = try container.decodeIfPresent(Bool.self, forKey: .motionBlur) ?? true
+        captionsEnabled = try container.decodeIfPresent(Bool.self, forKey: .captionsEnabled) ?? false
+        exportWidth = try container.decodeIfPresent(Double.self, forKey: .exportWidth) ?? 0
+        exportHeight = try container.decodeIfPresent(Double.self, forKey: .exportHeight) ?? 0
+        exportFrameRate = try container.decodeIfPresent(Double.self, forKey: .exportFrameRate) ?? 60
+        exportCodec = try container.decodeIfPresent(String.self, forKey: .exportCodec) ?? "h264"
+        exportQuality = try container.decodeIfPresent(String.self, forKey: .exportQuality) ?? "high"
+        exportPreset = try container.decodeIfPresent(String.self, forKey: .exportPreset) ?? "studio-1080p"
+        visualPreset = try container.decodeIfPresent(String.self, forKey: .visualPreset) ?? "studio-dark"
+    }
+}
+
+struct ProjectDocument: Codable {
+    var version: Int = 2
+    var mediaPath: String?
+    var trimStart: Double?
+    var trimEnd: Double?
+    var clips: [TimelineClip]
+    var zooms: [ZoomSegment]
+    var cameraLayouts: [CameraLayout]
+    var masks: [MaskSegment]
+    var captions: [CaptionSegment]
+    var shortcuts: [ShortcutOverlay]
+    var cursorSegments: [CursorSegment]
+    var audioSegments: [AudioSegment]
+    var transcript: [TranscriptWord]
+    var interactionEvents: [InteractionEvent]
+    var settings: ProjectSettings
+
+    init(
+        version: Int = 2,
+        mediaPath: String? = nil,
+        trimStart: Double? = nil,
+        trimEnd: Double? = nil,
+        clips: [TimelineClip] = [],
+        zooms: [ZoomSegment] = [],
+        cameraLayouts: [CameraLayout] = [],
+        masks: [MaskSegment] = [],
+        captions: [CaptionSegment] = [],
+        shortcuts: [ShortcutOverlay] = [],
+        cursorSegments: [CursorSegment] = [],
+        audioSegments: [AudioSegment] = [],
+        transcript: [TranscriptWord] = [],
+        interactionEvents: [InteractionEvent] = [],
+        settings: ProjectSettings = ProjectSettings()
+    ) {
+        self.version = version
+        self.mediaPath = mediaPath
+        self.trimStart = trimStart
+        self.trimEnd = trimEnd
+        self.clips = clips
+        self.zooms = zooms
+        self.cameraLayouts = cameraLayouts
+        self.masks = masks
+        self.captions = captions
+        self.shortcuts = shortcuts
+        self.cursorSegments = cursorSegments
+        self.audioSegments = audioSegments
+        self.transcript = transcript
+        self.interactionEvents = interactionEvents
+        self.settings = settings
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case version, mediaPath, trimStart, trimEnd, clips, zooms, cameraLayouts, masks, captions, shortcuts, cursorSegments, audioSegments, transcript, interactionEvents, settings
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        mediaPath = try container.decodeIfPresent(String.self, forKey: .mediaPath)
+        trimStart = try container.decodeIfPresent(Double.self, forKey: .trimStart)
+        trimEnd = try container.decodeIfPresent(Double.self, forKey: .trimEnd)
+        clips = try container.decodeIfPresent([TimelineClip].self, forKey: .clips) ?? []
+        zooms = try container.decodeIfPresent([ZoomSegment].self, forKey: .zooms) ?? []
+        cameraLayouts = try container.decodeIfPresent([CameraLayout].self, forKey: .cameraLayouts) ?? []
+        masks = try container.decodeIfPresent([MaskSegment].self, forKey: .masks) ?? []
+        captions = try container.decodeIfPresent([CaptionSegment].self, forKey: .captions) ?? []
+        shortcuts = try container.decodeIfPresent([ShortcutOverlay].self, forKey: .shortcuts) ?? []
+        cursorSegments = try container.decodeIfPresent([CursorSegment].self, forKey: .cursorSegments) ?? []
+        audioSegments = try container.decodeIfPresent([AudioSegment].self, forKey: .audioSegments) ?? []
+        transcript = try container.decodeIfPresent([TranscriptWord].self, forKey: .transcript) ?? []
+        interactionEvents = try container.decodeIfPresent([InteractionEvent].self, forKey: .interactionEvents) ?? []
+        settings = try container.decodeIfPresent(ProjectSettings.self, forKey: .settings) ?? ProjectSettings()
+
+        if clips.isEmpty, let mediaPath {
+            clips = [TimelineClip(mediaPath: mediaPath, sourceStart: trimStart ?? 0, sourceEnd: trimEnd ?? 0)]
+        }
+    }
+}
+
+struct ClipPlaybackRange: Hashable {
+    var clip: TimelineClip
+    var start: Double
+    var end: Double
+}
+
+enum TimelineMapper {
+    static func ranges(for clips: [TimelineClip]) -> [ClipPlaybackRange] {
+        var cursor = 0.0
+        return clips.map { clip in
+            let range = ClipPlaybackRange(clip: clip, start: cursor, end: cursor + clip.playbackDuration)
+            cursor += clip.playbackDuration
+            return range
+        }
+    }
+
+    static func duration(for clips: [TimelineClip]) -> Double {
+        clips.reduce(0) { $0 + $1.playbackDuration }
+    }
+
+    static func sourceTime(at playbackTime: Double, in clips: [TimelineClip]) -> (clip: TimelineClip, sourceTime: Double)? {
+        for range in ranges(for: clips) where playbackTime >= range.start && playbackTime <= range.end {
+            let clipTime = max(0, playbackTime - range.start)
+            return (range.clip, range.clip.sourceStart + clipTime * range.clip.speed)
+        }
+        guard let last = clips.last, playbackTime >= 0 else { return nil }
+        return (last, last.sourceEnd)
+    }
+
+    static func playbackTime(forSourceTime sourceTime: Double, clipID: UUID, in clips: [TimelineClip]) -> Double? {
+        for range in ranges(for: clips) where range.clip.id == clipID {
+            guard sourceTime >= range.clip.sourceStart && sourceTime <= range.clip.sourceEnd, range.clip.speed > 0 else { continue }
+            return range.start + (sourceTime - range.clip.sourceStart) / range.clip.speed
+        }
+        return nil
+    }
+
+    static func playbackTime(forSourceTime sourceTime: Double, in clips: [TimelineClip]) -> Double? {
+        for range in ranges(for: clips) {
+            guard sourceTime >= range.clip.sourceStart && sourceTime <= range.clip.sourceEnd, range.clip.speed > 0 else { continue }
+            return range.start + (sourceTime - range.clip.sourceStart) / range.clip.speed
+        }
+        return nil
+    }
+}
+
+enum DeviceFrameStyle: String, Codable, Hashable, CaseIterable {
+    case none
+    case browser
+    case macBook
+    case iPhone
+}
+
+enum BackgroundRenderStyle: String, Codable, Hashable, CaseIterable {
+    case gradient
+    case solid
+    case grid
+    case aurora
+    case sunset
+    case ocean
+    case mesh
+}
+
+enum RecordingCaptureMode: String, Codable, Hashable, CaseIterable {
+    case display
+    case window
+    case area
+}
+
+struct CapturableDeviceInfo: Identifiable, Hashable {
+    var id: String
+    var name: String
+    var mediaType: String
+}
+
+struct CapturableDisplayInfo: Identifiable, Hashable {
+    var id: UInt32
+    var name: String
+    var width: Int
+    var height: Int
+}
+
+struct CapturableWindowInfo: Identifiable, Hashable {
+    var id: CGWindowID
+    var title: String
+    var ownerName: String
+    var x: Double = 0
+    var y: Double = 0
+    var width: Double = 1
+    var height: Double = 1
+}
+
+enum StudioError: LocalizedError {
+    case noDisplay
+    case noVideoTrack
+    case exportFailed(String)
+    case recorderFailed(String)
+    case invalidProject(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .noDisplay: return "No capture display is available."
+        case .noVideoTrack: return "The selected file does not contain a video track."
+        case .exportFailed(let message): return message
+        case .recorderFailed(let message): return message
+        case .invalidProject(let message): return message
+        }
+    }
+}

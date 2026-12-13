@@ -1,0 +1,79 @@
+# Verification and parity matrix
+
+## Reproducible smoke test
+
+```bash
+python3 Scripts/smoke_test.py
+```
+
+Current validation coverage:
+
+```text
+mcp-surface ok (108 tools, 0 missing of 78)
+camera-sync ok (audiovisual-transient)
+project-package ok
+timeline-mutations ok
+ocr-search ok
+playback-frame ok
+export ok
+project-archive ok
+self-hosted-share/preset-sync ok
+SMOKE TEST PASSED
+```
+
+## Manual verification performed during development
+
+| Area | Result |
+| --- | --- |
+| Optimized build | passes |
+| Display capture | valid H.264 video; system audio AAC verified |
+| Window capture | valid capture at target window dimensions |
+| Area capture | valid cropped capture dimensions |
+| Pause/resume | paused wall time excluded from output |
+| Crash recovery | killed capture process leaves readable fragmented media |
+| Floating controls/editor exclusion | controls/editor absent from captured frame |
+| Interaction capture | mouse/key/marker events captured through CGEvent tap in MCP/UI harness tests |
+| End-to-end MCP | record → project → export succeeds |
+| Camera composition | synthetic second-video-track overlay/split/cutout exports succeed |
+| Camera sync | synthetic clap/flash transient detection produces expected sub-second offset |
+| Transcription | whisper.cpp produces word-level English transcript and SRT |
+| OCR | timestamp/text search finds matching frames |
+| LUT | `.cube` grading visibly changes exported video content |
+| Packages | media/metadata/thumbnail/interactions/LUT assets round-trip |
+| GIF/MP4/MOV/SRT | export paths exercised |
+| Sharing | local HTTP and token-authenticated self-hosted upload/download verified |
+
+## Feature parity matrix
+
+| Product area | Status |
+| --- | --- |
+| Display/window/area capture | implemented and locally verified |
+| Camera/microphone capture | implemented; needs physical-hardware validation |
+| System audio | implemented and verified |
+| Pause/resume/restart/cancel/recovery | implemented and verified |
+| Countdown/teleprompter/floating controls | implemented |
+| Hide editor/Dock icon/desktop content | implemented |
+| Multi-clip editing/speed/volume/fades | implemented |
+| Cursor capture/smoothing/click rings/styles | implemented |
+| Automatic zooms | implemented with interaction + dwell + pixel-hover analysis |
+| Camera overlay/fullscreen/split/cutout | implemented; synthetic render verified |
+| Face-aware camera framing | implemented through Vision |
+| Lip-sync delay | audiovisual transient detection + track-start fallback |
+| Transcription/captions/SRT | implemented; word-level Whisper path verified |
+| OCR/privacy masks | implemented and smoke-tested |
+| Audio mix/voiceover/music/enhancement | implemented; hardware input pending validation |
+| MP4/HEVC/ProRes/GIF/SRT | implemented |
+| Device frames/backgrounds/LUTs/presets | implemented |
+| Package/archive/copy | implemented and smoke-tested |
+| Local/self-hosted share links | implemented and smoke-tested |
+| Team/custom presets | local + self-hosted sync implemented |
+| MCP exact-name surface | 78/78 represented; 108 total tools |
+
+## Honest limitations
+
+1. The VM used for development exposes no camera or microphone input devices, so those hardware paths need validation on a physical Mac.
+2. Managed proprietary cloud accounts/team administration are outside scope; the replacement is self-hosted.
+3. `.openstudio` does not import proprietary `.screenstudio` binary packages.
+4. Pixel-hover detection is heuristic rather than semantic UI understanding.
+5. Electron DOM QA operations cannot apply to a native app.
+6. Commercial-level animation/preset/stock-asset polish requires further design iteration.

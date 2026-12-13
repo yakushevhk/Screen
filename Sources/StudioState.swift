@@ -1,0 +1,1676 @@
+import SwiftUI
+import AVFoundation
+import AppKit
+import ScreenCaptureKit
+
+@MainActor
+final class StudioState: ObservableObject {
+    let player = AVPlayer()
+
+    @Published var mediaURL: URL?
+    @Published var sourceDuration: Double = 0
+    @Published var duration: Double = 0
+    @Published var currentTime: Double = 0
+    @Published var clips: [TimelineClip] = []
+    @Published var zooms: [ZoomSegment] = []
+    @Published var cameraLayouts: [CameraLayout] = []
+    @Published var masks: [MaskSegment] = []
+    @Published var captions: [CaptionSegment] = []
+    @Published var shortcuts: [ShortcutOverlay] = []
+    @Published var cursorSegments: [CursorSegment] = []
+    @Published var audioSegments: [AudioSegment] = []
+    @Published var transcript: [TranscriptWord] = []
+    @Published var interactionEvents: [InteractionEvent] = []
+    @Published var settings = ProjectSettings()
+    @Published var selectedClipID: UUID?
+    @Published var exportFormat: StudioExportFormat = .mp4
+    @Published var projectURL: URL?
+    @Published var isRecording = false
+    @Published var isRecordingPaused = false
+    @Published var recordingStartedAt: Date?
+    @Published var recordingCountdownRemaining = 0
+    @Published var isPreparingRecording = false
+    @Published var isPlaying = false
+    @Published var isExporting = false
+    @Published var isTranscribing = false
+    @Published var isRecordingVoiceover = false
+    @Published var isScanningSensitive = false
+    @Published var sensitiveCustomPhrases = ""
+    @Published var screenTextMatches: [ScreenTextMatch] = []
+    @Published var screenSearchQuery = ""
+    @Published var isSearchingScreenText = false
+    @Published var availableWindows: [CapturableWindowInfo] = []
+    @Published var availableMicrophones: [CapturableDeviceInfo] = []
+    @Published var availableCameras: [CapturableDeviceInfo] = []
+    @Published var availableDisplays: [CapturableDisplayInfo] = []
+    @Published var waveformSamples: [Float] = []
+    @Published var canUndo = false
+    @Published var canRedo = false
+    @Published var recoverableRecordingURL: URL?
+    @Published var lastExportedURL: URL?
+    @Published var localShareLink: String?
+    @Published var shareServerURL: String = UserDefaults.standard.string(forKey: "shareServerURL") ?? ""
+    @Published var shareServerTokenConfigured = KeychainStore.secret(account: "shareServerToken")?.isEmpty == false
+    @Published var showQuickExport = false
+    @Published var recentProjectPaths: [String] = []
+    @Published var customPresetNames: [String] = []
+    @Published var exportProgress: Double = 0
+    @Published var statusMessage = "Import a recording or capture your screen."
+    @Published var lastError: String?
+
+    private let recorder = ScreenRecorder()
+    private let interactionRecorder = InteractionRecorder()
+    private var cancelRecordingPreparation = false
+    private let voiceoverRecorder = VoiceoverRecorder()
+    private var timeObserver: Any?
+    private var compositionGeneration = 0
+    private var waveformMediaPath: String?
+    private var undoStack: [ProjectDocument] = []
+    private var redoStack: [ProjectDocument] = []
+    private var localHotkeyMonitor: Any?
+    private var globalHotkeyMonitor: Any?
+
+    init() {
+        recentProjectPaths = UserDefaults.standard.stringArray(forKey: "recentProjectPaths") ?? []
+        customPresetNames = ((try? PresetStore.load()) ?? [:]).keys.sorted()
+        detectRecoverableRecording()
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main) { [weak self] time in
+            Task { @MainActor in
+                self?.currentTime = time.seconds.isFinite ? time.seconds : 0
+            }
+        }
+        localHotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.handleRecordingHotkey(event) || self.handleEditingHotkey(event) else { return event }
+            return nil
+        }
+        globalHotkeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return }
+            Task { @MainActor in _ = self.handleRecordingHotkey(event) }
+        }
+        refreshRecordingInputs()
+    }
+
+    deinit {
+        if let timeObserver {
+            player.removeTimeObserver(timeObserver)
+        }
+        if let localHotkeyMonitor {
+            NSEvent.removeMonitor(localHotkeyMonitor)
+        }
+        if let globalHotkeyMonitor {
+            NSEvent.removeMonitor(globalHotkeyMonitor)
+        }
+    }
+
+    private func handleEditingHotkey(_ event: NSEvent) -> Bool {
+        guard canEdit, !isRecording, !isPreparingRecording else { return false }
+        if event.window?.firstResponder is NSTextView || event.window?.firstResponder is NSTextField {
+            return false
+        }
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if event.keyCode == 49, modifiers.isEmpty {
+            togglePlayback()
+            return true
+        }
+        if event.keyCode == 6, modifiers == [.command] {
+            undo()
+            return true
+        }
+        if event.keyCode == 6, modifiers == [.command, .shift] {
+            redo()
+            return true
+        }
+        if event.keyCode == 51, modifiers.isEmpty, let selectedClipID {
+            deleteClip(selectedClipID)
+            return true
+        }
+        if event.keyCode == 123, modifiers.isEmpty || modifiers == [.shift] {
+            seek(max(0, currentTime - (modifiers.contains(.shift) ? 1 : 1.0 / 30.0)))
+            return true
+        }
+        if event.keyCode == 124, modifiers.isEmpty || modifiers == [.shift] {
+            seek(min(duration, currentTime + (modifiers.contains(.shift) ? 1 : 1.0 / 30.0)))
+            return true
+        }
+        if event.keyCode == 1, modifiers == [.command] {
+            splitClipAtPlayhead()
+            return true
+        }
+        return false
+    }
+
+    private func handleRecordingHotkey(_ event: NSEvent) -> Bool {
+        guard isRecording else { return false }
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if event.keyCode == 49, modifiers == [.option] {
+            toggleRecordingPause()
+            return true
+        }
+        if event.keyCode == 46, modifiers == [.command, .shift] {
+            addRecordingMarker()
+            return true
+        }
+        if event.keyCode == 47, modifiers == [.command, .shift] {
+            toggleRecording()
+            return true
+        }
+        return false
+    }
+
+    var canEdit: Bool { !clips.isEmpty && duration > 0 }
+    var selectedDuration: Double { duration }
+    var trimStart: Double {
+        clips.first?.sourceStart ?? 0
+    }
+    var trimEnd: Double {
+        clips.first?.sourceEnd ?? duration
+    }
+
+    func currentDocument() -> ProjectDocument {
+        ProjectDocument(
+            version: 2,
+            mediaPath: mediaURL?.path,
+            trimStart: clips.first?.sourceStart,
+            trimEnd: clips.first?.sourceEnd,
+            clips: clips,
+            zooms: zooms,
+            cameraLayouts: cameraLayouts,
+            masks: masks,
+            captions: captions,
+            shortcuts: shortcuts,
+            cursorSegments: cursorSegments,
+            audioSegments: audioSegments,
+            transcript: transcript,
+            interactionEvents: interactionEvents,
+            settings: settings
+        )
+    }
+
+    func importMedia() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie, .video, .quickTimeMovie, .mpeg4Movie]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK else { return }
+        let urls = panel.urls
+        if urls.count <= 1, let url = urls.first {
+            loadMedia(url)
+        } else if !urls.isEmpty {
+            loadMediaSequence(urls)
+        }
+    }
+
+    func appendMedia() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie, .video, .quickTimeMovie, .mpeg4Movie]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        appendMediaFiles(panel.urls)
+    }
+
+    private func appendMediaFiles(_ urls: [URL]) {
+        checkpoint()
+        statusMessage = "Adding \(urls.count) clip\(urls.count == 1 ? "" : "s")…"
+        Task {
+            var additions: [TimelineClip] = []
+            for url in urls {
+                let asset = AVURLAsset(url: url)
+                let seconds = (try? await asset.load(.duration).seconds) ?? 0
+                guard seconds.isFinite, seconds > 0 else { continue }
+                additions.append(TimelineClip(mediaPath: url.path, sourceStart: 0, sourceEnd: seconds))
+            }
+            await MainActor.run {
+                clips.append(contentsOf: additions)
+                selectedClipID = additions.first?.id ?? selectedClipID
+                sourceDuration = max(sourceDuration, additions.map(\.sourceEnd).max() ?? 0)
+                statusMessage = additions.isEmpty ? "No readable video clips selected." : "Added \(additions.count) clip\(additions.count == 1 ? "" : "s")."
+                refreshComposition(preserveTime: true)
+            }
+        }
+    }
+
+    private func loadMediaSequence(_ urls: [URL]) {
+        statusMessage = "Loading \(urls.count) clips…"
+        Task {
+            var newClips: [TimelineClip] = []
+            for url in urls {
+                let asset = AVURLAsset(url: url)
+                let seconds = (try? await asset.load(.duration).seconds) ?? 0
+                guard seconds.isFinite, seconds > 0 else { continue }
+                newClips.append(TimelineClip(mediaPath: url.path, sourceStart: 0, sourceEnd: seconds))
+            }
+            await MainActor.run {
+                guard let first = urls.first, !newClips.isEmpty else {
+                    lastError = "No readable video clips selected."
+                    return
+                }
+                mediaURL = first
+                projectURL = nil
+                sourceDuration = newClips.map(\.sourceEnd).max() ?? 0
+                clips = newClips
+                selectedClipID = newClips.first?.id
+                zooms = []
+                cameraLayouts = []
+                masks = []
+                captions = []
+                shortcuts = []
+                cursorSegments = []
+                audioSegments = []
+                transcript = []
+                interactionEvents = []
+                statusMessage = "\(newClips.count) clips"
+                refreshComposition(preserveTime: false)
+            }
+        }
+    }
+
+    func loadMedia(_ url: URL, recordedInteractionEvents: [InteractionEvent] = []) {
+        mediaURL = url
+        projectURL = nil
+        statusMessage = "Loading \(url.lastPathComponent)…"
+        Task {
+            do {
+                let asset = AVURLAsset(url: url)
+                let assetDuration = try await asset.load(.duration).seconds
+                let seconds = assetDuration.isFinite ? assetDuration : 0
+                let videoTracks = try await asset.loadTracks(withMediaType: .video)
+                await MainActor.run {
+                    sourceDuration = seconds
+                    let clip = TimelineClip(mediaPath: url.path, sourceStart: 0, sourceEnd: max(0.05, seconds))
+                    clips = [clip]
+                    selectedClipID = clip.id
+                    zooms = []
+                    cameraLayouts = []
+                    masks = []
+                    captions = []
+                    shortcuts = []
+                    cursorSegments = []
+                    audioSegments = []
+                    transcript = []
+                    interactionEvents = recordedInteractionEvents
+                    if !recordedInteractionEvents.isEmpty {
+                        cursorSegments = [CursorSegment(start: 0, end: max(0.05, seconds))]
+                        shortcuts = recordedInteractionEvents.compactMap { event in
+                            guard event.type == .keyDown, let keys = event.keys, !keys.isEmpty else { return nil }
+                            return ShortcutOverlay(start: max(0, event.time - 0.08), end: min(seconds, event.time + 1.15), keys: keys)
+                        }
+                    }
+                    if videoTracks.count > 1 {
+                        settings.cameraEnabled = true
+                        cameraLayouts = [CameraLayout(start: 0, end: max(0.05, seconds))]
+                    }
+                    if seconds > 2 {
+                        zooms = [ZoomSegment(start: min(1, seconds * 0.15), end: min(seconds * 0.55, 5), scale: 1.7)]
+                    }
+                    statusMessage = url.lastPathComponent
+                    refreshComposition(preserveTime: false)
+                }
+            } catch {
+                await MainActor.run { lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    func apply(document: ProjectDocument, projectURL: URL?) {
+        mediaURL = document.clips.first.flatMap { URL(fileURLWithPath: $0.mediaPath) } ?? document.mediaPath.map { URL(fileURLWithPath: $0) }
+        clips = document.clips
+        zooms = document.zooms
+        cameraLayouts = document.cameraLayouts
+        masks = document.masks
+        captions = document.captions
+        shortcuts = document.shortcuts
+        cursorSegments = document.cursorSegments
+        audioSegments = document.audioSegments
+        transcript = document.transcript
+        interactionEvents = document.interactionEvents
+        settings = document.settings
+        selectedClipID = clips.first?.id
+        self.projectURL = projectURL
+        sourceDuration = clips.map(\.sourceEnd).max() ?? 0
+        statusMessage = projectURL?.lastPathComponent ?? mediaURL?.lastPathComponent ?? "Project opened"
+        refreshComposition(preserveTime: false)
+    }
+
+    func refreshComposition(preserveTime: Bool = true) {
+        guard !clips.isEmpty else {
+            player.replaceCurrentItem(with: nil)
+            duration = 0
+            return
+        }
+        analyzeWaveformIfNeeded()
+        compositionGeneration += 1
+        let generation = compositionGeneration
+        let rememberedTime = preserveTime ? currentTime : 0
+        let document = currentDocument()
+        Task {
+            do {
+                let composition = try await CompositionEngine.compose(document: document)
+                await MainActor.run {
+                    guard generation == compositionGeneration else { return }
+                    let item = AVPlayerItem(asset: composition.asset)
+                    item.videoComposition = composition.videoComposition
+                    item.audioMix = composition.audioMix
+                    player.replaceCurrentItem(with: item)
+                    duration = composition.duration
+                    if rememberedTime > 0 {
+                        seek(min(rememberedTime, max(0, composition.duration - 0.05)))
+                    }
+                }
+            } catch {
+                await MainActor.run { lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    private func analyzeWaveformIfNeeded() {
+        guard let mediaURL, waveformMediaPath != mediaURL.path else { return }
+        waveformMediaPath = mediaURL.path
+        waveformSamples = []
+        Task {
+            do {
+                let samples = try await WaveformAnalyzer.analyze(url: mediaURL)
+                await MainActor.run {
+                    if self.waveformMediaPath == mediaURL.path {
+                        self.waveformSamples = samples
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    if self.waveformMediaPath == mediaURL.path {
+                        self.waveformSamples = []
+                    }
+                }
+            }
+        }
+    }
+
+    func togglePlayback() {
+        if isPlaying {
+            player.pause()
+            isPlaying = false
+        } else {
+            player.play()
+            isPlaying = true
+        }
+    }
+
+    func seek(_ seconds: Double) {
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        currentTime = seconds
+    }
+
+    func selectRecordingArea() {
+        AreaSelector.select(showCover: settings.recordingAreaCoverShown) { rect in
+            Task { @MainActor in
+                guard let rect else {
+                    self.statusMessage = "Area selection canceled."
+                    return
+                }
+                self.settings.recordingMode = .area
+                self.settings.recordingAreaX = Double(rect.minX)
+                self.settings.recordingAreaY = Double(rect.minY)
+                self.settings.recordingAreaWidth = Double(rect.width)
+                self.settings.recordingAreaHeight = Double(rect.height)
+                self.statusMessage = "Recording area selected."
+            }
+        }
+    }
+
+    private func fetchCapturableWindows() async throws -> [CapturableWindowInfo] {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let ownBundle = Bundle.main.bundleIdentifier
+        let displayBounds = CGDisplayBounds(CGMainDisplayID())
+        return content.windows.compactMap { window in
+            guard window.owningApplication?.bundleIdentifier != ownBundle else { return nil }
+            let title = window.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let owner = window.owningApplication?.applicationName ?? "Window"
+            guard !title.isEmpty || !owner.isEmpty else { return nil }
+            return CapturableWindowInfo(
+                id: window.windowID,
+                title: title.isEmpty ? owner : title,
+                ownerName: owner,
+                x: Double((window.frame.minX - displayBounds.minX) / displayBounds.width),
+                y: Double((window.frame.minY - displayBounds.minY) / displayBounds.height),
+                width: Double(window.frame.width / displayBounds.width),
+                height: Double(window.frame.height / displayBounds.height)
+            )
+        }
+    }
+
+    private func fetchCapturableDisplays() async throws -> [CapturableDisplayInfo] {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        return content.displays.map { display in
+            CapturableDisplayInfo(id: display.displayID, name: "Display \(display.displayID)", width: display.width, height: display.height)
+        }
+    }
+
+    private func fetchCaptureDevices() -> (microphones: [CapturableDeviceInfo], cameras: [CapturableDeviceInfo]) {
+        let audioSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInMicrophone, .externalUnknown], mediaType: .audio, position: .unspecified)
+        let videoSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .continuityCamera, .externalUnknown], mediaType: .video, position: .unspecified)
+        return (
+            audioSession.devices.map { CapturableDeviceInfo(id: $0.uniqueID, name: $0.localizedName, mediaType: "audio") },
+            videoSession.devices.map { CapturableDeviceInfo(id: $0.uniqueID, name: $0.localizedName, mediaType: "video") }
+        )
+    }
+
+    func refreshRecordingInputs() {
+        let devices = fetchCaptureDevices()
+        availableMicrophones = devices.microphones
+        availableCameras = devices.cameras
+        Task {
+            do {
+                let windows = try await fetchCapturableWindows()
+                let displays = try await fetchCapturableDisplays()
+                await MainActor.run {
+                    availableWindows = windows
+                    availableDisplays = displays
+                    if settings.recordingDisplayID == 0, let first = displays.first {
+                        settings.recordingDisplayID = first.id
+                    }
+                    if settings.recordingWindowID == 0, let first = windows.first {
+                        settings.recordingWindowID = first.id
+                    }
+                    statusMessage = "Found \(windows.count) capturable windows."
+                }
+            } catch {
+                await MainActor.run { lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    func makeCameraPreviewLayer() -> AVCaptureVideoPreviewLayer? {
+        recorder.makeCameraPreviewLayer()
+    }
+
+    private func setDockHiddenDuringRecording(_ hidden: Bool) {
+        NSApplication.shared.setActivationPolicy(hidden ? .accessory : .regular)
+        if !hidden {
+            NSApplication.shared.activate(ignoringOtherApps: true)
+        }
+    }
+
+    func toggleRecording() {
+        Task {
+            if isPreparingRecording {
+                cancelRecordingPreparation = true
+                return
+            }
+            if isRecording {
+                do {
+                    let interactionStartTime = interactionRecorder.startTimestamp
+                    let url = try await recorder.stop()
+                    var recordedEvents = interactionRecorder.stop()
+                    if let captureStart = recorder.captureStartUptime, captureStart > interactionStartTime {
+                        let offset = captureStart - interactionStartTime
+                        recordedEvents = recordedEvents.map { event in
+                            var copy = event
+                            copy.time = max(0, event.time - offset)
+                            return copy
+                        }
+                    }
+                    isRecording = false
+                    isRecordingPaused = false
+                    recordingStartedAt = nil
+                    recordingCountdownRemaining = 0
+                    RecordingControlPanelController.shared.hide()
+                    setDockHiddenDuringRecording(false)
+                    clearRecoveryMetadata()
+                    statusMessage = "Recording captured."
+                    showQuickExport = true
+                    loadMedia(url, recordedInteractionEvents: normalizeRecordedInteractions(recordedEvents))
+                } catch {
+                    isRecording = false
+                    RecordingControlPanelController.shared.hide()
+                    setDockHiddenDuringRecording(false)
+                    lastError = error.localizedDescription
+                }
+            } else {
+                do {
+                    if settings.recordingMode == .window {
+                        if let windows = try? await fetchCapturableWindows(), !windows.isEmpty {
+                            availableWindows = windows
+                            if settings.recordingWindowID == 0, let first = windows.first {
+                                settings.recordingWindowID = first.id
+                            }
+                        }
+                    }
+                    isPreparingRecording = true
+                    cancelRecordingPreparation = false
+                    if settings.recordingControlsShown || (settings.speakerNotesShown && !settings.speakerNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                        RecordingControlPanelController.shared.show(state: self, hideEditor: settings.hideAppWhileRecording)
+                    } else if settings.hideAppWhileRecording {
+                        RecordingControlPanelController.shared.hideEditorOnly()
+                    }
+                    if settings.recordingCountdownSeconds > 0 {
+                        for remaining in stride(from: settings.recordingCountdownSeconds, through: 1, by: -1) {
+                            if cancelRecordingPreparation { break }
+                            recordingCountdownRemaining = remaining
+                            try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        }
+                        recordingCountdownRemaining = 0
+                    }
+                    guard !cancelRecordingPreparation else {
+                        isPreparingRecording = false
+                        RecordingControlPanelController.shared.hide()
+                        return
+                    }
+                    isPreparingRecording = false
+                    let interactionCaptureStarted = interactionRecorder.start()
+                    try? await Task.sleep(nanoseconds: 150_000_000)
+                    do {
+                        try await recorder.start(
+                            recordMicrophone: settings.microphoneEnabled,
+                            recordCamera: settings.cameraEnabled,
+                            recordSystemAudio: settings.systemAudioEnabled,
+                            mode: settings.recordingMode,
+                            displayID: settings.recordingDisplayID,
+                            windowID: settings.recordingWindowID,
+                            area: CGRect(x: settings.recordingAreaX, y: settings.recordingAreaY, width: settings.recordingAreaWidth, height: settings.recordingAreaHeight),
+                            showSystemCursor: !(settings.cursorEnabled && interactionCaptureStarted),
+                            hideDesktopContent: settings.hideDesktopContent,
+                            microphoneDeviceID: settings.microphoneDeviceID.isEmpty ? nil : settings.microphoneDeviceID,
+                            cameraDeviceID: settings.cameraDeviceID.isEmpty ? nil : settings.cameraDeviceID
+                        )
+                    } catch {
+                        _ = interactionRecorder.stop()
+                        throw error
+                    }
+                    if let recordingURL = recorder.currentOutputURL {
+                        writeRecoveryMetadata(for: recordingURL)
+                    }
+                    isRecording = true
+                    isRecordingPaused = false
+                    recordingStartedAt = Date()
+                    setDockHiddenDuringRecording(true)
+                    statusMessage = interactionCaptureStarted ? "Recording screen and interactions…" : "Recording screen… Input Monitoring permission is needed for cursor/keyboard events."
+                } catch {
+                    isPreparingRecording = false
+                    recordingCountdownRemaining = 0
+                    RecordingControlPanelController.shared.hide()
+                    lastError = error.localizedDescription
+                    statusMessage = "Screen recording permission is required."
+                }
+            }
+        }
+    }
+
+    func recoverInterruptedRecording() {
+        guard let recoverableRecordingURL else { return }
+        clearRecoveryMetadata()
+        let url = recoverableRecordingURL
+        self.recoverableRecordingURL = nil
+        loadMedia(url)
+        statusMessage = "Recovered interrupted recording."
+    }
+
+    private var recoveryMetadataURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("OpenStudioNative", isDirectory: true)
+            .appendingPathComponent("interrupted-recording.json")
+    }
+
+    private func writeRecoveryMetadata(for recordingURL: URL) {
+        guard let recoveryMetadataURL else { return }
+        do {
+            try FileManager.default.createDirectory(at: recoveryMetadataURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let payload = ["path": recordingURL.path, "date": ISO8601DateFormatter().string(from: Date())]
+            try JSONSerialization.data(withJSONObject: payload).write(to: recoveryMetadataURL)
+        } catch {
+            statusMessage = "Recording without recovery metadata."
+        }
+    }
+
+    private func clearRecoveryMetadata() {
+        guard let recoveryMetadataURL else { return }
+        try? FileManager.default.removeItem(at: recoveryMetadataURL)
+    }
+
+    private func detectRecoverableRecording() {
+        guard let recoveryMetadataURL,
+              let data = try? Data(contentsOf: recoveryMetadataURL),
+              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let path = payload["path"] as? String,
+              FileManager.default.fileExists(atPath: path) else { return }
+        recoverableRecordingURL = URL(fileURLWithPath: path)
+    }
+
+    func cancelRecording() {
+        guard isRecording else { return }
+        Task {
+            await recorder.cancel()
+            _ = interactionRecorder.stop()
+            clearRecoveryMetadata()
+            isRecording = false
+            isRecordingPaused = false
+            recordingStartedAt = nil
+            RecordingControlPanelController.shared.hide()
+            setDockHiddenDuringRecording(false)
+            statusMessage = "Recording canceled."
+        }
+    }
+
+    func restartRecording() {
+        guard isRecording else { return }
+        Task {
+            await recorder.cancel()
+            _ = interactionRecorder.stop()
+            clearRecoveryMetadata()
+            isRecording = false
+            isRecordingPaused = false
+            recordingStartedAt = nil
+            RecordingControlPanelController.shared.hide()
+            setDockHiddenDuringRecording(false)
+            toggleRecording()
+        }
+    }
+
+    func addRecordingMarker() {
+        guard isRecording else { return }
+        interactionRecorder.recordMarker()
+        statusMessage = "Marker added."
+    }
+
+    private func normalizeRecordedInteractions(_ events: [InteractionEvent]) -> [InteractionEvent] {
+        var regionX = 0.0
+        var regionY = 0.0
+        var regionWidth = 1.0
+        var regionHeight = 1.0
+        switch settings.recordingMode {
+        case .display:
+            return events
+        case .area:
+            regionX = settings.recordingAreaX
+            regionY = settings.recordingAreaY
+            regionWidth = settings.recordingAreaWidth
+            regionHeight = settings.recordingAreaHeight
+        case .window:
+            guard let window = availableWindows.first(where: { $0.id == settings.recordingWindowID }) else { return events }
+            regionX = window.x
+            regionY = window.y
+            regionWidth = window.width
+            regionHeight = window.height
+        }
+        guard regionWidth > 0.001, regionHeight > 0.001 else { return events }
+        return events.map { event in
+            var copy = event
+            copy.x = min(1, max(0, (event.x - regionX) / regionWidth))
+            copy.y = min(1, max(0, (event.y - regionY) / regionHeight))
+            return copy
+        }
+    }
+
+    func toggleRecordingPause() {
+        guard isRecording else { return }
+        isRecordingPaused.toggle()
+        recorder.setPaused(isRecordingPaused)
+        interactionRecorder.setPaused(isRecordingPaused)
+        statusMessage = isRecordingPaused ? "Recording paused." : "Recording resumed."
+    }
+
+    private func registerRecentProject(_ url: URL) {
+        let path = url.path
+        recentProjectPaths.removeAll { $0 == path }
+        recentProjectPaths.insert(path, at: 0)
+        recentProjectPaths = Array(recentProjectPaths.prefix(10))
+        UserDefaults.standard.set(recentProjectPaths, forKey: "recentProjectPaths")
+    }
+
+    func openProject(at url: URL) {
+        do {
+            let document = try ProjectStore.load(from: url)
+            apply(document: document, projectURL: url.pathExtension == "openstudio" ? url : nil)
+            registerRecentProject(url)
+            statusMessage = "Opened \(url.lastPathComponent)"
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func saveProject() {
+        guard canEdit else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = []
+        panel.nameFieldStringValue = (projectURL?.deletingPathExtension().lastPathComponent ?? mediaURL?.deletingPathExtension().lastPathComponent ?? "Untitled") + ".openstudio"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, var url = panel.url else { return }
+        if url.pathExtension != "openstudio" {
+            url.deletePathExtension()
+            url.appendPathExtension("openstudio")
+        }
+        do {
+            try ProjectStore.save(document: currentDocument(), to: url)
+            projectURL = url
+            registerRecentProject(url)
+            statusMessage = "Saved \(url.lastPathComponent)"
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func openProject() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = true
+        panel.allowedContentTypes = []
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        openProject(at: url)
+    }
+
+    func undo() {
+        guard let document = undoStack.popLast() else { return }
+        redoStack.append(currentDocument())
+        canUndo = !undoStack.isEmpty
+        canRedo = true
+        apply(document: document, projectURL: projectURL)
+        statusMessage = "Undone."
+    }
+
+    func redo() {
+        guard let document = redoStack.popLast() else { return }
+        undoStack.append(currentDocument())
+        canUndo = true
+        canRedo = !redoStack.isEmpty
+        apply(document: document, projectURL: projectURL)
+        statusMessage = "Redone."
+    }
+
+    private func checkpoint() {
+        guard canEdit else { return }
+        undoStack.append(currentDocument())
+        if undoStack.count > 80 { undoStack.removeFirst() }
+        redoStack.removeAll()
+        canUndo = true
+        canRedo = false
+    }
+
+    func addZoom() {
+        guard duration > 0 else { return }
+        checkpoint()
+        let start = min(max(currentTime, 0), max(duration - 0.2, 0))
+        zooms.append(ZoomSegment(start: start, end: min(start + 2.5, duration), scale: 1.8))
+        zooms.sort { $0.start < $1.start }
+        refreshComposition()
+    }
+
+    func removeZoom(_ id: UUID) {
+        checkpoint()
+        zooms.removeAll { $0.id == id }
+        refreshComposition()
+    }
+
+    func addCameraLayout() {
+        guard duration > 0 else { return }
+        checkpoint()
+        let start = min(max(currentTime, 0), max(duration - 0.2, 0))
+        cameraLayouts.append(CameraLayout(start: start, end: min(start + 4, duration)))
+        cameraLayouts.sort { $0.start < $1.start }
+        refreshComposition()
+    }
+
+    func addMask() {
+        guard duration > 0 else { return }
+        checkpoint()
+        let start = min(max(currentTime, 0), max(duration - 0.2, 0))
+        masks.append(MaskSegment(start: start, end: min(start + 4, duration)))
+        masks.sort { $0.start < $1.start }
+        refreshComposition()
+    }
+
+    func addShortcutOverlay() {
+        guard canEdit else { return }
+        checkpoint()
+        shortcuts.append(ShortcutOverlay(start: currentTime, end: min(duration, currentTime + 1.2), keys: "⌘ K"))
+        statusMessage = "Keyboard overlay added."
+        refreshComposition()
+    }
+
+    func generateShortcutOverlays() {
+        let generated = interactionEvents.compactMap { event -> ShortcutOverlay? in
+            guard event.type == .keyDown, let keys = event.keys, !keys.isEmpty else { return nil }
+            return ShortcutOverlay(start: max(0, event.time - 0.08), end: min(duration, event.time + 1.15), keys: keys)
+        }
+        guard !generated.isEmpty else {
+            statusMessage = "No recorded keyboard events are available."
+            return
+        }
+        checkpoint()
+        shortcuts = generated
+        statusMessage = "Generated \(generated.count) keyboard overlays."
+        refreshComposition()
+    }
+
+    func addCaption() {
+        guard duration > 0 else { return }
+        checkpoint()
+        let start = min(max(currentTime, 0), max(duration - 0.2, 0))
+        captions.append(CaptionSegment(start: start, end: min(start + 3, duration), text: "New caption"))
+        captions.sort { $0.start < $1.start }
+        refreshComposition()
+    }
+
+    func addShortcutOverlay(keys: String) {
+        guard duration > 0, !keys.isEmpty else { return }
+        checkpoint()
+        let start = min(max(currentTime, 0), max(duration - 0.2, 0))
+        shortcuts.append(ShortcutOverlay(start: start, end: min(start + 1.4, duration), keys: keys))
+        shortcuts.sort { $0.start < $1.start }
+        refreshComposition()
+    }
+
+    func addCursorSegment(hidden: Bool = false) {
+        guard duration > 0 else { return }
+        checkpoint()
+        let start = min(max(currentTime, 0), max(duration - 0.2, 0))
+        cursorSegments.append(CursorSegment(start: start, end: min(start + 2.5, duration), hidden: hidden, scale: hidden ? 1 : 1.35))
+        cursorSegments.sort { $0.start < $1.start }
+        refreshComposition()
+    }
+
+    func splitClipAtPlayhead() {
+        splitClip(at: currentTime)
+    }
+
+    func splitClip(at playbackTime: Double) {
+        guard let selected = TimelineMapper.sourceTime(at: playbackTime, in: clips),
+              let index = clips.firstIndex(where: { $0.id == selected.clip.id }) else { return }
+        let clip = clips[index]
+        let splitSource = selected.sourceTime
+        guard splitSource > clip.sourceStart + 0.05, splitSource < clip.sourceEnd - 0.05 else { return }
+        checkpoint()
+        var left = clip
+        var right = clip
+        left.id = UUID()
+        right.id = UUID()
+        left.sourceEnd = splitSource
+        right.sourceStart = splitSource
+        clips.replaceSubrange(index...index, with: [left, right])
+        selectedClipID = right.id
+        statusMessage = "Clip split at \(formatTime(playbackTime))"
+        refreshComposition()
+    }
+
+    func deleteClip(_ id: UUID) {
+        guard clips.count > 1 else { return }
+        checkpoint()
+        clips.removeAll { $0.id == id }
+        if selectedClipID == id { selectedClipID = clips.first?.id }
+        statusMessage = "Clip removed"
+        refreshComposition()
+    }
+
+    func mergeSelectedWithNext() {
+        guard let selectedClipID,
+              let index = clips.firstIndex(where: { $0.id == selectedClipID }),
+              index + 1 < clips.count else { return }
+        let first = clips[index]
+        let second = clips[index + 1]
+        guard first.mediaPath == second.mediaPath,
+              abs(first.sourceEnd - second.sourceStart) < 0.03,
+              abs(first.speed - second.speed) < 0.01 else {
+            statusMessage = "Only adjacent cuts from the same media can be healed."
+            return
+        }
+        checkpoint()
+        var merged = first
+        merged.id = UUID()
+        merged.sourceEnd = second.sourceEnd
+        clips.replaceSubrange(index...(index + 1), with: [merged])
+        self.selectedClipID = merged.id
+        statusMessage = "Cut healed"
+        refreshComposition()
+    }
+
+    func selectClip(_ id: UUID) {
+        selectedClipID = id
+    }
+
+    func beginTimelineEdit() {
+        checkpoint()
+    }
+
+    func updateClip(_ id: UUID, mutate: (inout TimelineClip) -> Void) {
+        guard let index = clips.firstIndex(where: { $0.id == id }) else { return }
+        mutate(&clips[index])
+        clips[index].sourceStart = max(0, clips[index].sourceStart)
+        clips[index].sourceEnd = max(clips[index].sourceStart + 0.05, clips[index].sourceEnd)
+        clips[index].speed = max(0.1, min(8, clips[index].speed))
+        refreshComposition()
+    }
+
+    func moveSelectedClip(by offset: Int) {
+        guard let selectedClipID,
+              let index = clips.firstIndex(where: { $0.id == selectedClipID }) else { return }
+        let destination = index + offset
+        guard clips.indices.contains(destination) else { return }
+        checkpoint()
+        clips.swapAt(index, destination)
+        statusMessage = "Clip moved"
+        refreshComposition()
+    }
+
+    private func playbackInteractionEvents() -> [InteractionEvent] {
+        interactionEvents.compactMap { event in
+            guard let playbackTime = TimelineMapper.playbackTime(forSourceTime: event.time, in: clips) else { return nil }
+            var copy = event
+            copy.time = playbackTime
+            return copy
+        }
+    }
+
+    func generateAutoZooms() {
+        let mappedEvents = playbackInteractionEvents()
+        let clicks = mappedEvents.filter { $0.type == .click || $0.type == .mouseDown || $0.type == .marker || $0.type == .keyDown }.sorted { $0.time < $1.time }
+        let moves = mappedEvents.filter { $0.type == .mouseMove }.sorted { $0.time < $1.time }
+        var mouseHoverCandidates: [(time: Double, x: Double, y: Double)] = []
+        for (index, move) in moves.enumerated() {
+            let nextTime = index + 1 < moves.count ? moves[index + 1].time : duration
+            if nextTime - move.time > 0.8 {
+                mouseHoverCandidates.append((move.time + min(0.5, nextTime - move.time - 0.25), move.x, move.y))
+            }
+        }
+        statusMessage = "Analyzing cursor and pixel hover changes…"
+        let mediaPath = clips.first?.mediaPath ?? mediaURL?.path
+        let analysisDuration = max(duration, clips.map(\.sourceEnd).max() ?? duration)
+        Task { [weak self] in
+            var pixelHovers: [HoverChange] = []
+            if let mediaPath {
+                pixelHovers = (try? await CursorHoverAnalyzer.detectHoverChanges(url: URL(fileURLWithPath: mediaPath), duration: analysisDuration)) ?? []
+            }
+            await MainActor.run {
+                self?.finishGeneratingAutoZooms(clicks: clicks, mouseHovers: mouseHoverCandidates, pixelHovers: pixelHovers)
+            }
+        }
+    }
+
+    private func finishGeneratingAutoZooms(clicks: [InteractionEvent], mouseHovers: [(time: Double, x: Double, y: Double)], pixelHovers: [HoverChange]) {
+        let pixelCandidates: [(time: Double, x: Double, y: Double)] = pixelHovers.compactMap { change in
+            guard let playbackTime = TimelineMapper.playbackTime(forSourceTime: change.time, in: clips) else { return nil }
+            return (playbackTime, change.x, change.y)
+        }
+        let hoverCandidates = mouseHovers + pixelCandidates
+        guard !clicks.isEmpty || !hoverCandidates.isEmpty else {
+            statusMessage = "No recorded cursor activity is available for automatic zooms."
+            return
+        }
+        checkpoint()
+        var generated: [ZoomSegment] = []
+        var lastTime = -10.0
+        for click in clicks where click.time - lastTime > 2.2 {
+            let start = max(0, click.time - 0.25)
+            generated.append(ZoomSegment(start: start, end: min(duration, click.time + 1.8), scale: 1.65, centerX: click.x, centerY: click.y))
+            lastTime = click.time
+        }
+        for candidate in hoverCandidates where generated.count < 18 {
+            let exists = generated.contains { abs($0.start - candidate.time) < 1.6 || (candidate.time >= $0.start && candidate.time <= $0.end) }
+            if !exists {
+                generated.append(ZoomSegment(start: max(0, candidate.time - 0.3), end: min(duration, candidate.time + 1.45), scale: 1.38, centerX: candidate.x, centerY: candidate.y))
+            }
+        }
+        zooms.append(contentsOf: generated)
+        zooms.sort { $0.start < $1.start }
+        statusMessage = generated.isEmpty ? "No new automatic zooms were needed." : "Generated \(generated.count) automatic zooms."
+        refreshComposition()
+    }
+
+    func chooseBackgroundImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        checkpoint()
+        settings.backgroundImagePath = url.path
+        statusMessage = "Background image selected."
+        refreshComposition()
+    }
+
+    func clearBackgroundImage() {
+        guard settings.backgroundImagePath != nil else { return }
+        checkpoint()
+        settings.backgroundImagePath = nil
+        refreshComposition()
+    }
+
+    func chooseColorLUT() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.data]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = "Choose a .cube color LUT"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        checkpoint()
+        settings.colorLUTPath = url.path
+        statusMessage = "Color LUT selected."
+        refreshComposition()
+    }
+
+    func measureCameraDelay() {
+        guard let mediaPath = clips.first?.mediaPath ?? mediaURL?.path else {
+            statusMessage = "No media is available for camera sync measurement."
+            return
+        }
+        statusMessage = "Measuring camera/audio synchronization…"
+        Task {
+            do {
+                let measurement = try await CameraSyncAnalyzer.measureTrackOffset(url: URL(fileURLWithPath: mediaPath))
+                await MainActor.run {
+                    checkpoint()
+                    settings.cameraDelay = max(-0.75, min(0.75, measurement.trackOffsetSeconds))
+                    statusMessage = String(format: "Camera delay set to %.0f ms using %@.", measurement.trackOffsetSeconds * 1000, measurement.method)
+                    refreshComposition()
+                }
+            } catch {
+                await MainActor.run { statusMessage = error.localizedDescription }
+            }
+        }
+    }
+
+    func clearColorLUT() {
+        guard settings.colorLUTPath != nil else { return }
+        checkpoint()
+        settings.colorLUTPath = nil
+        refreshComposition()
+    }
+
+    func importAudioSegment(kind: AudioSegmentKind = .music) {
+        guard canEdit else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            do {
+                let duration = try await AVURLAsset(url: url).load(.duration).seconds
+                await MainActor.run {
+                    audioSegments.append(AudioSegment(
+                        mediaPath: url.path,
+                        sourceStart: 0,
+                        sourceEnd: max(0.05, duration),
+                        insertAt: min(currentTime, max(0, self.duration - 0.05)),
+                        volume: kind == .music ? 0.28 : 1,
+                        kind: kind
+                    ))
+                    statusMessage = "Added \(url.lastPathComponent)"
+                    refreshComposition()
+                }
+            } catch {
+                await MainActor.run { lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    func toggleVoiceoverRecording() {
+        guard canEdit else { return }
+        if isRecordingVoiceover {
+            guard let url = voiceoverRecorder.finish() else {
+                isRecordingVoiceover = false
+                return
+            }
+            isRecordingVoiceover = false
+            Task {
+                do {
+                    let length = try await AVURLAsset(url: url).load(.duration).seconds
+                    await MainActor.run {
+                        checkpoint()
+                        audioSegments.append(AudioSegment(
+                            mediaPath: url.path,
+                            sourceStart: 0,
+                            sourceEnd: max(0.05, length),
+                            insertAt: min(currentTime, max(0, duration - 0.05)),
+                            volume: 1,
+                            kind: .voiceover
+                        ))
+                        statusMessage = "Voiceover recorded."
+                        refreshComposition()
+                    }
+                } catch {
+                    await MainActor.run { lastError = error.localizedDescription }
+                }
+            }
+            return
+        }
+        do {
+            try voiceoverRecorder.start()
+            isRecordingVoiceover = true
+            statusMessage = "Recording voiceover…"
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func tightenPauses() {
+        guard let mediaURL, clips.allSatisfy({ $0.mediaPath == mediaURL.path }) else {
+            statusMessage = "Pause tightening currently needs clips from one source media file."
+            return
+        }
+        statusMessage = "Detecting silent pauses…"
+        Task {
+            do {
+                let silence = try await AudioAnalysisEngine.detectSilence(url: mediaURL)
+                await MainActor.run {
+                    let updated = AudioAnalysisEngine.clipsByRemovingSilence(from: clips, silence: silence)
+                    guard updated != clips else {
+                        statusMessage = "No removable pauses detected."
+                        return
+                    }
+                    checkpoint()
+                    clips = updated
+                    captions = playbackCaptions(from: transcript)
+                    selectedClipID = clips.first?.id
+                    statusMessage = "Tightened pauses into \(clips.count) clips."
+                    refreshComposition(preserveTime: false)
+                }
+            } catch {
+                await MainActor.run { lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    func regenerateCaptionsFromTranscript() {
+        guard !transcript.isEmpty else { return }
+        checkpoint()
+        captions = playbackCaptions(from: transcript)
+        settings.captionsEnabled = true
+        statusMessage = "Captions regenerated."
+        refreshComposition()
+    }
+
+    func exportSRT() {
+        guard !transcript.isEmpty else {
+            statusMessage = "Transcribe the project before exporting SRT."
+            return
+        }
+        let panel = NSSavePanel()
+        if let type = UTType(filenameExtension: "srt") {
+            panel.allowedContentTypes = [type]
+        }
+        panel.nameFieldStringValue = (projectURL?.deletingPathExtension().lastPathComponent ?? mediaURL?.deletingPathExtension().lastPathComponent ?? "captions") + ".srt"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let srt = SRTExporter.makeSRT(transcript: transcript, clips: clips, duration: sourceDuration)
+            try srt.write(to: url, atomically: true, encoding: .utf8)
+            statusMessage = "SRT exported."
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func removeFillerWords() {
+        guard let mediaURL, clips.allSatisfy({ $0.mediaPath == mediaURL.path }) else {
+            statusMessage = "Filler removal currently needs clips from one source media file."
+            return
+        }
+        let fillers: Set<String> = ["um", "uh", "er", "erm", "hmm", "ah", "like", "basically", "actually", "ну", "эм", "ээ", "типа", "короче"]
+        let ranges = transcript.compactMap { word -> SilenceRange? in
+            let normalized = word.word.lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+            guard fillers.contains(normalized), word.end > word.start else { return nil }
+            return SilenceRange(start: word.start - 0.03, end: word.end + 0.03)
+        }
+        guard !ranges.isEmpty else {
+            statusMessage = "No filler words detected."
+            return
+        }
+        let updated = AudioAnalysisEngine.clipsByRemovingRanges(from: clips, ranges: ranges, padding: 0, minimumRemoval: 0.03)
+        guard updated != clips else {
+            statusMessage = "No removable filler words detected."
+            return
+        }
+        checkpoint()
+        clips = updated
+        transcript.removeAll { word in
+            let normalized = word.word.lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+            return fillers.contains(normalized)
+        }
+        captions = playbackCaptions(from: transcript)
+        selectedClipID = clips.first?.id
+        statusMessage = "Removed \(ranges.count) filler words."
+        refreshComposition(preserveTime: false)
+    }
+
+    private func playbackMasks(from sourceMasks: [MaskSegment]) -> [MaskSegment] {
+        var output: [MaskSegment] = []
+        for mask in sourceMasks {
+            for clip in clips {
+                let sourceStart = max(mask.start, clip.sourceStart)
+                let sourceEnd = min(mask.end, clip.sourceEnd)
+                guard sourceEnd > sourceStart,
+                      let start = TimelineMapper.playbackTime(forSourceTime: sourceStart, clipID: clip.id, in: clips),
+                      let end = TimelineMapper.playbackTime(forSourceTime: sourceEnd, clipID: clip.id, in: clips),
+                      end > start else { continue }
+                var mapped = mask
+                mapped.id = UUID()
+                mapped.start = start
+                mapped.end = end
+                output.append(mapped)
+            }
+        }
+        return output.sorted { $0.start < $1.start }
+    }
+
+    func scanSensitiveData() {
+        guard let mediaURL else { return }
+        isScanningSensitive = true
+        statusMessage = "Scanning for sensitive data…"
+        let phrases = sensitiveCustomPhrases.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let scanDuration = max(duration, sourceDuration)
+        Task {
+            do {
+                let detections = try await IntelligenceEngine.scanSensitiveData(url: mediaURL, duration: scanDuration, customPhrases: phrases, includeFaces: true)
+                await MainActor.run {
+                    let generatedMasks = playbackMasks(from: IntelligenceEngine.masks(from: detections, duration: max(duration, scanDuration)))
+                    masks.append(contentsOf: generatedMasks)
+                    masks.sort { $0.start < $1.start }
+                    isScanningSensitive = false
+                    statusMessage = generatedMasks.isEmpty ? "No sensitive data detected." : "Added \(generatedMasks.count) privacy masks."
+                    refreshComposition()
+                }
+            } catch {
+                await MainActor.run {
+                    isScanningSensitive = false
+                    lastError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func searchScreenText() {
+        guard let mediaURL else { return }
+        let query = screenSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            statusMessage = "Enter text to search in the video."
+            return
+        }
+        isSearchingScreenText = true
+        statusMessage = "Searching screen text…"
+        let searchDuration = max(sourceDuration, duration)
+        Task {
+            do {
+                let matches = try await IntelligenceEngine.searchScreenText(url: mediaURL, duration: searchDuration, query: query)
+                await MainActor.run {
+                    screenTextMatches = matches
+                    isSearchingScreenText = false
+                    statusMessage = matches.isEmpty ? "No matching screen text found." : "Found \(matches.count) matching text moments."
+                }
+            } catch {
+                await MainActor.run {
+                    isSearchingScreenText = false
+                    lastError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func seekToScreenTextMatch(_ match: ScreenTextMatch) {
+        let playbackTime = TimelineMapper.playbackTime(forSourceTime: match.time, in: clips) ?? match.time
+        seek(min(max(0, playbackTime), max(duration, 0)))
+    }
+
+    func readTextAtPlayhead() {
+        guard let mediaURL else { return }
+        statusMessage = "Reading screen text…"
+        let time = TimelineMapper.sourceTime(at: currentTime, in: clips)?.sourceTime ?? currentTime
+        Task {
+            do {
+                let matches = try await IntelligenceEngine.readScreenText(url: mediaURL, at: time)
+                await MainActor.run {
+                    screenTextMatches = matches
+                    statusMessage = matches.isEmpty ? "No screen text found." : "Read \(matches.count) text lines."
+                }
+            } catch {
+                await MainActor.run { lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    private func playbackCaptions(from words: [TranscriptWord]) -> [CaptionSegment] {
+        let sourceCaptions = CaptionEngine.captions(from: words, duration: max(duration, sourceDuration))
+        var output: [CaptionSegment] = []
+        for caption in sourceCaptions {
+            for clip in clips {
+                let sourceStart = max(caption.start, clip.sourceStart)
+                let sourceEnd = min(caption.end, clip.sourceEnd)
+                guard sourceEnd > sourceStart,
+                      let start = TimelineMapper.playbackTime(forSourceTime: sourceStart, clipID: clip.id, in: clips),
+                      let end = TimelineMapper.playbackTime(forSourceTime: sourceEnd, clipID: clip.id, in: clips),
+                      end > start else { continue }
+                var mapped = caption
+                mapped.id = UUID()
+                mapped.start = start
+                mapped.end = end
+                output.append(mapped)
+            }
+        }
+        return output.sorted { $0.start < $1.start }
+    }
+
+    func transcribe() {
+        guard let mediaURL else { return }
+        isTranscribing = true
+        statusMessage = "Transcribing speech…"
+        Task {
+            do {
+                let words = try await TranscriptionEngine.transcribe(url: mediaURL)
+                await MainActor.run {
+                    transcript = words
+                    captions = playbackCaptions(from: words)
+                    settings.captionsEnabled = !captions.isEmpty
+                    isTranscribing = false
+                    statusMessage = words.isEmpty ? "No speech was detected." : "Transcript and captions generated."
+                    refreshComposition()
+                }
+            } catch {
+                await MainActor.run {
+                    isTranscribing = false
+                    lastError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func saveCurrentSettingsAsPreset() {
+        let alert = NSAlert()
+        alert.messageText = "Save custom preset"
+        alert.informativeText = "Stores the current canvas, recording and export settings locally for reuse in the app and MCP preset tools."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.placeholderString = "Preset name"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        do {
+            var presets = try PresetStore.load()
+            presets[name] = settings
+            try PresetStore.save(presets)
+            customPresetNames = presets.keys.sorted()
+            statusMessage = "Preset saved: \(name)."
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func applyCustomPreset(_ name: String) {
+        do {
+            guard let preset = try PresetStore.load()[name] else {
+                statusMessage = "Preset not found."
+                return
+            }
+            checkpoint()
+            settings = preset
+            statusMessage = "Custom preset applied: \(name)."
+            refreshComposition()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func removeCustomPreset(_ name: String) {
+        do {
+            var presets = try PresetStore.load()
+            presets[name] = nil
+            try PresetStore.save(presets)
+            customPresetNames = presets.keys.sorted()
+            statusMessage = "Preset removed: \(name)."
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func applyVisualPreset(_ preset: String) {
+        checkpoint()
+        settings.visualPreset = preset
+        switch preset {
+        case "clean-light":
+            settings.backgroundHex = "#F4F1EA"
+            settings.backgroundGradientHex = "#C9D7F2"
+            settings.backgroundStyle = .gradient
+            settings.backgroundImagePath = nil
+            settings.deviceFrame = .browser
+            settings.padding = 86
+            settings.cornerRadius = 18
+            settings.shadow = 0.24
+        case "social-bold":
+            settings.backgroundHex = "#21002E"
+            settings.backgroundGradientHex = "#FF3D68"
+            settings.backgroundStyle = .mesh
+            settings.backgroundImagePath = nil
+            settings.deviceFrame = .none
+            settings.padding = 110
+            settings.cornerRadius = 42
+            settings.shadow = 0.5
+        case "minimal":
+            settings.backgroundHex = "#0B0B0D"
+            settings.backgroundGradientHex = "#0B0B0D"
+            settings.backgroundStyle = .solid
+            settings.backgroundImagePath = nil
+            settings.deviceFrame = .none
+            settings.padding = 42
+            settings.cornerRadius = 8
+            settings.shadow = 0
+        case "presentation":
+            settings.backgroundHex = "#061522"
+            settings.backgroundGradientHex = "#123D63"
+            settings.backgroundStyle = .ocean
+            settings.backgroundImagePath = nil
+            settings.deviceFrame = .macBook
+            settings.padding = 96
+            settings.cornerRadius = 24
+            settings.shadow = 0.4
+        case "warm-sunset":
+            settings.backgroundHex = "#2A0E24"
+            settings.backgroundGradientHex = "#D9506A"
+            settings.backgroundStyle = .sunset
+            settings.backgroundImagePath = nil
+            settings.deviceFrame = .none
+            settings.padding = 82
+            settings.cornerRadius = 34
+            settings.shadow = 0.38
+        default:
+            settings.backgroundHex = "#101014"
+            settings.backgroundGradientHex = "#1D2240"
+            settings.backgroundStyle = .aurora
+            settings.backgroundImagePath = nil
+            settings.deviceFrame = .none
+            settings.padding = 72
+            settings.cornerRadius = 28
+            settings.shadow = 0.36
+        }
+        statusMessage = "Visual preset applied."
+        refreshComposition()
+    }
+
+    func applyExportPreset(_ preset: String) {
+        settings.exportPreset = preset
+        switch preset {
+        case "studio-720p":
+            settings.exportWidth = 1280
+            settings.exportHeight = 720
+            settings.exportFrameRate = 60
+            exportFormat = .mp4
+        case "studio-4k":
+            settings.exportWidth = 3840
+            settings.exportHeight = 2160
+            settings.exportFrameRate = 60
+            exportFormat = .hevc
+        case "social-square":
+            settings.exportWidth = 1080
+            settings.exportHeight = 1080
+            settings.exportFrameRate = 30
+            exportFormat = .mp4
+        case "social-vertical":
+            settings.exportWidth = 1080
+            settings.exportHeight = 1920
+            settings.exportFrameRate = 30
+            exportFormat = .mp4
+        case "gif-social":
+            settings.exportWidth = 960
+            settings.exportHeight = 0
+            settings.exportFrameRate = 30
+            exportFormat = .gif
+        default:
+            settings.exportWidth = 1920
+            settings.exportHeight = 1080
+            settings.exportFrameRate = 60
+            exportFormat = .mp4
+        }
+        refreshComposition()
+    }
+
+    func exportProjectArchive() {
+        guard let projectURL else {
+            statusMessage = "Save the project before creating an archive."
+            return
+        }
+        let panel = NSSavePanel()
+        if let type = UTType(filenameExtension: "zip") {
+            panel.allowedContentTypes = [type]
+        }
+        panel.nameFieldStringValue = projectURL.deletingPathExtension().lastPathComponent + ".zip"
+        guard panel.runModal() == .OK, var output = panel.url else { return }
+        if output.pathExtension.isEmpty { output.appendPathExtension("zip") }
+        let packageURL = projectURL
+        Task.detached {
+            do {
+                try? FileManager.default.removeItem(at: output)
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+                process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", packageURL.path, output.path]
+                try process.run()
+                process.waitUntilExit()
+                guard process.terminationStatus == 0 else {
+                    throw StudioError.exportFailed("Could not create the project archive.")
+                }
+                await MainActor.run {
+                    self.statusMessage = "Project archive exported."
+                    NSWorkspace.shared.activateFileViewerSelecting([output])
+                }
+            } catch {
+                await MainActor.run { self.lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    func setShareServerURL(_ value: String) {
+        shareServerURL = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.set(shareServerURL, forKey: "shareServerURL")
+    }
+
+    func configureShareServerToken() {
+        let alert = NSAlert()
+        alert.messageText = "Share server token"
+        alert.informativeText = "The token is stored in the macOS keychain and used only for the configured self-hosted share server."
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Clear")
+        alert.addButton(withTitle: "Cancel")
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            KeychainStore.setSecret(field.stringValue, account: "shareServerToken")
+            shareServerTokenConfigured = KeychainStore.secret(account: "shareServerToken")?.isEmpty == false
+            statusMessage = "Share server token saved."
+        } else if response == .alertSecondButtonReturn {
+            KeychainStore.deleteSecret(account: "shareServerToken")
+            shareServerTokenConfigured = false
+            statusMessage = "Share server token cleared."
+        }
+    }
+
+    func syncCustomPresets(direction: String) {
+        Task {
+            do {
+                if direction == "push" {
+                    guard let count = try await RemoteShareClient.uploadPresets() else {
+                        await MainActor.run { statusMessage = "Configure a share server URL first." }
+                        return
+                    }
+                    await MainActor.run { statusMessage = "Pushed \(count) presets." }
+                } else {
+                    guard let count = try await RemoteShareClient.downloadPresets() else {
+                        await MainActor.run { statusMessage = "Configure a share server URL first." }
+                        return
+                    }
+                    await MainActor.run {
+                        customPresetNames = ((try? PresetStore.load()) ?? [:]).keys.sorted()
+                        statusMessage = "Pulled \(count) presets."
+                    }
+                }
+            } catch {
+                await MainActor.run { lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    func copyLocalShareLink() {
+        guard let lastExportedURL else { return }
+        Task {
+            do {
+                if let remote = try await RemoteShareClient.share(file: lastExportedURL) {
+                    await MainActor.run {
+                        localShareLink = remote.absoluteString
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(remote.absoluteString, forType: .string)
+                        statusMessage = "Self-hosted share link copied."
+                    }
+                    return
+                }
+                let url = try LocalShareServer.shared.share(url: lastExportedURL)
+                await MainActor.run {
+                    localShareLink = url.absoluteString
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(url.absoluteString, forType: .string)
+                    statusMessage = "Local network share link copied. Keep the app open while sharing."
+                }
+            } catch {
+                await MainActor.run { lastError = error.localizedDescription }
+            }
+        }
+    }
+
+    func copyExportedFileToClipboard() {
+        guard let lastExportedURL else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([lastExportedURL as NSURL])
+        statusMessage = "Copied exported file."
+    }
+
+    func export() {
+        guard canEdit else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = []
+        let base = projectURL?.deletingPathExtension().lastPathComponent ?? mediaURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
+        panel.nameFieldStringValue = base + "-edited." + exportFormat.fileExtension
+        guard panel.runModal() == .OK, var output = panel.url else { return }
+        if output.pathExtension.isEmpty {
+            output.appendPathExtension(exportFormat.fileExtension)
+        }
+        isExporting = true
+        exportProgress = 0
+        localShareLink = nil
+        let document = currentDocument()
+        let format = exportFormat
+        Task {
+            do {
+                try await ExportEngine.export(document: document, output: output, format: format) { [weak self] progress in
+                    Task { @MainActor in self?.exportProgress = progress }
+                }
+                await MainActor.run {
+                    isExporting = false
+                    lastExportedURL = output
+                    showQuickExport = false
+                    statusMessage = "Exported \(output.lastPathComponent)"
+                    NSWorkspace.shared.activateFileViewerSelecting([output])
+                }
+            } catch {
+                await MainActor.run {
+                    isExporting = false
+                    lastError = error.localizedDescription
+                }
+            }
+        }
+    }
+}

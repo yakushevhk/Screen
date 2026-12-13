@@ -1,0 +1,1329 @@
+import SwiftUI
+import AVKit
+import AVFoundation
+
+private let panel = Color(red: 0.075, green: 0.078, blue: 0.095)
+private let panel2 = Color(red: 0.105, green: 0.11, blue: 0.135)
+private let panel3 = Color(red: 0.135, green: 0.14, blue: 0.17)
+private let stroke = Color.white.opacity(0.09)
+private let accent = Color(red: 0.36, green: 0.52, blue: 1.0)
+private let violet = Color(red: 0.58, green: 0.36, blue: 1.0)
+private let orange = Color(red: 1.0, green: 0.55, blue: 0.2)
+private let red = Color(red: 1.0, green: 0.32, blue: 0.38)
+
+struct StudioRootView: View {
+    @EnvironmentObject private var state: StudioState
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.045, green: 0.047, blue: 0.06), Color(red: 0.022, green: 0.024, blue: 0.032)],
+                startPoint: .top,
+                endPoint: .bottom
+            ).ignoresSafeArea()
+            VStack(spacing: 0) {
+                TopBar()
+                HStack(spacing: 0) {
+                    LeftRail()
+                    Divider().overlay(stroke)
+                    VStack(spacing: 0) {
+                        PreviewCanvas()
+                        TimelineView()
+                    }
+                    Divider().overlay(stroke)
+                    InspectorView()
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if state.showQuickExport && state.canEdit {
+                QuickExportBanner()
+                    .padding(.bottom, 18)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: state.showQuickExport)
+        .alert("OpenStudio Native", isPresented: Binding(
+            get: { state.lastError != nil },
+            set: { if !$0 { state.lastError = nil } }
+        )) {
+            Button("OK") { state.lastError = nil }
+        } message: {
+            Text(state.lastError ?? "")
+        }
+    }
+}
+
+
+struct QuickExportBanner: View {
+    @EnvironmentObject private var state: StudioState
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle().fill(LinearGradient(colors: [accent, violet], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Image(systemName: "checkmark").font(.system(size: 13, weight: .black)).foregroundStyle(.white)
+            }.frame(width: 30, height: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Recording ready").font(.system(size: 13, weight: .bold))
+                Text("Trim, polish, or export it now.").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Button("Export now", action: state.export).buttonStyle(StudioButtonStyle(prominent: true, compact: true))
+            Button("Save project", action: state.saveProject).buttonStyle(StudioButtonStyle(compact: true))
+            Button {
+                state.showQuickExport = false
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+            }
+            .buttonStyle(.plain)
+            .frame(width: 24, height: 24)
+            .background(Circle().fill(Color.white.opacity(0.07)))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(panel2.opacity(0.96)))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
+        .shadow(color: .black.opacity(0.42), radius: 22, y: 10)
+    }
+}
+
+struct TopBar: View {
+    @EnvironmentObject private var state: StudioState
+
+    var body: some View {
+        HStack(spacing: 12) {
+            BrandBlock()
+            Spacer()
+            if state.isTranscribing {
+                ProgressView().controlSize(.small)
+                Text("Transcribing").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            }
+            if state.isExporting {
+                ProgressView(value: state.exportProgress).frame(width: 120)
+                Text("\(Int(state.exportProgress * 100))%")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+            Picker("Format", selection: $state.exportFormat) {
+                ForEach(StudioExportFormat.allCases, id: \.self) { format in
+                    Text(format.rawValue.uppercased()).tag(format)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(width: 104)
+            Button(action: state.importMedia) { Label("Import", systemImage: "square.and.arrow.down") }
+                .buttonStyle(StudioButtonStyle())
+            if state.isRecording {
+                Button(action: state.toggleRecordingPause) {
+                    Label(state.isRecordingPaused ? "Resume" : "Pause", systemImage: state.isRecordingPaused ? "play.circle" : "pause.circle")
+                }
+                .buttonStyle(StudioButtonStyle(compact: true))
+                Button(action: state.addRecordingMarker) {
+                    Label("Marker", systemImage: "bookmark")
+                }
+                .buttonStyle(StudioButtonStyle(compact: true))
+                Menu("More") {
+                    Button("Restart", action: state.restartRecording)
+                    Button("Cancel", role: .destructive, action: state.cancelRecording)
+                }
+                .menuStyle(.borderlessButton)
+                .frame(width: 62)
+            }
+            Button(action: state.toggleRecording) {
+                Label(state.isRecording ? "Stop" : "Record", systemImage: state.isRecording ? "stop.circle.fill" : "record.circle")
+            }
+            .buttonStyle(StudioButtonStyle(prominent: true, danger: state.isRecording))
+            Button(action: state.export) { Label("Export", systemImage: "arrow.up.forward.app") }
+                .buttonStyle(StudioButtonStyle(prominent: true))
+                .disabled(!state.canEdit || state.isExporting)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 58)
+        .background(panel.opacity(0.92))
+        .overlay(alignment: .bottom) { Rectangle().fill(stroke).frame(height: 1) }
+    }
+}
+
+struct BrandBlock: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        HStack(spacing: 9) {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(LinearGradient(colors: [accent, violet], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: 28, height: 28)
+                .overlay(Image(systemName: "rectangle.inset.filled.and.person.filled").font(.system(size: 13, weight: .bold)).foregroundStyle(.white))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("OpenStudio Native").font(.system(size: 13, weight: .bold))
+                Text(state.statusMessage).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+}
+
+struct LeftRail: View {
+    @EnvironmentObject private var state: StudioState
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                RailSection(title: "CREATE")
+                RailButton(icon: "record.circle", title: "Screen", subtitle: "Capture display", active: state.isRecording, action: state.toggleRecording)
+                RailButton(icon: "video", title: "Import", subtitle: "Open video", active: false, action: state.importMedia)
+                RailButton(icon: "plus.rectangle.on.rectangle", title: "Add clip", subtitle: "Append media", active: false, action: state.appendMedia).disabled(!state.canEdit)
+                RailButton(icon: "square.and.arrow.down.on.square", title: "Save", subtitle: "OpenStudio package", active: false, action: state.saveProject).disabled(!state.canEdit)
+                RailButton(icon: "folder", title: "Open", subtitle: "Project package", active: false, action: state.openProject)
+
+                RailSection(title: "EDIT")
+                RailButton(icon: "scissors", title: "Split", subtitle: "At playhead", active: false, action: state.splitClipAtPlayhead).disabled(!state.canEdit)
+                RailButton(icon: "bandage", title: "Heal", subtitle: "Merge cut", active: false, action: state.mergeSelectedWithNext).disabled(!state.canEdit)
+                RailButton(icon: "plus.magnifyingglass", title: "Zoom", subtitle: "Add emphasis", active: false, action: state.addZoom).disabled(!state.canEdit)
+                RailButton(icon: "wand.and.stars", title: "Auto zoom", subtitle: "From clicks", active: false, action: state.generateAutoZooms).disabled(!state.canEdit)
+
+                RailSection(title: "LAYERS")
+                RailButton(icon: "person.crop.rectangle", title: "Camera", subtitle: "Add layout", active: false, action: state.addCameraLayout).disabled(!state.canEdit)
+                RailButton(icon: "eye.slash", title: "Mask", subtitle: "Hide content", active: false, action: state.addMask).disabled(!state.canEdit)
+                RailButton(icon: "cursorarrow", title: "Cursor", subtitle: "Style/hide range", active: false, action: { state.addCursorSegment() }).disabled(!state.canEdit)
+                RailButton(icon: "text.bubble", title: "Caption", subtitle: "Add text", active: false, action: state.addCaption).disabled(!state.canEdit)
+                RailButton(icon: "keyboard", title: "Keys", subtitle: "Shortcut overlay", active: false, action: state.addShortcutOverlay).disabled(!state.canEdit)
+                RailButton(icon: "waveform.badge.mic", title: "Transcribe", subtitle: "Speech captions", active: state.isTranscribing, action: state.transcribe).disabled(!state.canEdit || state.isTranscribing)
+
+                Spacer(minLength: 20)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Open-source native rebuild")
+                        .font(.system(size: 12, weight: .bold))
+                    Text("SwiftUI • AVFoundation • Core Image • ScreenCaptureKit")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 14).fill(panel2).overlay(RoundedRectangle(cornerRadius: 14).stroke(stroke)))
+            }
+            .padding(14)
+        }
+        .frame(width: 198)
+        .background(panel.opacity(0.72))
+    }
+}
+
+struct RailSection: View {
+    let title: String
+    var body: some View {
+        Text(title)
+            .font(.system(size: 10, weight: .heavy, design: .rounded))
+            .foregroundStyle(.secondary)
+            .tracking(1.2)
+            .padding(.top, 4)
+    }
+}
+
+struct RailButton: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let active: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(active ? .white : accent)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(active ? red.opacity(0.85) : accent.opacity(0.12)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 12, weight: .bold)).foregroundStyle(.primary)
+                    Text(subtitle).font(.system(size: 9.5)).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 13).fill(Color.white.opacity(active ? 0.09 : 0.035)))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(active ? red.opacity(0.5) : stroke))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct PreviewCanvas: View {
+    @EnvironmentObject private var state: StudioState
+
+    var body: some View {
+        ZStack {
+            RadialGradient(colors: [accent.opacity(0.15), .clear], center: .center, startRadius: 20, endRadius: 520)
+            if state.canEdit {
+                VideoPlayer(player: state.player)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.15), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.5), radius: 38, y: 18)
+                    .padding(34)
+            } else {
+                EmptyPreview(action: state.importMedia)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            if state.canEdit { PlaybackControls().padding(.bottom, 16) }
+        }
+        .overlay(alignment: .top) {
+            if state.isRecording && !state.settings.speakerNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(state.settings.speakerNotes)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(18)
+                    .frame(maxWidth: 680)
+                    .background(RoundedRectangle(cornerRadius: 18).fill(.black.opacity(0.72)))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.12)))
+                    .padding(.top, 26)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if state.isRecording && state.settings.cameraEnabled, let layer = state.makeCameraPreviewLayer() {
+                CameraPreviewView(layer: layer)
+                    .frame(width: 178, height: 118)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.28), lineWidth: 1.5))
+                    .shadow(color: .black.opacity(0.45), radius: 20, y: 8)
+                    .padding(24)
+            }
+        }
+    }
+}
+
+struct CameraPreviewView: NSViewRepresentable {
+    let layer: AVCaptureVideoPreviewLayer
+
+    func makeNSView(context: Context) -> CameraPreviewContainer {
+        CameraPreviewContainer(layer: layer)
+    }
+
+    func updateNSView(_ nsView: CameraPreviewContainer, context: Context) {
+        nsView.previewLayer = layer
+    }
+}
+
+final class CameraPreviewContainer: NSView {
+    var previewLayer: AVCaptureVideoPreviewLayer {
+        didSet {
+            layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
+            previewLayer.frame = bounds
+            layer?.addSublayer(previewLayer)
+        }
+    }
+
+    init(layer previewLayer: AVCaptureVideoPreviewLayer) {
+        self.previewLayer = previewLayer
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.addSublayer(previewLayer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layout() {
+        super.layout()
+        previewLayer.frame = bounds
+    }
+}
+
+struct EmptyPreview: View {
+    @EnvironmentObject private var state: StudioState
+    let action: () -> Void
+    var body: some View {
+        VStack(spacing: 20) {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(panel2)
+                .frame(width: 500, height: 340)
+                .overlay(RoundedRectangle(cornerRadius: 28).stroke(stroke))
+                .overlay {
+                    VStack(spacing: 13) {
+                        Image(systemName: "macwindow.on.rectangle")
+                            .font(.system(size: 44, weight: .light))
+                            .foregroundStyle(LinearGradient(colors: [accent, violet], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        Text("Beautiful screen recordings, rebuilt openly")
+                            .font(.system(size: 20, weight: .bold))
+                        Text("Capture a display with camera, microphone, system audio, cursor events, then edit clips, zooms, masks, captions and layouts.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(width: 390)
+                        Button("Choose video", action: action)
+                            .buttonStyle(StudioButtonStyle(prominent: true))
+                        let recents = state.recentProjectPaths.filter { FileManager.default.fileExists(atPath: $0) }.prefix(3)
+                        if !recents.isEmpty {
+                            VStack(spacing: 6) {
+                                Text("Recent projects").font(.system(size: 9.5, weight: .heavy)).foregroundStyle(.secondary).tracking(0.7)
+                                ForEach(Array(recents), id: \.self) { path in
+                                    Button {
+                                        state.openProject(at: URL(fileURLWithPath: path))
+                                    } label: {
+                                        Label(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent, systemImage: "folder")
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .lineLimit(1)
+                                    }
+                                    .buttonStyle(StudioButtonStyle(compact: true))
+                                }
+                            }
+                            .padding(.top, 4)
+                        }
+                    }
+                }
+        }
+    }
+}
+
+struct PlaybackControls: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: state.togglePlayback) {
+                Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(.white.opacity(0.12)))
+            }
+            .buttonStyle(.plain)
+            Text(formatTime(state.currentTime)).monospacedDigit()
+            Slider(value: Binding(get: { state.currentTime }, set: { state.seek($0) }), in: 0...max(state.duration, 0.01))
+            Text(formatTime(state.duration)).monospacedDigit()
+        }
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .frame(width: 570)
+        .background(Capsule().fill(.black.opacity(0.6)))
+        .overlay(Capsule().stroke(stroke))
+        .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+    }
+}
+
+struct TimelineView: View {
+    @EnvironmentObject private var state: StudioState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TimelineHeader()
+            GeometryReader { geometry in
+                TimelineTracks(width: geometry.size.width)
+            }
+            .frame(height: 116)
+        }
+        .padding(14)
+        .frame(height: 172)
+        .background(panel.opacity(0.86))
+        .overlay(alignment: .top) { Rectangle().fill(stroke).frame(height: 1) }
+    }
+}
+
+struct TimelineHeader: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        HStack {
+            Text("TIMELINE").font(.system(size: 10, weight: .heavy)).foregroundStyle(.secondary).tracking(1.1)
+            Spacer()
+            Text("\(state.clips.count) clips • \(formatTime(state.currentTime)) / \(formatTime(state.duration))")
+                .font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(.secondary)
+            Button("Undo", action: state.undo).buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canUndo)
+            Button("Redo", action: state.redo).buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canRedo)
+            Button("Split", action: state.splitClipAtPlayhead).buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+            Button("Zoom", action: state.addZoom).buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+        }
+    }
+}
+
+struct TimelineTracks: View {
+    @EnvironmentObject private var state: StudioState
+    let width: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 12).fill(panel2).overlay(RoundedRectangle(cornerRadius: 12).stroke(stroke))
+            if state.duration > 0 {
+                clipLane
+                overlayLane
+                playhead
+            }
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+            guard state.duration > 0 else { return }
+            let ratio = max(0, min(1, value.location.x / max(width, 1)))
+            state.seek(Double(ratio) * state.duration)
+        })
+    }
+
+    private var clipLane: some View {
+        ZStack(alignment: .leading) {
+            WaveformStrip(samples: state.waveformSamples)
+                .frame(width: max(1, width - 12), height: 42)
+                .padding(.horizontal, 6)
+            HStack(spacing: 2) {
+                ForEach(state.clips) { clip in
+                    ClipBlock(clip: clip, width: laneWidth(for: clip.playbackDuration), selected: state.selectedClipID == clip.id)
+                        .onTapGesture { state.selectClip(clip.id) }
+                }
+            }
+            .padding(.horizontal, 6)
+        }
+        .offset(y: -29)
+    }
+
+    private var overlayLane: some View {
+        ZStack(alignment: .leading) {
+            ForEach(state.zooms) { zoom in
+                LanePill(color: orange, x: xPosition(zoom.start), width: laneWidth(for: zoom.end - zoom.start), y: 20, label: "Z")
+            }
+            ForEach(state.cameraLayouts) { layout in
+                LanePill(color: accent, x: xPosition(layout.start), width: laneWidth(for: layout.end - layout.start), y: 39, label: "C")
+            }
+            ForEach(state.masks) { mask in
+                LanePill(color: red, x: xPosition(mask.start), width: laneWidth(for: mask.end - mask.start), y: 58, label: "M")
+            }
+            ForEach(state.captions) { caption in
+                LanePill(color: violet, x: xPosition(caption.start), width: laneWidth(for: caption.end - caption.start), y: 77, label: "T")
+            }
+            ForEach(state.cursorSegments) { segment in
+                LanePill(color: .white, x: xPosition(segment.start), width: laneWidth(for: segment.end - segment.start), y: 91, label: "P")
+            }
+            ForEach(state.interactionEvents.filter { $0.type == .marker }) { marker in
+                LanePill(color: red, x: xPosition(TimelineMapper.playbackTime(forSourceTime: marker.time, in: state.clips) ?? marker.time), width: 12, y: 5, label: "!")
+            }
+        }
+    }
+
+    private var playhead: some View {
+        Rectangle()
+            .fill(.white)
+            .frame(width: 2, height: 104)
+            .shadow(color: accent, radius: 6)
+            .offset(x: xPosition(state.currentTime) - 1, y: 0)
+    }
+
+    private func laneWidth(for duration: Double) -> CGFloat {
+        max(5, width * CGFloat(duration / max(state.duration, 0.01)))
+    }
+
+    private func xPosition(_ time: Double) -> CGFloat {
+        width * CGFloat(max(0, min(1, time / max(state.duration, 0.01))))
+    }
+}
+
+struct ClipThumbnailStrip: View {
+    let clip: TimelineClip
+    @State private var images: [NSImage] = []
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(Array(images.enumerated()), id: \.offset) { _, image in
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+            }
+            if images.isEmpty {
+                Color.clear
+            }
+        }
+        .task(id: clip) {
+            images = await Self.load(clip: clip)
+        }
+    }
+
+    private static func load(clip: TimelineClip) async -> [NSImage] {
+        await Task.detached(priority: .utility) {
+            let key = "\(clip.mediaPath)|\(clip.sourceStart)|\(clip.sourceEnd)" as NSString
+            if let cached = ThumbnailCache.shared.object(forKey: key) {
+                return cached as? [NSImage] ?? []
+            }
+            let asset = AVURLAsset(url: URL(fileURLWithPath: clip.mediaPath))
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 180, height: 90)
+            generator.requestedTimeToleranceBefore = CMTime(seconds: 0.08, preferredTimescale: 600)
+            generator.requestedTimeToleranceAfter = CMTime(seconds: 0.08, preferredTimescale: 600)
+            var output: [NSImage] = []
+            for fraction in [0.08, 0.5, 0.92] {
+                let time = clip.sourceStart + clip.sourceDuration * fraction
+                if let cgImage = try? generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil) {
+                    output.append(NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height)))
+                }
+            }
+            if !output.isEmpty {
+                ThumbnailCache.shared.setObject(output as NSArray, forKey: key)
+            }
+            return output
+        }.value
+    }
+}
+
+private enum ThumbnailCache {
+    static let shared = NSCache<NSString, NSArray>()
+}
+
+struct ClipBlock: View {
+    @EnvironmentObject private var state: StudioState
+    let clip: TimelineClip
+    let width: CGFloat
+    let selected: Bool
+    @State private var leftDragInitial: TimelineClip?
+    @State private var rightDragInitial: TimelineClip?
+    @State private var dragWidth: CGFloat = 1
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 7)
+            .fill(LinearGradient(colors: [accent.opacity(selected ? 0.9 : 0.55), violet.opacity(selected ? 0.75 : 0.4)], startPoint: .leading, endPoint: .trailing))
+            .frame(width: width, height: 42)
+            .overlay {
+                ClipThumbnailStrip(clip: clip)
+                    .opacity(0.42)
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
+            .overlay(alignment: .leading) {
+                Text(clipLabel)
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.85), radius: 3)
+                    .lineLimit(1)
+                    .padding(.leading, 10)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? .white.opacity(0.75) : .white.opacity(0.12), lineWidth: selected ? 1.5 : 0.5))
+            .overlay(alignment: .leading) { trimHandle(isLeft: true) }
+            .overlay(alignment: .trailing) { trimHandle(isLeft: false) }
+    }
+
+    private func trimHandle(isLeft: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 4)
+            .fill(.white.opacity(selected ? 0.42 : 0.16))
+            .frame(width: 7, height: 34)
+            .padding(.horizontal, 1)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 1).onChanged { value in
+                if isLeft {
+                    if leftDragInitial == nil {
+                        state.beginTimelineEdit()
+                        leftDragInitial = clip
+                        dragWidth = max(1, width)
+                    }
+                    guard let initial = leftDragInitial else { return }
+                    let delta = Double(value.translation.width / dragWidth) * initial.sourceDuration
+                    state.updateClip(clip.id) { editable in
+                        editable.sourceStart = min(max(0, initial.sourceStart + delta), initial.sourceEnd - 0.05)
+                    }
+                } else {
+                    if rightDragInitial == nil {
+                        state.beginTimelineEdit()
+                        rightDragInitial = clip
+                        dragWidth = max(1, width)
+                    }
+                    guard let initial = rightDragInitial else { return }
+                    let delta = Double(value.translation.width / dragWidth) * initial.sourceDuration
+                    state.updateClip(clip.id) { editable in
+                        editable.sourceEnd = max(initial.sourceStart + 0.05, initial.sourceEnd + delta)
+                    }
+                }
+            }.onEnded { _ in
+                leftDragInitial = nil
+                rightDragInitial = nil
+            })
+    }
+
+    private var clipLabel: String {
+        var text = "\(formatTime(clip.sourceStart))–\(formatTime(clip.sourceEnd))"
+        if abs(clip.speed - 1) > 0.01 { text += " ×\(String(format: "%.1f", clip.speed))" }
+        if clip.muted { text += " muted" }
+        return text
+    }
+}
+
+struct WaveformStrip: View {
+    let samples: [Float]
+
+    var body: some View {
+        GeometryReader { geometry in
+            if samples.isEmpty {
+                RoundedRectangle(cornerRadius: 7).fill(.white.opacity(0.035))
+            } else {
+                Path { path in
+                    let count = samples.count
+                    let center = geometry.size.height / 2
+                    for index in 0..<count {
+                        let x = geometry.size.width * CGFloat(index) / CGFloat(max(1, count - 1))
+                        let amplitude = CGFloat(samples[index]) * center * 0.88
+                        path.move(to: CGPoint(x: x, y: center - amplitude))
+                        path.addLine(to: CGPoint(x: x, y: center + amplitude))
+                    }
+                }
+                .stroke(accent.opacity(0.72), lineWidth: 1)
+                .background(RoundedRectangle(cornerRadius: 7).fill(.black.opacity(0.24)))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
+        }
+    }
+}
+
+struct LanePill: View {
+    let color: Color
+    let x: CGFloat
+    let width: CGFloat
+    let y: CGFloat
+    let label: String
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 4)
+            .fill(color.opacity(0.82))
+            .frame(width: width, height: 13)
+            .overlay(Text(label).font(.system(size: 7, weight: .black)).foregroundStyle(.white))
+            .offset(x: x, y: y)
+    }
+}
+
+struct InspectorView: View {
+    @EnvironmentObject private var state: StudioState
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("INSPECTOR").font(.system(size: 10, weight: .heavy)).foregroundStyle(.secondary).tracking(1.2)
+                RecordingInspector()
+                CanvasInspector()
+                ClipInspector()
+                ZoomInspector()
+                CameraInspector()
+                MaskInspector()
+                CursorInspector()
+                ShortcutInspector()
+                CaptionInspector()
+                AudioInspector()
+                ExportInspector()
+            }
+            .padding(14)
+        }
+        .frame(width: 304)
+        .background(panel.opacity(0.78))
+    }
+}
+
+struct RecordingInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Recording") {
+            Picker("Mode", selection: $state.settings.recordingMode) {
+                ForEach(RecordingCaptureMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented)
+            if state.settings.recordingMode != .window, !state.availableDisplays.isEmpty {
+                Picker("Display", selection: $state.settings.recordingDisplayID) {
+                    ForEach(state.availableDisplays) { display in
+                        Text("\(display.name) · \(display.width)×\(display.height)").tag(display.id)
+                    }
+                }
+            }
+            if state.settings.recordingMode == .window {
+                HStack {
+                    Picker("Window", selection: $state.settings.recordingWindowID) {
+                        ForEach(state.availableWindows) { window in
+                            Text("\(window.ownerName) — \(window.title)").tag(window.id)
+                        }
+                    }
+                    Button("Refresh") { state.refreshRecordingInputs() }.buttonStyle(StudioButtonStyle(compact: true))
+                }
+                if state.availableWindows.isEmpty {
+                    Text("Refresh windows before recording a specific app.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Button("Select area", action: state.selectRecordingArea)
+                .buttonStyle(StudioButtonStyle(compact: true))
+            if state.settings.recordingMode == .area {
+                SliderRow(title: "Area X", value: $state.settings.recordingAreaX, range: 0...1)
+                SliderRow(title: "Area Y", value: $state.settings.recordingAreaY, range: 0...1)
+                SliderRow(title: "Area width", value: $state.settings.recordingAreaWidth, range: 0.05...1)
+                SliderRow(title: "Area height", value: $state.settings.recordingAreaHeight, range: 0.05...1)
+            }
+            if state.recoverableRecordingURL != nil {
+                Button("Recover interrupted recording", action: state.recoverInterruptedRecording)
+                    .buttonStyle(StudioButtonStyle(prominent: true, compact: true))
+            }
+            Text("Speaker notes").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+            TextField("Teleprompter notes", text: $state.settings.speakerNotes, axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+            Stepper("Countdown: \(state.settings.recordingCountdownSeconds)s", value: $state.settings.recordingCountdownSeconds, in: 0...5)
+            Toggle("Speaker notes visible", isOn: $state.settings.speakerNotesShown)
+            Toggle("Recording controls visible", isOn: $state.settings.recordingControlsShown)
+            Toggle("Dim outside area selection", isOn: $state.settings.recordingAreaCoverShown)
+            Toggle("Hide desktop icons/content", isOn: $state.settings.hideDesktopContent)
+            Toggle("Hide editor while recording", isOn: $state.settings.hideAppWhileRecording)
+            if !state.availableMicrophones.isEmpty {
+                Picker("Microphone", selection: $state.settings.microphoneDeviceID) {
+                    Text("Default").tag("")
+                    ForEach(state.availableMicrophones) { device in Text(device.name).tag(device.id) }
+                }
+            }
+            if !state.availableCameras.isEmpty {
+                Picker("Camera device", selection: $state.settings.cameraDeviceID) {
+                    Text("Default").tag("")
+                    ForEach(state.availableCameras) { device in Text(device.name).tag(device.id) }
+                }
+            }
+            Button("Refresh devices") { state.refreshRecordingInputs() }.buttonStyle(StudioButtonStyle(compact: true))
+            Text("Hotkeys: ⌥Space pause/resume · ⇧⌘M marker · ⇧⌘. stop")
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(3...6)
+        }
+    }
+}
+
+struct CanvasInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Canvas") {
+            SliderRow(title: "Padding", value: $state.settings.padding, range: 0...180)
+            SliderRow(title: "Radius", value: $state.settings.cornerRadius, range: 0...72)
+            SliderRow(title: "Shadow", value: $state.settings.shadow, range: 0...1)
+            Picker("Preset", selection: Binding(get: { state.settings.visualPreset }, set: { state.applyVisualPreset($0) })) {
+                Text("Studio dark").tag("studio-dark")
+                Text("Clean light").tag("clean-light")
+                Text("Social bold").tag("social-bold")
+                Text("Minimal").tag("minimal")
+                Text("Presentation").tag("presentation")
+                Text("Warm sunset").tag("warm-sunset")
+            }
+            HStack {
+                Button("Save preset", action: state.saveCurrentSettingsAsPreset).buttonStyle(StudioButtonStyle(compact: true))
+                if !state.customPresetNames.isEmpty {
+                    Menu("Custom") {
+                        ForEach(state.customPresetNames, id: \.self) { name in
+                            Button(name) { state.applyCustomPreset(name) }
+                        }
+                        Divider()
+                        Button("Push presets to server") { state.syncCustomPresets(direction: "push") }
+                        Button("Pull presets from server") { state.syncCustomPresets(direction: "pull") }
+                        Divider()
+                        ForEach(state.customPresetNames, id: \.self) { name in
+                            Button("Delete \(name)", role: .destructive) { state.removeCustomPreset(name) }
+                        }
+                    }
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                }
+            }
+            Picker("Backdrop", selection: $state.settings.backgroundStyle) {
+                ForEach(BackgroundRenderStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            Picker("Device frame", selection: $state.settings.deviceFrame) {
+                ForEach(DeviceFrameStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            ColorField(title: "Background", hex: $state.settings.backgroundHex)
+            ColorField(title: "Gradient", hex: $state.settings.backgroundGradientHex)
+            HStack {
+                Button("Image", action: state.chooseBackgroundImage).buttonStyle(StudioButtonStyle(compact: true))
+                Button("Clear image", action: state.clearBackgroundImage).buttonStyle(StudioButtonStyle(compact: true)).disabled(state.settings.backgroundImagePath == nil)
+            }
+            HStack {
+                Button("Color LUT", action: state.chooseColorLUT).buttonStyle(StudioButtonStyle(compact: true))
+                Button("Clear LUT", action: state.clearColorLUT).buttonStyle(StudioButtonStyle(compact: true)).disabled(state.settings.colorLUTPath == nil)
+            }
+            if let lut = state.settings.colorLUTPath {
+                Text(URL(fileURLWithPath: lut).lastPathComponent).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Toggle("Microphone", isOn: $state.settings.microphoneEnabled)
+            Toggle("Camera", isOn: $state.settings.cameraEnabled)
+            if state.settings.cameraEnabled {
+                SliderRow(title: "Camera delay", value: $state.settings.cameraDelay, range: -0.5...0.5)
+                Button("Measure camera delay") { state.measureCameraDelay() }.buttonStyle(StudioButtonStyle(compact: true))
+            }
+            Toggle("Cursor", isOn: $state.settings.cursorEnabled)
+            Toggle("Click sounds", isOn: $state.settings.clickSoundsEnabled)
+            Toggle("Captions", isOn: $state.settings.captionsEnabled)
+            Button("Apply canvas") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
+        }
+    }
+}
+
+struct ClipInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Clip") {
+            if let id = state.selectedClipID, let index = state.clips.firstIndex(where: { $0.id == id }) {
+                let clip = state.clips[index]
+                Text(URL(fileURLWithPath: clip.mediaPath).lastPathComponent).font(.system(size: 11, weight: .bold)).lineLimit(1)
+                SliderRow(title: "Source start", value: Binding(
+                    get: { state.clips[index].sourceStart },
+                    set: { newValue in state.updateClip(id) { clip in clip.sourceStart = newValue } }
+                ), range: 0...max(state.sourceDuration, 0.01))
+                SliderRow(title: "Source end", value: Binding(
+                    get: { state.clips[index].sourceEnd },
+                    set: { newValue in state.updateClip(id) { clip in clip.sourceEnd = newValue } }
+                ), range: 0...max(state.sourceDuration, 0.01))
+                SliderRow(title: "Speed", value: Binding(
+                    get: { state.clips[index].speed },
+                    set: { newValue in state.updateClip(id) { clip in clip.speed = newValue } }
+                ), range: 0.25...4)
+                Toggle("Muted", isOn: Binding(
+                    get: { state.clips[index].muted },
+                    set: { newValue in state.updateClip(id) { clip in clip.muted = newValue } }
+                ))
+                SliderRow(title: "Volume", value: Binding(
+                    get: { state.clips[index].volume },
+                    set: { newValue in state.updateClip(id) { clip in clip.volume = newValue } }
+                ), range: 0...2)
+                SliderRow(title: "Fade in", value: Binding(
+                    get: { state.clips[index].fadeIn },
+                    set: { newValue in state.updateClip(id) { clip in clip.fadeIn = newValue } }
+                ), range: 0...3)
+                SliderRow(title: "Fade out", value: Binding(
+                    get: { state.clips[index].fadeOut },
+                    set: { newValue in state.updateClip(id) { clip in clip.fadeOut = newValue } }
+                ), range: 0...3)
+                HStack {
+                    Button("Delete") { state.deleteClip(id) }.buttonStyle(StudioButtonStyle(danger: true, compact: true)).disabled(state.clips.count <= 1)
+                    Button("Heal next") { state.mergeSelectedWithNext() }.buttonStyle(StudioButtonStyle(compact: true))
+                }
+                HStack {
+                    Button("Move left") { state.moveSelectedClip(by: -1) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(index == 0)
+                    Button("Move right") { state.moveSelectedClip(by: 1) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(index >= state.clips.count - 1)
+                }
+            } else {
+                Text("Select a clip in the timeline.").font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct ZoomInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Zooms") {
+            if state.zooms.isEmpty {
+                EmptyInspectorText("No zoom moments yet.")
+            } else {
+                ForEach($state.zooms) { $zoom in
+                    VStack(alignment: .leading, spacing: 8) {
+                        InspectorItemHeader(icon: "plus.magnifyingglass", color: orange, title: "\(formatTime(zoom.start)) – \(formatTime(zoom.end))") {
+                            state.removeZoom(zoom.id)
+                        }
+                        SliderRow(title: "Scale", value: $zoom.scale, range: 1.05...3.0)
+                        SliderRow(title: "Start", value: $zoom.start, range: 0...max(state.duration, 0.01))
+                        SliderRow(title: "End", value: $zoom.end, range: 0...max(state.duration, 0.01))
+                        SliderRow(title: "Center X", value: $zoom.centerX, range: 0...1)
+                        SliderRow(title: "Center Y", value: $zoom.centerY, range: 0...1)
+                    }
+                    .padding(9)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                }
+                Button("Apply zooms") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
+            }
+        }
+    }
+}
+
+struct CameraInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Camera layouts") {
+            if state.cameraLayouts.isEmpty {
+                EmptyInspectorText("No camera layouts. Record with Camera enabled or add a layout.")
+            } else {
+                ForEach($state.cameraLayouts) { $layout in
+                    VStack(alignment: .leading, spacing: 8) {
+                        InspectorItemHeader(icon: "person.crop.rectangle", color: accent, title: "\(formatTime(layout.start)) – \(formatTime(layout.end))") {
+                            state.cameraLayouts.removeAll { $0.id == layout.id }
+                            state.refreshComposition()
+                        }
+                        Picker("Mode", selection: $layout.mode) {
+                            ForEach(CameraLayoutMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.segmented)
+                        Picker("Anchor", selection: $layout.anchor) {
+                            ForEach(CameraAnchor.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        Picker("Look", selection: $layout.colorPreset) {
+                            ForEach(CameraColorPreset.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        SliderRow(title: "Size", value: $layout.size, range: 0.08...0.6)
+                        SliderRow(title: "Radius", value: $layout.cornerRadius, range: 0...48)
+                        SliderRow(title: "Opacity", value: $layout.opacity, range: 0.2...1)
+                    }
+                    .padding(9)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                }
+                Button("Apply camera") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
+            }
+        }
+    }
+}
+
+struct MaskInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Privacy masks") {
+            TextField("Custom phrases, comma separated", text: $state.sensitiveCustomPhrases)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 10))
+            HStack {
+                Button(state.isScanningSensitive ? "Scanning…" : "Auto scan") { state.scanSensitiveData() }
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                    .disabled(!state.canEdit || state.isScanningSensitive)
+                Button("Read text") { state.readTextAtPlayhead() }
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                    .disabled(!state.canEdit)
+            }
+            HStack {
+                TextField("Search video text", text: $state.screenSearchQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 10))
+                Button(state.isSearchingScreenText ? "…" : "Find") { state.searchScreenText() }
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                    .disabled(!state.canEdit || state.isSearchingScreenText)
+            }
+            if !state.screenTextMatches.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(state.screenTextMatches.prefix(5)) { match in
+                        Button(action: { state.seekToScreenTextMatch(match) }) {
+                            Text("\(formatTime(match.time))  \(match.text)")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            if state.masks.isEmpty {
+                EmptyInspectorText("No masks. Add one to hide sensitive content.")
+            } else {
+                ForEach($state.masks) { $mask in
+                    VStack(alignment: .leading, spacing: 8) {
+                        InspectorItemHeader(icon: "eye.slash", color: red, title: "\(formatTime(mask.start)) – \(formatTime(mask.end))") {
+                            state.masks.removeAll { $0.id == mask.id }
+                            state.refreshComposition()
+                        }
+                        Picker("Kind", selection: $mask.kind) {
+                            ForEach(MaskKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.segmented)
+                        SliderRow(title: "X", value: $mask.x, range: 0...1)
+                        SliderRow(title: "Y", value: $mask.y, range: 0...1)
+                        SliderRow(title: "Width", value: $mask.width, range: 0.02...1)
+                        SliderRow(title: "Height", value: $mask.height, range: 0.02...1)
+                        SliderRow(title: "Strength", value: $mask.strength, range: 4...44)
+                    }
+                    .padding(9)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                }
+                Button("Apply masks") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
+            }
+        }
+    }
+}
+
+struct CursorInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Cursor ranges") {
+            HStack {
+                Button("Add") { state.addCursorSegment() }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+                Button("Hide range") { state.addCursorSegment(hidden: true) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+            }
+            if state.cursorSegments.isEmpty {
+                EmptyInspectorText("No cursor ranges. Default cursor uses recorded pointer motion.")
+            } else {
+                ForEach($state.cursorSegments) { $segment in
+                    VStack(alignment: .leading, spacing: 8) {
+                        InspectorItemHeader(icon: "cursorarrow", color: accent, title: "\(formatTime(segment.start)) – \(formatTime(segment.end))") {
+                            state.cursorSegments.removeAll { $0.id == segment.id }
+                            state.refreshComposition()
+                        }
+                        Toggle("Hidden", isOn: $segment.hidden)
+                        Picker("Style", selection: $segment.style) {
+                            ForEach(CursorVisualStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        SliderRow(title: "Scale", value: $segment.scale, range: 0.5...3)
+                        SliderRow(title: "Rotation", value: $segment.rotation, range: -180...180)
+                        SliderRow(title: "Start", value: $segment.start, range: 0...max(state.duration, 0.01))
+                        SliderRow(title: "End", value: $segment.end, range: 0...max(state.duration, 0.01))
+                    }
+                    .padding(9)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                }
+                Button("Apply cursor") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
+            }
+        }
+    }
+}
+
+struct ShortcutInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Keyboard overlays") {
+            HStack {
+                Button("Add") { state.addShortcutOverlay() }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+                Button("Auto") { state.generateShortcutOverlays() }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit || state.interactionEvents.isEmpty)
+            }
+            if state.shortcuts.isEmpty {
+                EmptyInspectorText("No keyboard overlays.")
+            } else {
+                ForEach($state.shortcuts) { $overlay in
+                    VStack(alignment: .leading, spacing: 8) {
+                        InspectorItemHeader(icon: "keyboard", color: orange, title: "\(formatTime(overlay.start)) – \(formatTime(overlay.end))") {
+                            state.shortcuts.removeAll { $0.id == overlay.id }
+                            state.refreshComposition()
+                        }
+                        TextField("Keys", text: $overlay.keys)
+                            .textFieldStyle(.roundedBorder)
+                        SliderRow(title: "Start", value: $overlay.start, range: 0...max(state.duration, 0.01))
+                        SliderRow(title: "End", value: $overlay.end, range: 0...max(state.duration, 0.01))
+                    }
+                    .padding(9)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                }
+                Button("Apply keyboard overlays") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
+            }
+        }
+    }
+}
+
+struct CaptionInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Captions") {
+            HStack {
+                Button("Add") { state.addCaption() }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+                Button("Transcribe") { state.transcribe() }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit || state.isTranscribing)
+                Button("Cut fillers") { state.removeFillerWords() }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit || state.transcript.isEmpty)
+            }
+            HStack {
+                Button("Export SRT") { state.exportSRT() }.buttonStyle(StudioButtonStyle(compact: true)).disabled(state.transcript.isEmpty)
+                Button("Apply transcript") { state.regenerateCaptionsFromTranscript() }.buttonStyle(StudioButtonStyle(compact: true)).disabled(state.transcript.isEmpty)
+            }
+            if !state.transcript.isEmpty {
+                Text("\(state.transcript.count) transcript words")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                ForEach(0..<min(24, state.transcript.count), id: \.self) { index in
+                    HStack(spacing: 6) {
+                        Text(formatTime(state.transcript[index].start)).font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary).frame(width: 38, alignment: .leading)
+                        TextField("Word", text: $state.transcript[index].word).textFieldStyle(.roundedBorder)
+                    }
+                }
+            }
+            if state.captions.isEmpty {
+                EmptyInspectorText("No captions yet.")
+            } else {
+                ForEach($state.captions) { $caption in
+                    VStack(alignment: .leading, spacing: 8) {
+                        InspectorItemHeader(icon: "text.bubble", color: violet, title: "\(formatTime(caption.start)) – \(formatTime(caption.end))") {
+                            state.captions.removeAll { $0.id == caption.id }
+                            state.refreshComposition()
+                        }
+                        TextField("Caption", text: $caption.text, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                        SliderRow(title: "Start", value: $caption.start, range: 0...max(state.duration, 0.01))
+                        SliderRow(title: "End", value: $caption.end, range: 0...max(state.duration, 0.01))
+                        SliderRow(title: "Size", value: $caption.fontSize, range: 20...90)
+                        SliderRow(title: "Vertical", value: $caption.positionY, range: 0.05...0.95)
+                    }
+                    .padding(9)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                }
+                Button("Apply captions") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
+            }
+        }
+    }
+}
+
+struct AudioInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Audio") {
+            Toggle("System audio", isOn: $state.settings.systemAudioEnabled)
+            Toggle("Microphone", isOn: $state.settings.microphoneEnabled)
+            Toggle("Enhance voice/noise", isOn: $state.settings.enhanceAudio)
+            HStack {
+                Button("Add music") { state.importAudioSegment(kind: .music) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+                Button("Voiceover") { state.importAudioSegment(kind: .voiceover) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+            }
+            HStack {
+                Button("Tighten pauses") { state.tightenPauses() }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+                Button(state.isRecordingVoiceover ? "Stop VO" : "Record VO") { state.toggleVoiceoverRecording() }.buttonStyle(StudioButtonStyle(prominent: state.isRecordingVoiceover, compact: true)).disabled(!state.canEdit)
+            }
+            if state.audioSegments.isEmpty {
+                EmptyInspectorText("No music or voiceover segments yet.")
+            } else {
+                ForEach($state.audioSegments) { $segment in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(URL(fileURLWithPath: segment.mediaPath).lastPathComponent).font(.system(size: 11, weight: .bold)).lineLimit(1)
+                        SliderRow(title: "Volume", value: $segment.volume, range: 0...1.5)
+                        SliderRow(title: "Insert at", value: $segment.insertAt, range: 0...max(state.duration, 0.01))
+                    }
+                    .padding(9)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                }
+            }
+        }
+    }
+}
+
+struct ExportInspector: View {
+    @EnvironmentObject private var state: StudioState
+    var body: some View {
+        InspectorBox(title: "Export") {
+            Picker("Preset", selection: Binding(
+                get: { state.settings.exportPreset },
+                set: { state.applyExportPreset($0) }
+            )) {
+                Text("Studio 1080p").tag("studio-1080p")
+                Text("Studio 720p").tag("studio-720p")
+                Text("Studio 4K").tag("studio-4k")
+                Text("Social square").tag("social-square")
+                Text("Social vertical").tag("social-vertical")
+                Text("GIF social").tag("gif-social")
+            }
+            Picker("Format", selection: $state.exportFormat) {
+                ForEach(StudioExportFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented)
+            Picker("Quality", selection: $state.settings.exportQuality) {
+                Text("Draft").tag("low")
+                Text("Balanced").tag("medium")
+                Text("High").tag("high")
+            }
+            SliderRow(title: "Width", value: $state.settings.exportWidth, range: 0...3840)
+            SliderRow(title: "Height", value: $state.settings.exportHeight, range: 0...2160)
+            SliderRow(title: "FPS", value: $state.settings.exportFrameRate, range: 24...60)
+            Text("Width/height 0 keeps the recording size plus canvas padding.")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+            TextField("Self-hosted share server", text: Binding(
+                get: { state.shareServerURL },
+                set: { state.setShareServerURL($0) }
+            ))
+            .textFieldStyle(.roundedBorder)
+            HStack {
+                Button(state.shareServerTokenConfigured ? "Token saved" : "Set token", action: state.configureShareServerToken)
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                Text("Use Scripts/share_server.py; HTTPS reverse proxy recommended for internet sharing.")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2...4)
+            }
+            if let link = state.localShareLink {
+                Text(link).font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary).lineLimit(2)
+            }
+            HStack {
+                Button("Copy exported file", action: state.copyExportedFileToClipboard)
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                    .disabled(state.lastExportedURL == nil)
+                Button("Copy share link", action: state.copyLocalShareLink)
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                    .disabled(state.lastExportedURL == nil)
+                Button("Archive project", action: state.exportProjectArchive)
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                    .disabled(state.projectURL == nil)
+            }
+        }
+    }
+}
+
+struct InspectorBox<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Text(title).font(.system(size: 12, weight: .bold))
+            content
+        }
+        .font(.system(size: 12))
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14).fill(panel2.opacity(0.78)).overlay(RoundedRectangle(cornerRadius: 14).stroke(stroke)))
+    }
+}
+
+struct InspectorItemHeader: View {
+    let icon: String
+    let color: Color
+    let title: String
+    let remove: () -> Void
+
+    var body: some View {
+        HStack {
+            Image(systemName: icon).foregroundStyle(color)
+            Text(title).font(.system(size: 10.5, weight: .bold, design: .monospaced))
+            Spacer()
+            Button(role: .destructive, action: remove) { Image(systemName: "trash") }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct EmptyInspectorText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.system(size: 12)).foregroundStyle(.secondary)
+    }
+}
+
+struct ColorField: View {
+    let title: String
+    @Binding var hex: String
+    var body: some View {
+        HStack {
+            Text(title).foregroundStyle(.secondary)
+            Spacer()
+            TextField("#101014", text: $hex)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 88)
+                .font(.system(size: 10, design: .monospaced))
+        }
+    }
+}
+
+struct SliderRow: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).foregroundStyle(.secondary)
+                Spacer()
+                Text(String(format: "%.2f", value)).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
+            }
+            Slider(value: $value, in: range)
+        }
+    }
+}
+
+struct StudioButtonStyle: ButtonStyle {
+    var prominent = false
+    var danger = false
+    var compact = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: compact ? 10 : 11, weight: .bold))
+            .padding(.horizontal, compact ? 9 : 12)
+            .padding(.vertical, compact ? 5 : 8)
+            .background(
+                Capsule().fill(
+                    danger ? red.opacity(configuration.isPressed ? 1 : 0.82) :
+                    prominent ? accent.opacity(configuration.isPressed ? 1 : 0.82) :
+                    Color.white.opacity(configuration.isPressed ? 0.11 : 0.06)
+                )
+            )
+            .foregroundStyle(prominent || danger ? .white : .primary)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+    }
+}
+
+func formatTime(_ seconds: Double) -> String {
+    guard seconds.isFinite else { return "0:00" }
+    let total = Int(seconds.rounded())
+    return String(format: "%d:%02d", total / 60, total % 60)
+}

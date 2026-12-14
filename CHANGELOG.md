@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — capture-time text and smart dead-time removal
 
 - Smart pause/dead-time tightening: configurable FFmpeg silence threshold, minimum duration and edge padding; synchronized caption remapping, undoable timeline cuts, MCP overrides and robust long-recording stderr handling
 - Capture-time text annotations: on-screen text entry during recording converts to editable timeline text annotations rather than baked ink, with keyboard telemetry suppression while typing

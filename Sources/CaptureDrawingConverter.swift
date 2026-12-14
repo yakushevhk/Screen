@@ -51,6 +51,14 @@ enum CaptureDrawingConverter {
                 let height = abs(event.endY - event.y)
                 guard width > 0.005, height > 0.005 else { continue }
                 annotations.append(AnnotationSegment(start: start, end: duration, kind: .spotlight, x: x + width / 2, y: y + height / 2, width: width, height: height, style: .accent, size: 1.1, dim: 0.68))
+            case .drawText:
+                let text = event.keys?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                guard !text.isEmpty else { continue }
+                // Text captured during recording is stored as a semantic editable
+                // annotation, not rasterized ink. Estimate a useful initial box from
+                // string length; the editor can freely reposition/resize it later.
+                let estimatedWidth = min(0.46, max(0.14, Double(text.count) * 0.011))
+                annotations.append(AnnotationSegment(start: start, end: duration, kind: .text, x: event.x, y: event.y, width: estimatedWidth, height: 0.09, text: text, style: .accent, size: 1.1))
             case .drawClear:
                 closeOpenEdits(at: event.time)
             case .drawUndo:

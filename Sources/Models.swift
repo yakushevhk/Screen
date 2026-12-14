@@ -565,6 +565,7 @@ enum InteractionEventType: String, Codable, Hashable {
     case drawArrow
     case drawPrivacy
     case drawSpotlight
+    case drawText
     case drawClear
     case drawUndo
 }

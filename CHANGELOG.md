@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Capture-time text annotations: on-screen text entry during recording converts to editable timeline text annotations rather than baked ink, with keyboard telemetry suppression while typing
 - Visual click-effect library expanded to nine original resolution-independent styles (Ripple/Pulse/Press/Ring/Burst/Glow/Square/Double/Spark), coordinated with visual presets
 - Fixed stale preview invalidation for direct cursor/click/color settings edits in already-open projects through centralized debounced composition refresh
 - Recreated public documentation screenshots/render previews with real open Big Buck Bunny footage and explicit CC-BY asset attribution instead of synthetic color-bar test media

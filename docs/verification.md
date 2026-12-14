@@ -30,7 +30,7 @@ stock-backgrounds ok (6 procedural styles rendered distinct frames)
 visual-presets ok (6 coordinated original looks rendered distinctly)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 3.2s render, 1280x720 h264)
+export ok (3.00s media, 3.0s render, 1280x720 h264)
 audio-mastering ok (loudness raised measured program level, noise-reduction chain accepted)
 chapter-sidecar ok
 custom-cursor ok (packaged asset rendered)
@@ -112,7 +112,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Shape/freehand annotations | text/arrow/line/rectangle/ellipse/freehand/spotlight persistence and composed rendering smoke-tested |
 | Branded title cards | intro/lower-third/outro UI, template/accent/subtitle/dim editing, preview rendering, save/reopen persistence and lower-third smoke rendering verified |
 | Push-to-talk | implemented for microphone capture through real-time key-state sample gating; physical microphone validation still required |
-| Capture-time drawing/privacy | pen/rectangle/arrow/privacy/spotlight controls implemented as editable telemetry; pure converter runtime-tested; live capture manually verified after normal macOS Screen Recording permission grant |
+| Capture-time drawing/privacy | pen/rectangle/arrow/privacy/spotlight controls implemented as editable telemetry; pure converter runtime-tested; live capture manually verified after normal macOS Screen Recording permission grant; capture-time text input/commit/Escape-cancel/tool-switch lifecycle, editable conversion and export rendering manually verified after first-mouse/focus fixes |
 | Smart vertical reframing | implemented; 720×1280 smoke frame and left/right action-focus crops visually verified |
 | Direct-share destinations | user-level multipart webhooks, Keychain token storage and executable upload plugins implemented; multipart payload/header/response parsing and plugin copy verified in smoke test |
 | MCP exact-name surface | 78/78 represented; 121 total tools |

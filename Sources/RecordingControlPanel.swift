@@ -28,7 +28,7 @@ final class RecordingControlPanelController {
             panel?.contentView = NSHostingView(rootView: RecordingControlView(state: state))
         }
         let hasNotes = state.settings.speakerNotesShown && !state.settings.speakerNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        panel?.setContentSize(NSSize(width: hasNotes ? 430 : 330, height: hasNotes ? 204 : 90))
+        panel?.setContentSize(NSSize(width: hasNotes ? 470 : 382, height: hasNotes ? 204 : 90))
         positionPanel()
         if hideEditor {
             hideEditorWindows()
@@ -70,6 +70,7 @@ enum RecordingDrawingTool: String, CaseIterable, Hashable {
     case pen
     case rectangle
     case arrow
+    case text
     case privacy
     case spotlight
 
@@ -79,6 +80,7 @@ enum RecordingDrawingTool: String, CaseIterable, Hashable {
         case .pen: return "pencil.tip"
         case .rectangle: return "rectangle"
         case .arrow: return "arrow.up.right"
+        case .text: return "textformat"
         case .privacy: return "eye.slash"
         case .spotlight: return "light.max"
         }
@@ -90,6 +92,7 @@ enum RecordingDrawingTool: String, CaseIterable, Hashable {
         case .pen: return "Pen"
         case .rectangle: return "Rectangle"
         case .arrow: return "Arrow"
+        case .text: return "Text"
         case .privacy: return "Privacy blur"
         case .spotlight: return "Capture spotlight"
         }
@@ -101,6 +104,12 @@ private struct LiveDrawing {
     var points: [NSPoint]
     var start: NSPoint
     var end: NSPoint
+    var text: String = ""
+}
+
+private final class KeyableCapturePanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
 }
 
 @MainActor
@@ -114,7 +123,7 @@ final class DrawingOverlayController {
         self.recorder = recorder
         guard let screen = NSScreen.main else { return }
         if panel == nil {
-            let panel = NSPanel(
+            let panel = KeyableCapturePanel(
                 contentRect: screen.frame,
                 styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered,
@@ -136,6 +145,9 @@ final class DrawingOverlayController {
         panel?.setFrame(screen.frame, display: true)
         if let view = panel?.contentView as? DrawingOverlayView {
             view.frame = NSRect(origin: .zero, size: screen.frame.size)
+            if tool != .text {
+                view.commitTextInputIfNeeded()
+            }
             view.tool = tool
             view.recorder = recorder
             view.needsDisplay = true
@@ -152,7 +164,12 @@ final class DrawingOverlayController {
     }
 
     func setTool(_ tool: RecordingDrawingTool) {
-        (panel?.contentView as? DrawingOverlayView)?.tool = tool
+        if let view = panel?.contentView as? DrawingOverlayView {
+            if tool != .text {
+                view.commitTextInputIfNeeded()
+            }
+            view.tool = tool
+        }
         panel?.ignoresMouseEvents = tool == .none
     }
 
@@ -180,7 +197,7 @@ final class DrawingOverlayController {
     }
 }
 
-private final class DrawingOverlayView: NSView {
+private final class DrawingOverlayView: NSView, NSTextFieldDelegate {
     var tool: RecordingDrawingTool = .pen {
         didSet { needsDisplay = true }
     }
@@ -190,6 +207,10 @@ private final class DrawingOverlayView: NSView {
     private var dragCurrent: NSPoint?
     private var dragStartTime: Double = 0
     private var currentPoints: [NSPoint] = []
+    private var activeTextField: NSTextField?
+    private var activeTextPoint = NSPoint.zero
+    private var activeTextStartTime: Double = 0
+    private var escapeMonitor: Any?
 
     var isEmpty: Bool {
         drawings.isEmpty && dragStart == nil
@@ -197,12 +218,26 @@ private final class DrawingOverlayView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        // Drawing mode is activated from a nonactivating floating control. Without
+        // first-mouse acceptance, macOS consumes the presenter's first click merely to
+        // activate the overlay, which made text placement appear to require a second click.
+        true
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         tool == .none ? nil : self
     }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        if tool == .text {
+            if activeTextField != nil {
+                commitActiveTextInput()
+            }
+            beginTextInput(at: point)
+            return
+        }
         dragStart = point
         dragCurrent = point
         dragStartTime = recorder?.currentInteractionTime() ?? 0
@@ -222,6 +257,7 @@ private final class DrawingOverlayView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard tool != .text else { return }
         let point = convert(event.locationInWindow, from: nil)
         dragCurrent = point
         guard let start = dragStart else { return }
@@ -244,6 +280,7 @@ private final class DrawingOverlayView: NSView {
     }
 
     func clear() {
+        cancelActiveTextInput()
         drawings.removeAll()
         dragStart = nil
         dragCurrent = nil
@@ -257,6 +294,76 @@ private final class DrawingOverlayView: NSView {
         drawings.removeLast()
         needsDisplay = true
         return true
+    }
+
+    private func beginTextInput(at point: NSPoint) {
+        let width: CGFloat = 260
+        let height: CGFloat = 34
+        let x = min(max(8, point.x - width / 2), max(8, bounds.width - width - 8))
+        let y = min(max(8, point.y - height / 2), max(8, bounds.height - height - 8))
+        let field = NSTextField(frame: NSRect(x: x, y: y, width: width, height: height))
+        field.placeholderString = "Text annotation — Enter to place"
+        field.font = NSFont.systemFont(ofSize: 14, weight: .medium)
+        field.textColor = .white
+        field.appearance = NSAppearance(named: .darkAqua)
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.wantsLayer = true
+        field.layer?.backgroundColor = NSColor(calibratedRed: 0.04, green: 0.06, blue: 0.1, alpha: 0.94).cgColor
+        field.layer?.cornerRadius = 8
+        field.layer?.borderWidth = 1
+        field.layer?.borderColor = NSColor(calibratedRed: 0.25, green: 0.48, blue: 1, alpha: 0.9).cgColor
+        field.target = self
+        field.action = #selector(commitTextInputAction(_:))
+        field.delegate = self
+        addSubview(field)
+        activeTextField = field
+        activeTextPoint = point
+        activeTextStartTime = recorder?.currentInteractionTime() ?? 0
+        recorder?.suppressesKeyboardEvents = true
+        if let escapeMonitor {
+            NSEvent.removeMonitor(escapeMonitor)
+        }
+        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 53 else { return event }
+            self?.cancelActiveTextInput()
+            return nil
+        }
+        window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(field)
+    }
+
+    @objc private func commitTextInputAction(_ sender: NSTextField) {
+        commitActiveTextInput()
+    }
+
+    func commitTextInputIfNeeded() {
+        commitActiveTextInput()
+    }
+
+    private func cancelActiveTextInput() {
+        if let escapeMonitor {
+            NSEvent.removeMonitor(escapeMonitor)
+            self.escapeMonitor = nil
+        }
+        let field = activeTextField
+        activeTextField = nil
+        field?.removeFromSuperview()
+        recorder?.suppressesKeyboardEvents = false
+    }
+
+    private func commitActiveTextInput() {
+        guard let field = activeTextField else { return }
+        let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let point = activeTextPoint
+        let startTime = activeTextStartTime
+        cancelActiveTextInput()
+        guard !text.isEmpty else { return }
+        let drawing = LiveDrawing(tool: .text, points: [], start: point, end: point, text: text)
+        drawings.append(drawing)
+        dragStartTime = startTime
+        record(drawing)
+        needsDisplay = true
     }
 
     private func normalized(_ point: NSPoint) -> NormalizedPoint {
@@ -285,6 +392,9 @@ private final class DrawingOverlayView: NSView {
             recorder.recordDrawing(type: .drawPrivacy, startTime: dragStartTime, x: start.x, y: start.y, endX: end.x, endY: end.y)
         case .spotlight:
             recorder.recordDrawing(type: .drawSpotlight, startTime: dragStartTime, x: start.x, y: start.y, endX: end.x, endY: end.y)
+        case .text:
+            guard !drawing.text.isEmpty else { return }
+            recorder.recordDrawing(type: .drawText, startTime: dragStartTime, x: start.x, y: start.y, endX: end.x, endY: end.y, keys: drawing.text)
         case .none:
             break
         }
@@ -344,9 +454,38 @@ private final class DrawingOverlayView: NSView {
             let path = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
             path.lineWidth = 3
             path.stroke()
+        case .text:
+            guard !drawing.text.isEmpty else { return }
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 18, weight: .bold),
+                .foregroundColor: NSColor.white,
+                .strokeColor: NSColor(calibratedRed: 0.05, green: 0.12, blue: 0.28, alpha: 0.9),
+                .strokeWidth: -4
+            ]
+            let size = (drawing.text as NSString).size(withAttributes: attributes)
+            let textRect = NSRect(x: drawing.start.x - size.width / 2, y: drawing.start.y - size.height / 2, width: size.width, height: size.height)
+            let backdrop = textRect.insetBy(dx: -9, dy: -6)
+            NSColor(calibratedRed: 0.04, green: 0.08, blue: 0.16, alpha: 0.64).setFill()
+            NSBezierPath(roundedRect: backdrop, xRadius: 8, yRadius: 8).fill()
+            (drawing.text as NSString).draw(in: textRect.integral, withAttributes: attributes)
         case .none:
             break
         }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            cancelActiveTextInput()
+            return true
+        }
+        return false
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        // Commit when focus leaves the field as well as on Return. The overlay is a
+        // nonactivating presenter surface, so relying only on action dispatch would make
+        // it easy to lose a caption-like annotation when the presenter clicked onward.
+        commitActiveTextInput()
     }
 
     private func normalizedRect(_ a: NSPoint, _ b: NSPoint) -> NSRect {
@@ -425,7 +564,7 @@ struct RecordingControlView: View {
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(.secondary)
                     .frame(width: 30, alignment: .leading)
-                ForEach([RecordingDrawingTool.pen, .rectangle, .arrow, .privacy, .spotlight], id: \.self) { tool in
+                ForEach([RecordingDrawingTool.pen, .rectangle, .arrow, .text, .privacy, .spotlight], id: \.self) { tool in
                     DrawingToolButton(tool: tool, active: state.recordingDrawingTool == tool) {
                         state.setRecordingDrawingTool(tool)
                     }

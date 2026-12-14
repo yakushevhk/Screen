@@ -34,7 +34,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Branded intro, lower-third, centered, glass, bold and outro title cards with accent colors/subtitles/backdrop dimming
 - Text, arrow, line, rectangle, ellipse, freehand and spotlight annotations with timing, fades and editable geometry
 - Smart vertical reframing that follows cursor/action telemetry for 9:16 social exports
-- Timed recording, push-to-talk microphone gating, capture-time pen/rectangle/arrow/privacy-blur/spotlight drawing, capture resolution scaling and H.264/HEVC capture-quality controls
+- Timed recording, push-to-talk microphone gating, capture-time pen/rectangle/arrow/text/privacy-blur/spotlight drawing, capture resolution scaling and H.264/HEVC capture-quality controls
 - stdio MCP/agent automation with 121 tools
 
 ## Screenshots
@@ -109,7 +109,7 @@ Title cards are editable timeline segments rather than flattened video. Intro/ou
 
 ![Capture-time drawing controls](assets/screenshots/recording-draw-controls.png)
 
-Pen, rectangle, arrow, privacy-blur and spotlight drawing tools are available in the floating recording controls. Strokes are captured as editable timeline annotations/masks rather than destructively baked into the source video.
+Pen, rectangle, arrow, text, privacy-blur and spotlight drawing tools are available in the floating recording controls. Strokes are captured as editable timeline annotations/masks rather than destructively baked into the source video.
 
 ### Built-in cursor library
 

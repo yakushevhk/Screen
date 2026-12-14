@@ -68,9 +68,11 @@ final class InteractionRecorder: NSObject, @unchecked Sendable {
         events.append(InteractionEvent(time: currentInteractionTime(), type: .marker, x: 0.5, y: 0.5))
     }
 
-    func recordDrawing(type: InteractionEventType, startTime: Double, x: Double, y: Double, endX: Double, endY: Double, points: [NormalizedPoint] = []) {
+    var suppressesKeyboardEvents = false
+
+    func recordDrawing(type: InteractionEventType, startTime: Double, x: Double, y: Double, endX: Double, endY: Double, points: [NormalizedPoint] = [], keys: String? = nil) {
         guard !isPaused else { return }
-        events.append(InteractionEvent(time: max(0, startTime), type: type, x: x, y: y, endX: endX, endY: endY, points: points))
+        events.append(InteractionEvent(time: max(0, startTime), type: type, x: x, y: y, keys: keys, endX: endX, endY: endY, points: points))
     }
 
     func recordDrawingClear() {
@@ -115,6 +117,7 @@ final class InteractionRecorder: NSObject, @unchecked Sendable {
             let dx = event.getDoubleValueField(.scrollWheelEventDeltaAxis2)
             events.append(InteractionEvent(time: now, type: .scroll, x: x, y: yTop, deltaX: dx, deltaY: dy))
         case .keyDown:
+            guard !suppressesKeyboardEvents else { return }
             events.append(InteractionEvent(time: now, type: .keyDown, x: x, y: yTop, keys: keyDescription(event)))
         default:
             break

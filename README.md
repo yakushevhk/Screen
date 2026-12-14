@@ -91,6 +91,12 @@ Clip-edge trimming snaps to meaningful timeline alignment points — playhead, z
 
 The timeline header carries a compact `1.0×–8.0×` magnification control plus `⌘+` / `⌘-` shortcuts. Long projects scroll horizontally instead of compressing every clip into the window; scrubbing, trimming, reordering, snap guides and insertion feedback retain the same magnified coordinate mapping, and a trailing runway keeps the final trim edge reachable at the scroll end.
 
+### Timeline context menus and keyboard editing
+
+![Timeline context menu on real footage](assets/screenshots/timeline-context-menu.png)
+
+Right-click a clip for direct editing actions: select, split at the exact pointer position, split at the playhead when it is inside that clip, move/heal/delete and choose the transition after that boundary. The dedicated **Timeline** menu exposes playback, split, clip movement and magnification commands; selected clips can also move with `⌘⌥←` / `⌘⌥→`, while frame stepping, Delete and Space remain text-field-safe through the editor hotkey layer.
+
 ### Direct timeline reordering
 
 ![Direct clip drag reordering](assets/screenshots/timeline-drag-reorder.png)

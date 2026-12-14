@@ -32,11 +32,23 @@ struct OpenStudioNativeApp: App {
                 Button("Save Project", action: state.saveProject).keyboardShortcut("s", modifiers: [.command]).disabled(!state.canEdit)
                 Button("Save Project As…", action: state.saveProjectAs).keyboardShortcut("s", modifiers: [.command, .shift]).disabled(!state.canEdit)
                 Divider()
+                Button("Export…", action: state.export).keyboardShortcut("e", modifiers: [.command]).disabled(!state.canEdit)
+            }
+            CommandMenu("Timeline") {
                 Button("Play/Pause", action: state.togglePlayback).keyboardShortcut(.space, modifiers: []).disabled(!state.canEdit)
                 Button("Split at Playhead", action: state.splitClipAtPlayhead).keyboardShortcut("b", modifiers: [.command]).disabled(!state.canEdit)
+                Button("Add Zoom at Playhead", action: state.addZoom).disabled(!state.canEdit)
+                Divider()
+                Button("Move Selected Clip Left") { state.moveSelectedClip(by: -1) }
+                    .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                    .disabled(!state.canMoveSelectedClip(by: -1))
+                Button("Move Selected Clip Right") { state.moveSelectedClip(by: 1) }
+                    .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                    .disabled(!state.canMoveSelectedClip(by: 1))
+                Button("Heal Selected Clip with Next", action: state.mergeSelectedWithNext).disabled(!state.canEdit)
+                Divider()
                 Button("Zoom Timeline In") { state.adjustTimelineMagnification(multiplying: 1.35) }.keyboardShortcut("+", modifiers: [.command]).disabled(!state.canEdit)
                 Button("Zoom Timeline Out") { state.adjustTimelineMagnification(multiplying: 1 / 1.35) }.keyboardShortcut("-", modifiers: [.command]).disabled(!state.canEdit)
-                Button("Export…", action: state.export).keyboardShortcut("e", modifiers: [.command]).disabled(!state.canEdit)
             }
         }
     }

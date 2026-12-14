@@ -71,6 +71,12 @@ The timeline is clip-based rather than destructive.
 
 When cursor telemetry exists, it is stored as timecoded source events and remapped through cuts/speed changes. This is why cursor zooms and click effects remain aligned after editing.
 
+![Timeline clip context menu on open Big Buck Bunny footage](../assets/screenshots/timeline-context-menu.png)
+
+Right-click a clip for direct context actions: **Split at Pointer** uses the exact clicked position, **Split at Playhead** is enabled only while the playhead is inside that clip, move/heal/delete commands operate on the clicked clip, and **Transition After Clip** shows a checkmark for the effective boundary treatment or resets it to project inheritance. Use **Timeline → Move Selected Clip Left/Right** or `⌘⌥←` / `⌘⌥→` for exact one-position reordering.
+
+Keyboard editing is deliberately text-field-safe: `Space` plays/pauses, arrow keys frame-step, `Shift`+arrow keys step one second, `Delete` removes the selected clip, `⌘B` splits at the playhead, `⌘+`/`⌘-` magnify the timeline and `⌘Z`/`⇧⌘Z` undo/redo only when a text field is not editing. Save remains standard `⌘S`; it is never intercepted by the split command.
+
 ## 5. Canvas and device mockups
 
 The canvas controls determine how the recording floats inside the final frame: padding, corner radius, shadow, background style/color/image, color LUT and optional device frame. Available frames include browser chrome, MacBook and iPhone styles.

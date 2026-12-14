@@ -258,6 +258,17 @@ struct PreviewCanvas: View {
             RadialGradient(colors: [accent.opacity(0.15), .clear], center: .center, startRadius: 20, endRadius: 520)
             if state.canEdit {
                 VideoPlayer(player: state.player)
+                    .overlay {
+                        if let freezeFrame = state.compositionFreezeFrame {
+                            ZStack {
+                                Color.black
+                                Image(nsImage: freezeFrame)
+                                    .resizable()
+                                    .scaledToFit()
+                            }
+                            .transition(.opacity)
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.15), lineWidth: 1))
                     .shadow(color: .black.opacity(0.5), radius: 38, y: 18)
@@ -645,6 +656,9 @@ struct ClipBlock: View {
     @State private var dragWidth: CGFloat = 1
     @State private var reorderBegan = false
     @State private var reorderOffset: CGFloat = 0
+    @State private var hoverFraction: CGFloat = 0.5
+    @State private var bodyCursorPushed = false
+    @State private var trimCursorPushed = false
 
     var body: some View {
         RoundedRectangle(cornerRadius: 7)
@@ -669,6 +683,56 @@ struct ClipBlock: View {
             .offset(x: reorderOffset)
             .opacity(reorderBegan ? 0.84 : 1)
             .shadow(color: accent.opacity(reorderBegan ? 0.5 : 0), radius: reorderBegan ? 9 : 0, y: 3)
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                switch phase {
+                case .active(let location):
+                    hoverFraction = max(0, min(1, location.x / max(width, 1)))
+                    if !bodyCursorPushed {
+                        NSCursor.openHand.push()
+                        bodyCursorPushed = true
+                    }
+                case .ended:
+                    if bodyCursorPushed {
+                        NSCursor.pop()
+                        bodyCursorPushed = false
+                    }
+                }
+            }
+            .contextMenu {
+                Button("Select Clip") { state.selectClip(clip.id) }
+                Button("Split at Pointer") { state.splitClip(clipID: clip.id, atFraction: hoverFraction) }
+                    .disabled(clip.sourceDuration <= 0.12)
+                Button("Split at Playhead") {
+                    state.selectClip(clip.id)
+                    state.splitClipAtPlayhead()
+                }
+                .disabled(!state.canEdit || !playheadInsideClip)
+                Divider()
+                Button("Move Left") { state.moveClip(clip.id, by: -1) }
+                    .disabled(clipIndex == 0)
+                Button("Move Right") { state.moveClip(clip.id, by: 1) }
+                    .disabled(clipIndex >= state.clips.count - 1)
+                Button("Heal with Next") { state.mergeClipWithNext(clip.id) }
+                    .disabled(clipIndex >= state.clips.count - 1)
+                Divider()
+                Menu("Transition After Clip") {
+                    Button("Use Project Transition") {
+                        state.selectClip(clip.id)
+                        state.resetClipBoundaryTransition(clipID: clip.id)
+                    }
+                    .disabled(clip.transitionAfter == nil && clip.transitionDurationAfter == nil)
+                    Divider()
+                    transitionMenuButton("Cut", style: "cut")
+                    transitionMenuButton("Dip to Black", style: "fade")
+                    transitionMenuButton("Flash", style: "flash")
+                    transitionMenuButton("Blur", style: "blur")
+                    transitionMenuButton("Crossfade Overlap", style: "crossfade")
+                }
+                .disabled(clipIndex >= state.clips.count - 1)
+                Divider()
+                Button("Delete Clip", role: .destructive) { state.deleteClip(clip.id) }
+                    .disabled(state.clips.count <= 1)
+            }
             // Scrubbing is attached only to the timeline background, not the
             // container, so a normal gesture here can own clip-body drags while
             // the smaller edge-handle gestures continue to own trimming.
@@ -677,6 +741,7 @@ struct ClipBlock: View {
                     state.beginTimelineEdit()
                     state.selectClip(clip.id)
                     reorderBegan = true
+                    NSCursor.closedHand.push()
                 }
                 reorderOffset = value.translation.width
                 updateReorderFeedback(translationX: value.translation.width)
@@ -689,8 +754,52 @@ struct ClipBlock: View {
                 }
                 reorderBegan = false
                 reorderOffset = 0
+                NSCursor.pop()
                 state.clipReorderIndicatorTime = nil
             })
+            .onDisappear {
+                if reorderBegan {
+                    NSCursor.pop()
+                    reorderBegan = false
+                    reorderOffset = 0
+                }
+                if bodyCursorPushed {
+                    NSCursor.pop()
+                    bodyCursorPushed = false
+                }
+                if trimCursorPushed {
+                    NSCursor.pop()
+                    trimCursorPushed = false
+                }
+            }
+    }
+
+    private var clipIndex: Int {
+        state.clips.firstIndex(where: { $0.id == clip.id }) ?? 0
+    }
+
+    private var playheadInsideClip: Bool {
+        guard let range = TimelineMapper.ranges(for: state.clips).first(where: { $0.clip.id == clip.id }) else { return false }
+        return state.currentTime >= range.start && state.currentTime <= range.end
+    }
+
+    private var boundaryStyleAfterClip: String? {
+        guard clipIndex + 1 < state.clips.count else { return nil }
+        return state.boundaryTransitionStyle(at: clipIndex)
+    }
+
+    private func transitionMenuButton(_ title: String, style: String) -> some View {
+        Button {
+            state.selectClip(clip.id)
+            state.setClipBoundaryTransitionStyle(clipID: clip.id, style: style)
+        } label: {
+            HStack {
+                Text(title)
+                if boundaryStyleAfterClip == style {
+                    Image(systemName: "checkmark")
+                }
+            }
+        }
     }
 
     private func proposedReorderCenter(translationX: CGFloat) -> Double? {
@@ -719,6 +828,20 @@ struct ClipBlock: View {
         // the whole clip.
         .frame(width: 24, height: 40)
         .contentShape(Rectangle())
+        .onContinuousHover(coordinateSpace: .local) { phase in
+            switch phase {
+            case .active:
+                if !trimCursorPushed {
+                    NSCursor.resizeLeftRight.push()
+                    trimCursorPushed = true
+                }
+            case .ended:
+                if trimCursorPushed {
+                    NSCursor.pop()
+                    trimCursorPushed = false
+                }
+            }
+        }
         .gesture(DragGesture(minimumDistance: 1).onChanged { value in
                 if isLeft {
                     if leftDragInitial == nil {

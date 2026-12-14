@@ -4,6 +4,20 @@ import AppKit
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
+private func renderCompositionFreezeFrame(asset: AVAsset?, videoComposition: AVVideoComposition?, time: CMTime) -> NSImage? {
+    guard let asset, time.seconds.isFinite else { return nil }
+    return autoreleasepool {
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.videoComposition = videoComposition
+        generator.maximumSize = CGSize(width: 1440, height: 1440)
+        generator.requestedTimeToleranceBefore = CMTime(seconds: 0.06, preferredTimescale: 600)
+        generator.requestedTimeToleranceAfter = CMTime(seconds: 0.06, preferredTimescale: 600)
+        guard let image = try? generator.copyCGImage(at: time, actualTime: nil) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+    }
+}
+
 @MainActor
 final class StudioState: ObservableObject {
     let player = AVPlayer()
@@ -76,6 +90,11 @@ final class StudioState: ObservableObject {
     @Published var availableDisplays: [CapturableDisplayInfo] = []
     @Published var waveformSamples: [Float] = []
     @Published var snappingGuideTime: Double?
+    /// Short-lived still of the target frame in a newly built composition.
+    /// AVPlayer needs a decode ramp after its item is replaced; covering only
+    /// that ramp prevents structural edits from flashing black without hiding
+    /// genuine post-edit content.
+    @Published var compositionFreezeFrame: NSImage?
     /// Transient direct-manipulation feedback for clip drag reordering. This
     /// is not project data and is never checkpointed or persisted.
     @Published var clipReorderIndicatorTime: Double?
@@ -168,6 +187,14 @@ final class StudioState: ObservableObject {
         }
         if event.keyCode == 51, modifiers.isEmpty, let selectedClipID {
             deleteClip(selectedClipID)
+            return true
+        }
+        if event.keyCode == 123, modifiers == [.command, .option] {
+            moveSelectedClip(by: -1)
+            return true
+        }
+        if event.keyCode == 124, modifiers == [.command, .option] {
+            moveSelectedClip(by: 1)
             return true
         }
         if event.keyCode == 123, modifiers.isEmpty || modifiers == [.shift] {
@@ -590,22 +617,66 @@ final class StudioState: ObservableObject {
         Task {
             do {
                 let composition = try await CompositionEngine.compose(document: document)
+                let targetSeconds = min(rememberedTime, max(0, composition.duration - 0.05))
+                // Render the target frame from the *new* composition before the
+                // player swap. Until this background decode finishes the old item
+                // keeps playing normally; once the swap happens the short-lived
+                // cover already shows correct post-edit content rather than a
+                // stale pre-edit frame.
+                let freezeFrameImage = await Task.detached(priority: .userInitiated) {
+                    renderCompositionFreezeFrame(
+                        asset: composition.asset,
+                        videoComposition: composition.videoComposition,
+                        time: CMTime(seconds: targetSeconds, preferredTimescale: 600)
+                    )
+                }.value
                 await MainActor.run {
                     guard generation == compositionGeneration else { return }
                     let item = AVPlayerItem(asset: composition.asset)
                     item.videoComposition = composition.videoComposition
                     item.audioMix = composition.audioMix
+                    let targetTime = targetSeconds
+                    if rememberedTime > 0 {
+                        // Prime the item before the atomic player swap. Replacing
+                        // at time zero and seeking afterward can otherwise show a
+                        // one-frame black/startup flash after structural edits such
+                        // as healing or reordering clips.
+                        item.seek(to: CMTime(seconds: targetTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                    }
+                    compositionFreezeFrame = freezeFrameImage
                     player.replaceCurrentItem(with: item)
                     duration = composition.duration
                     compositionOutputSize = composition.outputSize
                     compositionNaturalVideoSize = composition.naturalVideoSize
                     if rememberedTime > 0 {
-                        seek(min(rememberedTime, max(0, composition.duration - 0.05)))
+                        seek(targetTime)
                     }
+                    clearCompositionFreezeFrameWhenReady(item, generation: generation)
                 }
             } catch {
                 await MainActor.run { lastError = error.localizedDescription }
             }
+        }
+    }
+
+    private func clearCompositionFreezeFrameWhenReady(_ item: AVPlayerItem, generation: Int) {
+        guard compositionFreezeFrame != nil else { return }
+        Task { @MainActor in
+            var ready = false
+            for _ in 0..<80 {
+                try? await Task.sleep(nanoseconds: 25_000_000)
+                guard generation == compositionGeneration else { return }
+                if item.status == .readyToPlay {
+                    ready = true
+                    break
+                }
+            }
+            // Ready-to-play means asset state is available, not necessarily that
+            // the first composited frame has reached the display. Keep the still
+            // for a couple of frame intervals after readiness, then remove it.
+            try? await Task.sleep(nanoseconds: ready ? 90_000_000 : 0)
+            guard generation == compositionGeneration else { return }
+            compositionFreezeFrame = nil
         }
     }
 
@@ -1247,6 +1318,17 @@ final class StudioState: ObservableObject {
         splitClip(at: currentTime)
     }
 
+    /// Splits a clip at a direct-manipulation position inside its visible
+    /// timeline block. Context menus cannot reliably ask SwiftUI for the
+    /// original secondary-click coordinate, so the clip view continuously
+    /// tracks its local hover fraction and passes the last known value here.
+    func splitClip(clipID: UUID, atFraction fraction: Double) {
+        let clampedFraction = max(0, min(1, fraction))
+        guard let range = TimelineMapper.ranges(for: clips).first(where: { $0.clip.id == clipID }) else { return }
+        selectClip(clipID)
+        splitClip(at: range.start + (range.end - range.start) * clampedFraction)
+    }
+
     func splitClip(at playbackTime: Double) {
         guard let selected = TimelineMapper.sourceTime(at: playbackTime, in: clips),
               let index = clips.firstIndex(where: { $0.id == selected.clip.id }) else { return }
@@ -1273,6 +1355,16 @@ final class StudioState: ObservableObject {
         if selectedClipID == id { selectedClipID = clips.first?.id }
         statusMessage = "Clip removed"
         refreshComposition()
+    }
+
+    func moveClip(_ id: UUID, by offset: Int) {
+        selectClip(id)
+        moveSelectedClip(by: offset)
+    }
+
+    func mergeClipWithNext(_ id: UUID) {
+        selectClip(id)
+        mergeSelectedWithNext()
     }
 
     func mergeSelectedWithNext() {
@@ -1399,6 +1491,12 @@ final class StudioState: ObservableObject {
         selectedClipID = clipID
         statusMessage = "Clip reordered"
         refreshComposition()
+    }
+
+    func canMoveSelectedClip(by offset: Int) -> Bool {
+        guard let selectedClipID,
+              let index = clips.firstIndex(where: { $0.id == selectedClipID }) else { return false }
+        return clips.indices.contains(index + offset)
     }
 
     func moveSelectedClip(by offset: Int) {

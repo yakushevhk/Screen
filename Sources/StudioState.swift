@@ -1206,7 +1206,24 @@ final class StudioState: ObservableObject {
     }
 
     func openProject(at url: URL) {
+        // Validate cheaply before the discard-unsaved prompt: obviously invalid
+        // files should not scare the user with a data-loss confirmation for an
+        // action that cannot succeed anyway.
+        let mediaExtensions: Set<String> = ["mov", "mp4", "m4v", "webm", "avi", "mkv"]
+        let ext = url.pathExtension.lowercased()
+        let looksLikeProject = url.hasDirectoryPath || ext == "openstudio" || ext == "json" || ext.isEmpty
+        if !mediaExtensions.contains(ext) && !looksLikeProject {
+            lastError = "\(url.lastPathComponent) is not a valid Open Studio project package. Use Import for video files."
+            return
+        }
         guard confirmDiscardingUnsavedChanges() else { return }
+        // Users understandably treat Open and Import interchangeably. Route
+        // video files to the media importer instead of failing with a raw
+        // JSON decoding error, and report non-project files in plain language.
+        if !url.hasDirectoryPath, mediaExtensions.contains(ext) {
+            loadMedia(url)
+            return
+        }
         do {
             let document = try ProjectStore.load(from: url)
             apply(document: document, projectURL: url.pathExtension == "openstudio" ? url : nil)
@@ -1214,7 +1231,7 @@ final class StudioState: ObservableObject {
             registerRecentProject(url)
             statusMessage = "Opened \(url.lastPathComponent)"
         } catch {
-            lastError = error.localizedDescription
+            lastError = "\(url.lastPathComponent) is not a valid Open Studio project package. Use Import for video files."
         }
     }
 
@@ -2685,6 +2702,10 @@ final class StudioState: ObservableObject {
         panel.allowedContentTypes = []
         let base = projectURL?.deletingPathExtension().lastPathComponent ?? mediaURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
         panel.nameFieldStringValue = base + "-edited." + exportFormat.fileExtension
+        // Default beside the project package, never inside it. NSSavePanel
+        // otherwise reuses the last-visited directory, which can be the
+        // package interior because `.openstudio` bundles open as folders.
+        panel.directoryURL = projectURL?.deletingLastPathComponent() ?? mediaURL?.deletingLastPathComponent() ?? FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
         guard panel.runModal() == .OK, var output = panel.url else { return }
         if output.pathExtension.isEmpty {
             output.appendPathExtension(exportFormat.fileExtension)

@@ -439,11 +439,19 @@ struct TimelineView: View {
                         .padding(.trailing, endPadding)
                 }
                 .frame(width: geometry.size.width, height: timelineTrackHeight)
+                // Clip the horizontally scrolling track to the viewport. Without
+                // this, magnified lane content can paint outside the timeline
+                // container when SwiftUI re-layouts the scrollable width.
+                .clipped()
             }
-            .frame(height: timelineTotalHeight)
+            .frame(height: timelineTrackHeight)
         }
         .padding(14)
-        .frame(height: 172)
+        // Outer height = padding (28) + header row and spacing (30) + track
+        // (timelineTrackHeight). Keeping these dimensions coupled prevents
+        // overflow/compression artifacts that previously let lane content
+        // paint below the container at high magnification.
+        .frame(height: timelineTotalHeight + 28)
         .background(panel.opacity(0.86))
         .overlay(alignment: .top) { Rectangle().fill(stroke).frame(height: 1) }
     }
@@ -1524,6 +1532,9 @@ struct MaskInspector: View {
                     .buttonStyle(StudioButtonStyle(compact: true))
                     .disabled(!state.canEdit || state.isScanningSensitive)
                 Button("Read text") { state.readTextAtPlayhead() }
+                    .buttonStyle(StudioButtonStyle(compact: true))
+                    .disabled(!state.canEdit)
+                Button("Add mask") { state.addMask() }
                     .buttonStyle(StudioButtonStyle(compact: true))
                     .disabled(!state.canEdit)
             }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Release-regression defect fixes: the export save panel now explicitly defaults beside the project package instead of reusing a last-visited directory inside the `.openstudio` bundle; timeline outer height and scroll clipping are coupled correctly so magnified clip filmstrips can no longer paint outside the timeline container; Open routes video files to the media importer, reports invalid files in plain language and validates before the discard-unsaved prompt; the Privacy masks inspector has a manual **Add mask** button matching its empty-state copy
 - Export cancellation: the progress control now has a Cancel button; the AVAssetWriter pipeline checks cancellation inside sample pumps, WebM/APNG/GIF/x264 FFmpeg passes run through a cancellation-aware process runner that terminates the encoder instead of leaving it orphaned, and partial output files are removed on cancel
 - Recording reliability hardening: millisecond capture filenames prevent same-second restart collisions, ScreenCaptureKit stream errors are surfaced instead of silently recording nothing, double-stop reentrancy is guarded, timed-recording auto-stop no longer fires after a manual stop/restart race, and failed writers expose their partial capture for recovery
 - Crash recovery validation: interrupted-recording detection ignores zero-length/tiny partials (≤1 KB), and recovery metadata is written atomically alongside the fragmented `.mov` capture

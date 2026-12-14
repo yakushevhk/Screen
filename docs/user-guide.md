@@ -167,6 +167,18 @@ Camera layouts can be overlay, fullscreen, split, hidden or person cutout. Visio
 
 Audio tools include music/voiceover tracks, per-clip volume/fades, waveform inspection and click sounds. Export finishing uses open-source FFmpeg filters: **Enhance voice/noise** applies conservative rumble/steady-noise cleanup and legacy −16 LUFS normalization, **Loudness normalization** exposes an explicit −24…−8 LUFS target, and **Noise reduction** adds a user-controlled frequency-domain noise-reduction pass. These filters are applied once to final delivery files; intermediate ProRes masters used by x264/WebM/APNG batch pipelines are intentionally left unprocessed so filters are never stacked twice. Hardware validation still depends on the host Mac because some virtual machines do not expose camera or microphone devices.
 
+### Smart pause and dead-time removal
+
+**Tighten pauses** analyzes the source audio with FFmpeg `silencedetect` and turns long low-volume regions into non-destructive timeline cuts. It is designed for the common recording mistake pattern: setup time before speaking, long silent mouse movement, or trailing dead time after the final sentence.
+
+The Audio inspector exposes three conservative controls before applying the operation:
+
+- **Silence threshold dB** (`−60…−20`, default `−38`): lower values treat only near-digital silence as removable; higher values also remove quiet room tone. Start at the default rather than aggressively removing natural speech pauses.
+- **Minimum pause** (`0.2…2s`, default `0.65s`): short dramatic pauses stay intact.
+- **Padding** (`0…0.5s`, default `0.16s`): keeps a little breath/room context at both ends of speech so cuts do not sound clipped.
+
+The operation preserves synchronization because it cuts source-time ranges rather than shifting audio independently. Captions are remapped through the resulting clips, cursor/click telemetry remains source-time based, and the change is checkpointed so Undo restores the untightened timeline. Clips are never allowed to become empty: if every candidate range would remove the whole movie, the original timeline is kept and the status reports that no removable pauses were found. Automation exposes the same behavior through `transcript_tighten_pauses` plus optional `thresholdDB`, `minimumDuration` and `padding` overrides.
+
 ## 11. Export workflow
 
 The Export inspector exposes concrete output parameters:

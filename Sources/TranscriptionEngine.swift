@@ -120,4 +120,30 @@ enum CaptionEngine {
         flush()
         return captions
     }
+
+    /// Groups source-time transcript words, then remaps the resulting caption
+    /// ranges through the current non-destructive clip list. Silence removal,
+    /// transcript cuts and speed changes therefore preserve caption/media
+    /// synchronization instead of leaving captions at stale playback times.
+    static func playbackCaptions(from words: [TranscriptWord], clips: [TimelineClip]) -> [CaptionSegment] {
+        let sourceDuration = clips.map(\.sourceEnd).max() ?? TimelineMapper.duration(for: clips)
+        let sourceCaptions = captions(from: words, duration: max(sourceDuration, TimelineMapper.duration(for: clips)))
+        var output: [CaptionSegment] = []
+        for caption in sourceCaptions {
+            for clip in clips {
+                let sourceStart = max(caption.start, clip.sourceStart)
+                let sourceEnd = min(caption.end, clip.sourceEnd)
+                guard sourceEnd > sourceStart,
+                      let start = TimelineMapper.playbackTime(forSourceTime: sourceStart, clipID: clip.id, in: clips),
+                      let end = TimelineMapper.playbackTime(forSourceTime: sourceEnd, clipID: clip.id, in: clips),
+                      end > start else { continue }
+                var mapped = caption
+                mapped.id = UUID()
+                mapped.start = start
+                mapped.end = end
+                output.append(mapped)
+            }
+        }
+        return output.sorted { $0.start < $1.start }
+    }
 }

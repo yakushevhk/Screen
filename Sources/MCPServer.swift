@@ -161,7 +161,7 @@ enum MCPServer {
             ["name": "transcript_replace", "description": "Replace transcript words or text", "inputSchema": schema(project, ["projectPath"])],
             ["name": "transcript_cut", "description": "Cut a source-time range from all clips and transcript", "inputSchema": schema(["projectPath": path, "start": number, "end": number], ["projectPath", "start", "end"])],
             ["name": "transcript_remove_fillers", "description": "Remove common filler words from clips/transcript", "inputSchema": schema(project, ["projectPath"])],
-            ["name": "transcript_tighten_pauses", "description": "Detect silence with FFmpeg and remove pauses", "inputSchema": schema(project, ["projectPath"])],
+            ["name": "transcript_tighten_pauses", "description": "Detect silence with FFmpeg and remove pauses", "inputSchema": schema(["projectPath": path, "thresholdDB": number, "minimumDuration": number, "padding": number], ["projectPath"])],
             ["name": "transcript_export_srt", "description": "Export project transcript as SRT", "inputSchema": schema(["projectPath": path, "outputPath": path], ["projectPath", "outputPath"])],
             ["name": "playback_capture_frame", "description": "Capture a PNG frame from project media or a media file", "inputSchema": schema(["outputPath": path, "time": number, "mediaPath": path, "projectPath": path], ["outputPath"])],
             ["name": "recording_start", "description": "Start screen recording", "inputSchema": schema()],
@@ -638,7 +638,7 @@ enum MCPServer {
                 guard let mediaPath = document.clips.first?.mediaPath ?? document.mediaPath else { throw MCPError.failed("Project has no media") }
                 let words = try runAsync { try await TranscriptionEngine.transcribe(url: URL(fileURLWithPath: mediaPath)) }
                 document.transcript = words
-                document.captions = CaptionEngine.captions(from: words, duration: TimelineMapper.duration(for: document.clips))
+                document.captions = CaptionEngine.playbackCaptions(from: words, clips: document.clips)
                 document.settings.captionsEnabled = !words.isEmpty
                 return "Transcript generated with \(words.count) words"
             }
@@ -665,7 +665,7 @@ enum MCPServer {
                 } else {
                     throw MCPError.failed("words or text is required")
                 }
-                document.captions = CaptionEngine.captions(from: document.transcript, duration: TimelineMapper.duration(for: document.clips))
+                document.captions = CaptionEngine.playbackCaptions(from: document.transcript, clips: document.clips)
                 return "Transcript replaced"
             }
         case "transcript_cut":
@@ -675,7 +675,7 @@ enum MCPServer {
                 guard end > start else { throw MCPError.failed("end must be greater than start") }
                 document.clips = AudioAnalysisEngine.clipsByRemovingRanges(from: document.clips, ranges: [SilenceRange(start: start, end: end)], padding: 0, minimumRemoval: 0.03)
                 document.transcript.removeAll { $0.end > start && $0.start < end }
-                document.captions = CaptionEngine.captions(from: document.transcript, duration: TimelineMapper.duration(for: document.clips))
+                document.captions = CaptionEngine.playbackCaptions(from: document.transcript, clips: document.clips)
                 return "Transcript range cut"
             }
         case "transcript_remove_fillers":
@@ -689,16 +689,22 @@ enum MCPServer {
                 guard !ranges.isEmpty else { return "No filler words detected" }
                 document.clips = AudioAnalysisEngine.clipsByRemovingRanges(from: document.clips, ranges: ranges, padding: 0, minimumRemoval: 0.03)
                 document.transcript.removeAll { fillers.contains($0.word.lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)) }
-                document.captions = CaptionEngine.captions(from: document.transcript, duration: TimelineMapper.duration(for: document.clips))
+                document.captions = CaptionEngine.playbackCaptions(from: document.transcript, clips: document.clips)
                 return "Removed \(ranges.count) filler words"
             }
         case "transcript_tighten_pauses":
             return try mutateProject(arguments) { document in
                 guard let mediaPath = document.clips.first?.mediaPath ?? document.mediaPath else { throw MCPError.failed("Project has no media") }
-                let silence = try runAsync { try await AudioAnalysisEngine.detectSilence(url: URL(fileURLWithPath: mediaPath)) }
-                document.clips = AudioAnalysisEngine.clipsByRemovingSilence(from: document.clips, silence: silence)
-                document.captions = CaptionEngine.captions(from: document.transcript, duration: TimelineMapper.duration(for: document.clips))
-                return "Tightened \(silence.count) silent pauses"
+                let thresholdDB = numberValue(arguments["thresholdDB"]) ?? document.settings.pauseTighteningThresholdDB
+                let minimumDuration = numberValue(arguments["minimumDuration"]) ?? document.settings.pauseTighteningMinimumDuration
+                let padding = numberValue(arguments["padding"]) ?? document.settings.pauseTighteningPadding
+                let silence = try runAsync { try await AudioAnalysisEngine.detectSilence(url: URL(fileURLWithPath: mediaPath), thresholdDB: thresholdDB, minimumDuration: minimumDuration) }
+                let updated = AudioAnalysisEngine.clipsByRemovingSilence(from: document.clips, silence: silence, padding: padding)
+                guard updated != document.clips else { return "No removable silent pauses detected" }
+                let removedDuration = max(0, TimelineMapper.duration(for: document.clips) - TimelineMapper.duration(for: updated))
+                document.clips = updated
+                document.captions = CaptionEngine.playbackCaptions(from: document.transcript, clips: document.clips)
+                return String(format: "Tightened %d silent pauses, removed %.2fs into %d clips", silence.count, removedDuration, updated.count)
             }
         case "transcript_export_srt":
             let document = try loadProject(arguments)
@@ -1546,6 +1552,9 @@ enum MCPServer {
         if let value = boolValue(arguments["audioLoudnessNormalizationEnabled"]) { settings.audioLoudnessNormalizationEnabled = value }
         if let value = numberValue(arguments["audioLoudnessTargetLUFS"]) { settings.audioLoudnessTargetLUFS = value }
         if let value = numberValue(arguments["audioNoiseReductionStrength"]) { settings.audioNoiseReductionStrength = value }
+        if let value = numberValue(arguments["pauseTighteningThresholdDB"]) { settings.pauseTighteningThresholdDB = max(-80, min(-10, value)) }
+        if let value = numberValue(arguments["pauseTighteningMinimumDuration"]) { settings.pauseTighteningMinimumDuration = max(0.1, min(5, value)) }
+        if let value = numberValue(arguments["pauseTighteningPadding"]) { settings.pauseTighteningPadding = max(0, min(1, value)) }
         if let value = boolValue(arguments["motionBlur"]) { settings.motionBlur = value }
         if let value = arguments["clipTransitionStyle"] as? String { settings.clipTransitionStyle = value }
         if let value = numberValue(arguments["clipTransitionDuration"]) { settings.clipTransitionDuration = value }

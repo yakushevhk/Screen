@@ -91,6 +91,8 @@ Clip-edge trimming snaps to meaningful timeline alignment points — playhead, z
 
 Export finishing includes speech cleanup, explicit LUFS loudness normalization and adjustable noise reduction. Filters are applied once to final delivery files and are bypassed on internal intermediate masters, preventing double processing in x264/WebM/APNG pipelines.
 
+Smart pause tightening uses FFmpeg silence detection to remove configurable dead time as conservative, undoable source-time timeline cuts. Threshold, minimum pause and padding controls are exposed in the Audio inspector; captions and cursor telemetry remain synchronized through the resulting edits.
+
 ### Branded title cards
 
 | Intro template | Lower-third and outro templates | Inspector controls |

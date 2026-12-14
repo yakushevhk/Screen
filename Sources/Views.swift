@@ -1424,6 +1424,10 @@ struct AudioInspector: View {
                 SliderRow(title: "Target LUFS", value: $state.settings.audioLoudnessTargetLUFS, range: -24 ... -8)
             }
             SliderRow(title: "Noise reduction", value: $state.settings.audioNoiseReductionStrength, range: 0...1)
+            Text("Pause tightening").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            SliderRow(title: "Silence threshold dB", value: $state.settings.pauseTighteningThresholdDB, range: -60 ... -20)
+            SliderRow(title: "Minimum pause", value: $state.settings.pauseTighteningMinimumDuration, range: 0.2...2)
+            SliderRow(title: "Padding", value: $state.settings.pauseTighteningPadding, range: 0...0.5)
             HStack {
                 Button("Add music") { state.importAudioSegment(kind: .music) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
                 Button("Voiceover") { state.importAudioSegment(kind: .voiceover) }.buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)

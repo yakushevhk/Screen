@@ -18,6 +18,7 @@ project-package ok
 automatic-zoom-planner ok
 annotations/cursor-style-library ok
 timeline-mutations ok
+smart-pause-tightening ok (2 silences removed into conservative padded cuts, captions remapped)
 ocr-search ok (3 matches)
 playback-frame ok
 title-cards ok (lower-third persisted and rendered)
@@ -30,7 +31,7 @@ stock-backgrounds ok (6 procedural styles rendered distinct frames)
 visual-presets ok (6 coordinated original looks rendered distinctly)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 3.0s render, 1280x720 h264)
+export ok (3.00s media, 3.1s render, 1280x720 h264)
 audio-mastering ok (loudness raised measured program level, noise-reduction chain accepted)
 chapter-sidecar ok
 custom-cursor ok (packaged asset rendered)
@@ -82,6 +83,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Visual click effects/live settings | nine picker entries manually inspected; Burst/Square/halo color now update already-open previews after the centralized settings invalidation fix; smoke renders all nine styles distinctly over controlled telemetry |
 | 0.5.0 release-candidate regression | launch/import, inspector navigation, timeline split/undo/redo/trim, preset apply/reset, title-card editing, audio persistence, save overwrite/reopen, automatic zoom and real MP4 export manually verified; stale deleted-title preview defect found then fixed/retested |
 | Audio mastering UI | conditional controls, save/reopen persistence and real MP4 export manually verified; measured export loudness matched the configured target within ≈0.02 LUFS in the manual QA fixture |
+| Smart pause tightening | controlled 4s audio fixture manually verified: sliders visible/interactable, default tightening reported 2 pauses/3.0s removed into 3 conservative clips, saved source ranges matched expectations, Undo restored original clip |
 | Perspective device mockup | rotated/yawed MacBook playback frame and exported video verified through the real composition pipeline; manual UI verified conditional sliders and debounced live preview refresh |
 | Sharing | local HTTP, token-authenticated self-hosted upload/download, multipart webhook direct share and executable plugin upload verified; destination/plugin rows and keychain-token prompt flow manually checked |
 

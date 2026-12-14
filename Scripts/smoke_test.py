@@ -104,6 +104,7 @@ def main():
     arrow_cursor_png(cursor_png)
     click_sample = work / "click-sample.wav"
     hover_source = work / "hover-control.mp4"
+    pause_source = work / "pause-media.mp4"
     run([
         FFMPEG, "-hide_banner", "-loglevel", "error",
         "-f", "lavfi", "-i", "color=black:size=320x180:rate=10:duration=3,drawbox=x=40:y=42:w=72:h=34:color=white:t=fill:enable='between(t,1.0,1.6)'",
@@ -116,6 +117,13 @@ def main():
         "-f", "lavfi", "-i", "sine=frequency=880:duration=3,volume='if(between(t,1.45,1.55),1,0)':eval=frame",
         "-map", "0:v", "-map", "1:v", "-map", "2:a",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-y", str(source)
+    ], 30)
+    run([
+        FFMPEG, "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=10:duration=4",
+        "-f", "lavfi", "-i", "sine=frequency=880:duration=4,volume='if(between(t,1.8,2.2),1,0)':eval=frame",
+        "-map", "0:v", "-map", "1:a",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-y", str(pause_source)
     ], 30)
     run([
         FFMPEG, "-hide_banner", "-loglevel", "error",
@@ -268,6 +276,35 @@ def main():
         client.tool("project_redo", {"projectPath": str(project)})
         client.tool("timeline_split", {"projectPath": str(project), "time": 1.5}, 10)
         print("timeline-mutations ok")
+
+        detected_silence = json.loads(client.tool("audio_detect_silence", {"mediaPath": str(pause_source), "thresholdDB": -38, "minimumDuration": 0.5}, 20))
+        require(len(detected_silence) == 2, f"expected two silence ranges, got {detected_silence}")
+        pause_project = work / "pause-tightening.openstudio"
+        client.tool("project_create_from_video", {"mediaPath": str(pause_source), "projectPath": str(pause_project)}, 30)
+        client.tool("project_config_update", {
+            "projectPath": str(pause_project),
+            "pauseTighteningThresholdDB": -38,
+            "pauseTighteningMinimumDuration": 0.5,
+            "pauseTighteningPadding": 0.12,
+        }, 10)
+        client.tool("transcript_replace", {
+            "projectPath": str(pause_project),
+            "words": [
+                {"word": "hello", "start": 1.85, "end": 2.05, "confidence": 1},
+                {"word": "world", "start": 2.05, "end": 2.15, "confidence": 1},
+            ],
+        }, 10)
+        before_pause_captions = json.loads(client.tool("project_get_contents", {"projectPath": str(pause_project)})).get("captions", [])
+        require(before_pause_captions and before_pause_captions[0]["start"] > 1.7, f"source caption was not initialized before tightening: {before_pause_captions}")
+        tighten_result = client.tool("transcript_tighten_pauses", {"projectPath": str(pause_project)}, 20)
+        require("Tightened 2 silent pauses" in tighten_result, f"unexpected pause tightening result: {tighten_result}")
+        pause_contents = json.loads(client.tool("project_get_contents", {"projectPath": str(pause_project)}))
+        pause_clips = pause_contents.get("clips", [])
+        playback_duration = sum((clip["sourceEnd"] - clip["sourceStart"]) / max(clip.get("speed", 1), 0.01) for clip in pause_clips)
+        require(len(pause_clips) == 3 and playback_duration < 1.1, f"silence removal produced wrong timeline: {pause_clips}")
+        pause_captions = pause_contents.get("captions", [])
+        require(len(pause_captions) == 1 and 0.2 < pause_captions[0]["start"] < 0.4 and 0.65 < pause_captions[0]["end"] < 0.85, f"captions did not remap through silence cuts: {pause_captions}")
+        print("smart-pause-tightening ok (2 silences removed into conservative padded cuts, captions remapped)")
 
         matches = json.loads(client.tool("project_search_text", {"projectPath": str(project), "query": "00:00"}))
         require(matches, "OCR search found no timestamp text")

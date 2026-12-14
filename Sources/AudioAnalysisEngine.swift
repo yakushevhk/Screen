@@ -10,6 +10,12 @@ enum AudioAnalysisEngine {
         guard let ffmpeg = MediaTools.ffmpegPath() else {
             throw StudioError.exportFailed("Silence detection requires the open-source FFmpeg executable. Install it with `brew install ffmpeg`.")
         }
+        // FFmpeg writes silencedetect results to stderr. A pipe that is only
+        // drained after termination can deadlock on long recordings once the
+        // pipe buffer fills, so diagnostics are spooled to a temporary file.
+        let stderrURL = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-silence-\(UUID().uuidString).log")
+        FileManager.default.createFile(atPath: stderrURL.path, contents: nil)
+        let stderrHandle = try FileHandle(forWritingTo: stderrURL)
         return try await withCheckedThrowingContinuation { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: ffmpeg)
@@ -19,17 +25,24 @@ enum AudioAnalysisEngine {
                 "-af", "silencedetect=noise=\(thresholdDB)dB:d=\(minimumDuration)",
                 "-f", "null", "-"
             ]
-            let stderr = Pipe()
-            process.standardError = stderr
+            process.standardError = stderrHandle
             process.standardOutput = FileHandle.nullDevice
             do {
                 try process.run()
             } catch {
+                stderrHandle.closeFile()
+                try? FileManager.default.removeItem(at: stderrURL)
                 continuation.resume(throwing: error)
                 return
             }
             process.terminationHandler = { process in
-                let text = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                stderrHandle.closeFile()
+                let text = (try? String(contentsOf: stderrURL, encoding: .utf8)) ?? ""
+                try? FileManager.default.removeItem(at: stderrURL)
+                guard process.terminationStatus == 0 else {
+                    continuation.resume(throwing: StudioError.exportFailed("FFmpeg silence detection failed: \(text.suffix(500))"))
+                    return
+                }
                 continuation.resume(returning: parseSilence(text))
             }
         }
@@ -71,6 +84,13 @@ enum AudioAnalysisEngine {
     }
 
     static func clipsByRemovingRanges(from clips: [TimelineClip], ranges: [SilenceRange], padding: Double, minimumRemoval: Double) -> [TimelineClip] {
+        // Removal operates in immutable source time. Playback-time objects that
+        // depend on source media (captions, cursor events, click effects) can
+        // therefore be remapped through the resulting clip list instead of
+        // drifting out of sync. Padding is applied inward on both sides because
+        // aggressively cutting exactly at FFmpeg's measured noise boundary makes
+        // speech feel clipped; tiny edge fragments are discarded rather than
+        // producing visually confusing sub-frame timeline clips.
         var output: [TimelineClip] = []
         for clip in clips {
             let relevant = ranges

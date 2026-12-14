@@ -61,6 +61,18 @@ finally:
 - `enhanceAudio` — conservative speech cleanup plus legacy −16 LUFS normalization.
 - `audioLoudnessNormalizationEnabled` / `audioLoudnessTargetLUFS` — explicit loudness target (`−24…−8` is the UI range).
 - `audioNoiseReductionStrength` — `0…1`, mapped to a measured FFmpeg `afftdn` reduction strength.
+- `pauseTighteningThresholdDB`, `pauseTighteningMinimumDuration`, `pauseTighteningPadding` — persisted defaults used by pause tightening.
+
+`audio_detect_silence` returns raw FFmpeg-detected ranges for inspection. `transcript_tighten_pauses` applies them as non-destructive source-time timeline cuts; optional `thresholdDB`, `minimumDuration` and `padding` arguments override the project defaults for that invocation. Captions are remapped after the cut and clips are preserved if tightening would otherwise empty the movie. Example:
+
+```python
+client.tool("transcript_tighten_pauses", {
+    "projectPath": "/tmp/demo.openstudio",
+    "thresholdDB": -38,
+    "minimumDuration": 0.65,
+    "padding": 0.16
+})
+```
 
 Finishing is applied once to final MP4/HEVC/ProRes/WebM audio outputs. GIF/APNG carry no audio; intermediate ProRes masters used internally by two-pass x264 or shared batch delivery are deliberately not pre-processed.
 

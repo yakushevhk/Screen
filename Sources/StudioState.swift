@@ -1455,18 +1455,19 @@ final class StudioState: ObservableObject {
         statusMessage = "Detecting silent pauses…"
         Task {
             do {
-                let silence = try await AudioAnalysisEngine.detectSilence(url: mediaURL)
+                let silence = try await AudioAnalysisEngine.detectSilence(url: mediaURL, thresholdDB: settings.pauseTighteningThresholdDB, minimumDuration: settings.pauseTighteningMinimumDuration)
                 await MainActor.run {
-                    let updated = AudioAnalysisEngine.clipsByRemovingSilence(from: clips, silence: silence)
+                    let updated = AudioAnalysisEngine.clipsByRemovingSilence(from: clips, silence: silence, padding: settings.pauseTighteningPadding)
                     guard updated != clips else {
                         statusMessage = "No removable pauses detected."
                         return
                     }
                     checkpoint()
+                    let removedDuration = max(0, TimelineMapper.duration(for: clips) - TimelineMapper.duration(for: updated))
                     clips = updated
                     captions = playbackCaptions(from: transcript)
                     selectedClipID = clips.first?.id
-                    statusMessage = "Tightened pauses into \(clips.count) clips."
+                    statusMessage = String(format: "Tightened %d pauses, removed %.1fs into %d clips.", silence.count, removedDuration, updated.count)
                     refreshComposition(preserveTime: false)
                 }
             } catch {
@@ -1632,24 +1633,7 @@ final class StudioState: ObservableObject {
     }
 
     private func playbackCaptions(from words: [TranscriptWord]) -> [CaptionSegment] {
-        let sourceCaptions = CaptionEngine.captions(from: words, duration: max(duration, sourceDuration))
-        var output: [CaptionSegment] = []
-        for caption in sourceCaptions {
-            for clip in clips {
-                let sourceStart = max(caption.start, clip.sourceStart)
-                let sourceEnd = min(caption.end, clip.sourceEnd)
-                guard sourceEnd > sourceStart,
-                      let start = TimelineMapper.playbackTime(forSourceTime: sourceStart, clipID: clip.id, in: clips),
-                      let end = TimelineMapper.playbackTime(forSourceTime: sourceEnd, clipID: clip.id, in: clips),
-                      end > start else { continue }
-                var mapped = caption
-                mapped.id = UUID()
-                mapped.start = start
-                mapped.end = end
-                output.append(mapped)
-            }
-        }
-        return output.sorted { $0.start < $1.start }
+        CaptionEngine.playbackCaptions(from: words, clips: clips)
     }
 
     func transcribe() {

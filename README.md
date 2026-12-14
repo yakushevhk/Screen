@@ -19,7 +19,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Pause/resume/restart/cancel, countdown, markers and crash-resilient fragmented capture files
 - Floating recording controls with speaker notes/teleprompter
 - Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 40 built-in vector styles, custom PNG artwork/hotspots, 9 visual click effects, cursor halo/spotlight emphasis and soft/tick/pop/wood or custom click sounds
-- Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume, fades and snap-to-playhead/zoom/marker alignment guides
+- Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume, fades, true overlapping crossfades and snap-to-playhead/zoom/marker alignment guides
 - Shot-planner automatic zooms from clicks, typing, dwell, scroll, accessibility-semantic control metadata and pixel-hover fallback analysis
 - Camera overlay/fullscreen/split/hidden/person-cutout layouts
 - Vision face-aware camera framing and person segmentation
@@ -103,9 +103,11 @@ Title cards are editable timeline segments rather than flattened video. Intro/ou
 
 ### Clip transitions
 
-| Transition controls | Flash at split boundary |
-| --- | --- |
-| ![Clip transition controls](assets/screenshots/clip-transition-controls.png) | ![Flash clip transition](assets/screenshots/clip-transition-flash.png) |
+| Transition controls | True overlapping crossfade | Flash at split boundary |
+| --- | --- | --- |
+| ![Clip transition controls](assets/screenshots/clip-transition-controls.png) | ![Overlapping crossfade on real footage](assets/screenshots/clip-transition-crossfade.png) | ![Flash clip transition](assets/screenshots/clip-transition-flash.png) |
+
+**Crossfade overlap** is a real timeline overlap rather than a color flash pasted over a hard cut: adjacent clips are decoded on parallel lanes, video is linearly dissolved, audio uses equal-power gain ramps, and overlap-aware timing is shared by preview, export, captions, cursor telemetry and MCP automation; individual boundaries can then be refined with the Clip inspector overlap control. Cut, dip-to-black, flash and blur remain available as lightweight project-wide boundary effects.
 
 ### Capture-time drawing controls
 
@@ -181,7 +183,7 @@ It validates:
 - capture-time drawing conversion plus exact MCP surface coverage against the 78 originally discovered tool names
 - synthetic camera/audio transient synchronization
 - project package creation
-- timeline mutation/undo/redo and dip-to-black transition boundary rendering
+- timeline mutation/undo/redo, dip-to-black rendering and true reusable-lane overlap crossfade duration/visual/equal-power-audio validation
 - OCR search
 - deterministic automatic zoom planning plus controlled synthetic semantic-hover detection
 - text/arrow/line/rectangle/ellipse/spotlight annotation persistence and six procedural stock backdrop styles

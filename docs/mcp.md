@@ -117,9 +117,17 @@ Important permission boundary: `accessibility_probe` runs in the MCP/helper proc
 
 `project_config_update` accepts `cursorCustomImagePath`, `cursorHotspotX` and `cursorHotspotY`. Paths are copied into `.openstudio` packages on save and resolved back to absolute paths on load. Use transparent PNG artwork; hotspots are normalized from the artwork's top-left corner.
 
-### Cursor emphasis
+### Clip transitions
 
-`project_config_update` accepts project-wide transition fields `clipTransitionStyle` (`cut`, `fade`, `flash`, `blur`) and `clipTransitionDuration` (`0.12…1.5` seconds). It accepts device-frame animation fields `deviceFrameMotion` (`none`, `float`, `orbit`), `deviceFrameMotionAmount` (`0…1`) and `deviceFrameMotionSpeed` (`0.05…1.5`). It also accepts `cursorEmphasis` (`none`, `halo`, `spotlight`), `cursorEmphasisRadius` (`0.04…0.3` normalized), `cursorEmphasisDim` (`0…0.85`) and `cursorEmphasisColorHex` for halos. The emphasis follows the same smoothed cursor position as the rendered cursor and is part of the actual composition pipeline.
+`project_config_update` accepts project-wide transition fields `clipTransitionStyle` (`cut`, `crossfade`, `fade`, `flash`, `blur`) and `clipTransitionDuration` (`0.12…1.5` seconds). `crossfade` materializes structural per-boundary `overlapAfter` values, places adjacent clips on parallel composition lanes, linearly dissolves simultaneous video and equal-power-crossfades audio; total timeline duration is overlap-aware and decreases by each overlap. Playback-timed overlays are ripple-remapped through overlap changes, preferring the incoming scene inside ambiguous overlap regions. Switching to another transition style clears overlaps. Advanced automation can also set `overlapAfter` directly through `clip_update` for boundary-specific customization (seconds, clamped to the adjacent clip durations); direct per-boundary values are not rewritten by unrelated clip edits, positive values mark the project as crossfade/overlap-based, and explicitly applying/changing the project-wide transition batch intentionally normalizes them. Example:
+
+```json
+{"clipTransitionStyle": "crossfade", "clipTransitionDuration": 0.45}
+```
+
+### Cursor emphasis and device motion
+
+`project_config_update` accepts device-frame animation fields `deviceFrameMotion` (`none`, `float`, `orbit`), `deviceFrameMotionAmount` (`0…1`) and `deviceFrameMotionSpeed` (`0.05…1.5`). It also accepts `cursorEmphasis` (`none`, `halo`, `spotlight`), `cursorEmphasisRadius` (`0.04…0.3` normalized), `cursorEmphasisDim` (`0…0.85`) and `cursorEmphasisColorHex` for halos. The emphasis follows the same smoothed cursor position as the rendered cursor and is part of the actual composition pipeline.
 
 ### Semantic hover analysis
 

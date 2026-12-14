@@ -152,7 +152,22 @@ Cards have editable start/end, position, scale, accent color and (for intro/outr
 
 ## 9. Clip transitions, annotations and privacy
 
-Multi-clip projects can use project-wide transitions from the Canvas inspector: **Cut**, **Dip to black**, **Flash** or **Blur**, plus a duration control. Transitions render symmetrically around each clip boundary in the same preview/export composition pipeline. Use short values (`0.2–0.45 s`) for product demos; longer blurs are better suited to chapter-like scene changes.
+Multi-clip projects can use project-wide transitions from the Canvas inspector: **Cut**, **Crossfade overlap**, **Dip to black**, **Flash** or **Blur**, plus a duration control. Dip/flash/blur render symmetrically around each hard boundary in the same preview/export composition pipeline. Use short values (`0.2–0.45 s`) for product demos; longer blurs are better suited to chapter-like scene changes.
+
+**Crossfade overlap is different: it is structural timeline editing, not a surface effect.** Selecting it writes an `overlapAfter` duration at each clip boundary.
+
+- The outgoing and incoming clips are inserted on reusable parallel composition lanes and genuinely coexist during the overlap.
+- The custom renderer linearly dissolves simultaneous video frames; audio uses equal-power ramps so loudness does not swell or collapse in the middle.
+- The overlapped time is shared by both clips, so the total program becomes shorter by the overlap at each boundary.
+- Values are clamped to the adjacent clip durations, and preview/export/MCP all use the same `TimelineMapper` arithmetic.
+- After the project-wide crossfade is applied, the Clip inspector exposes **Overlap next** for boundary-specific adjustment. Unrelated edits preserve that custom value; applying or changing the project-wide transition batch intentionally normalizes all boundaries again.
+- Playback-time overlays are ripple-remapped when a project-wide or per-boundary overlap gesture finishes, so zooms/captions/cards remain attached to the following scene as well as possible. Inside an overlap two source times legitimately exist at once; overlay remapping prefers the incoming scene, while direct clip editing chooses the visually dominant side.
+- Switching back to cut/dip/flash/blur clears the structural overlaps and restores the non-overlapped timeline.
+- A drag of Transition seconds or Overlap next is undoable as one structural gesture rather than hundreds of slider ticks.
+
+For the most predictable result, arrange clips first, apply crossfade, then make final frame-accurate overlay adjustments inside the transition region.
+
+![True overlapping crossfade on open Big Buck Bunny footage](../assets/screenshots/clip-transition-crossfade.png)
 
 
 Text, arrow, line, rectangle, ellipse, freehand and spotlight annotations live on the timeline.

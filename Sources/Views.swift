@@ -467,10 +467,12 @@ struct TimelineTracks: View {
             WaveformStrip(samples: state.waveformSamples)
                 .frame(width: max(1, width - 12), height: 42)
                 .padding(.horizontal, 6)
-            HStack(spacing: 2) {
-                ForEach(state.clips) { clip in
-                    ClipBlock(clip: clip, width: laneWidth(for: clip.playbackDuration), selected: state.selectedClipID == clip.id)
-                        .onTapGesture { state.selectClip(clip.id) }
+            ZStack(alignment: .leading) {
+                ForEach(TimelineMapper.ranges(for: state.clips), id: \.clip.id) { range in
+                    ClipBlock(clip: range.clip, width: laneWidth(for: range.end - range.start), selected: state.selectedClipID == range.clip.id)
+                        .offset(x: xPosition(range.start))
+                        .zIndex(range.clip.id == state.selectedClipID ? 2 : 1)
+                        .onTapGesture { state.selectClip(range.clip.id) }
                 }
             }
             .padding(.horizontal, 6)
@@ -931,14 +933,33 @@ struct CanvasInspector: View {
             Toggle("Cursor", isOn: $state.settings.cursorEnabled)
             Toggle("Click sounds", isOn: $state.settings.clickSoundsEnabled)
             Toggle("Captions", isOn: $state.settings.captionsEnabled)
-            Picker("Clip transition", selection: $state.settings.clipTransitionStyle) {
+            Picker("Clip transition", selection: Binding(
+                get: { state.settings.clipTransitionStyle },
+                set: { state.setClipTransitionStyle($0) }
+            )) {
                 Text("Cut").tag("cut")
+                Text("Crossfade overlap").tag("crossfade")
                 Text("Dip to black").tag("fade")
                 Text("Flash").tag("flash")
                 Text("Blur").tag("blur")
             }
             if state.settings.clipTransitionStyle != "cut" {
-                SliderRow(title: "Transition seconds", value: state.canvasSliderBinding(\.clipTransitionDuration), range: 0.12...1.5)
+                SliderRow(title: "Transition seconds", value: Binding(
+                    get: { state.settings.clipTransitionDuration },
+                    set: { state.setClipTransitionDuration($0) }
+                ), range: 0.12...1.5, onEditingChanged: { editing in
+                    if editing {
+                        state.beginClipTransitionDurationGesture()
+                    } else {
+                        state.endClipTransitionDurationGesture()
+                    }
+                })
+            }
+            if state.settings.clipTransitionStyle == "crossfade" {
+                Text("Crossfade overlaps adjacent clips on parallel render lanes. Unlike dip/flash effects, the overlapped time is shared by both clips and shortens the total timeline.")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2...5)
             }
             Button("Apply canvas") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
         }
@@ -980,6 +1001,39 @@ struct ClipInspector: View {
                     get: { state.clips[index].fadeOut },
                     set: { newValue in state.updateClip(id) { clip in clip.fadeOut = newValue } }
                 ), range: 0...3)
+                if index + 1 < state.clips.count {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Overlap next").foregroundStyle(.secondary)
+                            Spacer()
+                            Text(String(format: "%.2f", state.clips[index].overlapAfter))
+                                .font(.system(size: 9, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Slider(value: Binding(
+                            get: { state.clips[index].overlapAfter },
+                            set: { newValue in
+                                state.updateClip(id) { clip in clip.overlapAfter = newValue }
+                                if newValue > 0.001, !["crossfade", "overlap"].contains(state.settings.clipTransitionStyle.lowercased()) {
+                                    state.settings.clipTransitionStyle = "crossfade"
+                                }
+                            }
+                        ), in: 0...1.5, onEditingChanged: { editing in
+                            if editing {
+                                state.beginClipOverlapGesture(clipID: id)
+                            } else {
+                                state.endClipOverlapGesture(clipID: id)
+                            }
+                        })
+                    }
+                    if state.clips[index].overlapAfter > 0.001 {
+                        Text("Structural overlap renders as a true two-lane crossfade and shortens the timeline.")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2...4)
+                    }
+                }
                 HStack {
                     Button("Delete") { state.deleteClip(id) }.buttonStyle(StudioButtonStyle(danger: true, compact: true)).disabled(state.clips.count <= 1)
                     Button("Heal next") { state.mergeSelectedWithNext() }.buttonStyle(StudioButtonStyle(compact: true))
@@ -1707,6 +1761,7 @@ struct SliderRow: View {
     let title: String
     @Binding var value: Double
     let range: ClosedRange<Double>
+    var onEditingChanged: ((Bool) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1718,7 +1773,9 @@ struct SliderRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            Slider(value: $value, in: range)
+            Slider(value: $value, in: range, onEditingChanged: { editing in
+                onEditingChanged?(editing)
+            })
         }
     }
 }

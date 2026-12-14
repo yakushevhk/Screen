@@ -27,13 +27,14 @@ title-cards ok (lower-third persisted and rendered)
 cursor-spotlight ok (corner dimming verified)
 visual-click-effects ok (9 styles rendered distinctly)
 clip-transition ok (dip-to-black boundary dimming verified)
+overlapping-crossfade ok (two-lane midpoint blend, 2.4s overlap-aware export, equal-power audio, overlay ripple-sync, undo/redo, per-boundary override, legacy reset)
 device-frame-motion ok (orbit transform changed composed frame)
 perspective-device-frame ok (macBook, rotation/yaw/pitch)
 stock-backgrounds ok (6 procedural styles rendered distinct frames)
 visual-presets ok (6 coordinated original looks rendered distinctly)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 3.0s render, 1280x720 h264)
+export ok (3.00s media, 2.6s render, 1280x720 h264)
 audio-ducking/automation ok (voiceover activity lowered music, keyframes persisted/rendered)
 audio-mastering ok (loudness raised measured program level, noise-reduction chain accepted)
 chapter-sidecar ok
@@ -81,6 +82,8 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Capture-time drawing | live pen/rectangle/arrow/privacy/spotlight feedback, undo, click-through inactive mode, clear and editable timeline conversion verified in real captures |
 | Motion/stock pack UI | Float/Orbit controls, conditional sliders, Neon/Paper visual application and the eight-style click sound menu manually verified without layout defects |
 | Clip transitions | Cut/Dip/Flash/Blur controls and visible Flash boundary rendering manually verified; dip-to-black dimming smoke-verified |
+| True overlapping crossfade | real Big Buck Bunny two-clip project manually verified through picker/slider persistence, shortened timeline, visible midpoint blend in preview/export, continuous audio, undo/redo, legacy Dip reset and overlap-aware export duration; smoke validates red/blue midpoint blending, equal-power audio levels, overlay ripple-sync, undo/redo, custom per-boundary persistence and export duration |
+| Per-boundary overlap editing | Clip inspector **Overlap next** manually verified on real footage: custom values survive unrelated edits, project-wide duration normalization is intentional, project-wide/per-boundary drags are undo/redoable as single structural gestures, and a zoom shifted by exactly the measured overlap delta (0.601293s) at gesture end |
 | Release-candidate regression | launch/open, inspector navigation, timeline split/undo/redo, automatic zoom, cursor/canvas/annotation/mask/export/share controls, save/reopen, real MP4 export and short capture manually verified; Save overwrite and automatic-zoom preservation defects found then fixed/retested |
 | Timeline snapping | trim-edge snapping to zoom boundaries/playhead, escape behavior, release clearing and undo manually verified; initial hidden-guide visual defect fixed and halo retested |
 | Visual presets | all 12 picker entries manually inspected; Paper Docs/Neon Launch/Orbit Launch applied and reset behavior verified; smoke captures six new coordinated preset frames distinctly |
@@ -102,7 +105,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Pause/resume/restart/cancel/recovery | implemented and verified |
 | Countdown/teleprompter/floating controls | implemented |
 | Hide editor/Dock icon/desktop content | implemented |
-| Multi-clip editing/speed/volume/fades/transitions | implemented; dip-to-black boundary dimming smoke-verified |
+| Multi-clip editing/speed/volume/fades/transitions | implemented; true structural overlapping crossfades with reusable video/audio lanes, equal-power audio, per-boundary controls, overlap-aware timing and legacy cut/dip/flash/blur effects smoke/manual-verified |
 | Cursor capture/smoothing/scaling/tilt/idle hiding/40 styles/custom PNG artwork/hotspots/click effects/halo/spotlight | implemented; all 40 styles render-validated, hotspot-aware positioning implemented; spotlight smoke-verified by corner dimming and halo manually verified |
 | Automatic zooms | shot planner implemented with click/typing/dwell/scroll + accessibility-semantic control metadata/pixel-control fallback analysis, wide opening/closing beats, merge/minimum-hold and cursor-follow dead zones |
 | Camera overlay/fullscreen/split/cutout | implemented; synthetic render verified |

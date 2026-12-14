@@ -375,6 +375,11 @@ enum MCPServer {
             return try mutateProject(arguments) { document in
                 let data = try JSONSerialization.data(withJSONObject: config)
                 document.settings = try JSONDecoder().decode(ProjectSettings.self, from: data)
+                if document.settings.clipTransitionStyle.lowercased() == "crossfade" || document.settings.clipTransitionStyle.lowercased() == "overlap" {
+                    synchronizeCrossfadeOverlaps(&document)
+                } else {
+                    clearClipOverlaps(&document)
+                }
                 return "Preset applied: \(name)"
             }
         case "preset_list":
@@ -488,6 +493,12 @@ enum MCPServer {
                 if let value = boolValue(arguments["muted"]) { document.clips[index].muted = value }
                 if let value = numberValue(arguments["fadeIn"]) { document.clips[index].fadeIn = max(0, value) }
                 if let value = numberValue(arguments["fadeOut"]) { document.clips[index].fadeOut = max(0, value) }
+                if let value = numberValue(arguments["overlapAfter"]) {
+                    document.clips[index].overlapAfter = max(0, min(10, value))
+                    if value > 0.001, !["crossfade", "overlap"].contains(document.settings.clipTransitionStyle.lowercased()) {
+                        document.settings.clipTransitionStyle = "crossfade"
+                    }
+                }
                 return "Clip updated"
             }
         case "clip_remove":
@@ -1502,6 +1513,24 @@ enum MCPServer {
         return textResult(jsonString(result))
     }
 
+
+    private static func synchronizeCrossfadeOverlaps(_ document: inout ProjectDocument) {
+        let duration = max(0.12, min(1.5, document.settings.clipTransitionDuration))
+        for index in document.clips.indices {
+            document.clips[index].overlapAfter = index + 1 < document.clips.count ? duration : 0
+        }
+    }
+
+    private static func clearClipOverlaps(_ document: inout ProjectDocument) {
+        for index in document.clips.indices { document.clips[index].overlapAfter = 0 }
+    }
+
+    private static func nameContainsTransitionStyleReset(_ arguments: [String: Any]) -> Bool {
+        if arguments["visualPreset"] is String { return true }
+        guard let style = arguments["clipTransitionStyle"] as? String else { return false }
+        return style.lowercased() != "crossfade" && style.lowercased() != "overlap"
+    }
+
     private static func mutateProject(_ arguments: [String: Any], _ mutation: (inout ProjectDocument) throws -> String) throws -> [String: Any] {
         guard let path = arguments["projectPath"] as? String else { throw MCPError.failed("projectPath is required") }
         var document = try loadProject(arguments)
@@ -1510,7 +1539,17 @@ enum MCPServer {
         if undo.count > 80 { undo.removeFirst() }
         undoStacks[path] = undo
         redoStacks[path] = []
+        let oldClips = document.clips
         let message = try mutation(&document)
+        let managesTransitionBatch = arguments["clipTransitionStyle"] != nil || arguments["clipTransitionDuration"] != nil || arguments["visualPreset"] != nil
+        if managesTransitionBatch, document.settings.clipTransitionStyle.lowercased() == "crossfade" || document.settings.clipTransitionStyle.lowercased() == "overlap" {
+            synchronizeCrossfadeOverlaps(&document)
+        } else if managesTransitionBatch, nameContainsTransitionStyleReset(arguments) {
+            clearClipOverlaps(&document)
+        }
+        if oldClips != document.clips {
+            document.remapPlaybackTimedElements(from: oldClips)
+        }
         try saveProject(document, arguments)
         return textResult(message)
     }

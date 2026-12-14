@@ -78,6 +78,8 @@ final class StudioState: ObservableObject {
     @Published var snappingGuideTime: Double?
     @Published var canUndo = false
     @Published var canRedo = false
+    private var overlapGestureBaselines: [UUID: [TimelineClip]] = [:]
+    private var transitionDurationGestureBaseline: [TimelineClip]?
     @Published var recoverableRecordingURL: URL?
     @Published var lastExportedURL: URL?
     @Published var localShareLink: String?
@@ -398,6 +400,91 @@ final class StudioState: ObservableObject {
                 self.scheduleCompositionRefresh()
             }
         )
+    }
+
+
+    /// Applies the project-wide transition picker to structural clip overlaps.
+    /// Crossfade is fundamentally different from dip/flash/blur: it changes
+    /// timeline arithmetic because adjacent clips genuinely coexist in time.
+    /// The other legacy effects remain non-destructive boundary treatments and
+    /// therefore explicitly clear overlap data when selected.
+    func setClipTransitionStyle(_ style: String) {
+        guard settings.clipTransitionStyle != style else { return }
+        checkpoint()
+        let oldClips = clips
+        settings.clipTransitionStyle = style
+        if style.lowercased() == "crossfade" || style.lowercased() == "overlap" {
+            synchronizeCrossfadeOverlaps()
+            remapPlaybackTimedElementsForOverlapChange(from: oldClips)
+            statusMessage = "Crossfade overlap applied to clip boundaries"
+        } else {
+            for index in clips.indices { clips[index].overlapAfter = 0 }
+            remapPlaybackTimedElementsForOverlapChange(from: oldClips)
+            statusMessage = "Clip transition style updated"
+        }
+        refreshComposition()
+    }
+
+    func setClipTransitionDuration(_ value: Double) {
+        let oldClips = clips
+        settings.clipTransitionDuration = value
+        if settings.clipTransitionStyle.lowercased() == "crossfade" || settings.clipTransitionStyle.lowercased() == "overlap" {
+            if synchronizeCrossfadeOverlaps(), transitionDurationGestureBaseline == nil {
+                remapPlaybackTimedElementsForOverlapChange(from: oldClips)
+            }
+        }
+    }
+
+    /// Project-wide transition-duration drags use the same structural editing
+    /// contract as per-boundary overlap drags: one undo checkpoint at gesture
+    /// start, live timeline feedback while dragging, then one deterministic
+    /// overlay remap from the original baseline when the gesture finishes.
+    func beginClipTransitionDurationGesture() {
+        checkpoint()
+        transitionDurationGestureBaseline = clips
+    }
+
+    func endClipTransitionDurationGesture() {
+        guard let baseline = transitionDurationGestureBaseline else { return }
+        transitionDurationGestureBaseline = nil
+        remapPlaybackTimedElementsForOverlapChange(from: baseline)
+        refreshComposition(preserveTime: true)
+    }
+
+    private func remapPlaybackTimedElementsForOverlapChange(from oldClips: [TimelineClip]) {
+        guard oldClips != clips else { return }
+        var document = currentDocument()
+        document.remapPlaybackTimedElements(from: oldClips)
+        zooms = document.zooms
+        cameraLayouts = document.cameraLayouts
+        masks = document.masks
+        captions = document.captions
+        titleCards = document.titleCards
+        annotations = document.annotations
+        shortcuts = document.shortcuts
+        cursorSegments = document.cursorSegments
+        audioSegments = document.audioSegments
+    }
+
+    @discardableResult
+    private func synchronizeCrossfadeOverlaps() -> Bool {
+        guard clips.count > 1 else {
+            if clips.indices.contains(0), clips[0].overlapAfter != 0 {
+                clips[0].overlapAfter = 0
+                return true
+            }
+            return false
+        }
+        let duration = max(0.12, min(1.5, settings.clipTransitionDuration))
+        var changed = false
+        for index in clips.indices {
+            let target = index + 1 < clips.count ? duration : 0
+            if abs(clips[index].overlapAfter - target) > 0.001 {
+                clips[index].overlapAfter = target
+                changed = true
+            }
+        }
+        return changed
     }
 
     private func scheduleCompositionRefresh() {
@@ -952,6 +1039,22 @@ final class StudioState: ObservableObject {
         canRedo = !redoStack.isEmpty
         apply(document: document, projectURL: projectURL, preserveTime: true)
         statusMessage = "Redone."
+    }
+
+    /// Continuous structural overlap edits checkpoint once at gesture start and
+    /// remap timeline-timed overlays once at gesture end. Remapping every live
+    /// slider tick would make captions/cards chase the thumb nonlinearly; using
+    /// the original baseline preserves predictable ripple synchronization while
+    /// undo still returns exactly to the pre-gesture document.
+    func beginClipOverlapGesture(clipID: UUID) {
+        checkpoint()
+        overlapGestureBaselines[clipID] = clips
+    }
+
+    func endClipOverlapGesture(clipID: UUID) {
+        guard let baseline = overlapGestureBaselines.removeValue(forKey: clipID) else { return }
+        remapPlaybackTimedElementsForOverlapChange(from: baseline)
+        refreshComposition(preserveTime: true)
     }
 
     private func checkpoint() {
@@ -1771,7 +1874,14 @@ final class StudioState: ObservableObject {
 
     func applyVisualPreset(_ preset: String) {
         checkpoint()
+        let oldClips = clips
         settings.applyVisualPresetLook(preset)
+        if settings.clipTransitionStyle.lowercased() == "crossfade" || settings.clipTransitionStyle.lowercased() == "overlap" {
+            _ = synchronizeCrossfadeOverlaps()
+        } else {
+            for index in clips.indices { clips[index].overlapAfter = 0 }
+        }
+        remapPlaybackTimedElementsForOverlapChange(from: oldClips)
         statusMessage = "Visual preset applied."
         refreshComposition()
     }

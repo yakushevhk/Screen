@@ -12,15 +12,21 @@ struct TimelineClip: Identifiable, Codable, Hashable {
     var muted: Bool = false
     var fadeIn: Double = 0
     var fadeOut: Double = 0
+    /// Timeline seconds for which this clip overlaps the next clip. Positive
+    /// values create a true two-track crossfade rather than a post-processed
+    /// dip/flash pasted on top of a hard cut. The value is structural timeline
+    /// data, so playback, captions, cursor telemetry and export all share the
+    /// same shortened overlap-aware timing through `TimelineMapper`.
+    var overlapAfter: Double = 0
 
     var sourceDuration: Double { max(0, sourceEnd - sourceStart) }
     var playbackDuration: Double { speed > 0 ? sourceDuration / speed : sourceDuration }
 
     enum CodingKeys: String, CodingKey {
-        case id, mediaPath, sourceStart, sourceEnd, speed, volume, muted, fadeIn, fadeOut
+        case id, mediaPath, sourceStart, sourceEnd, speed, volume, muted, fadeIn, fadeOut, overlapAfter
     }
 
-    init(id: UUID = UUID(), mediaPath: String, sourceStart: Double, sourceEnd: Double, speed: Double = 1, volume: Double = 1, muted: Bool = false, fadeIn: Double = 0, fadeOut: Double = 0) {
+    init(id: UUID = UUID(), mediaPath: String, sourceStart: Double, sourceEnd: Double, speed: Double = 1, volume: Double = 1, muted: Bool = false, fadeIn: Double = 0, fadeOut: Double = 0, overlapAfter: Double = 0) {
         self.id = id
         self.mediaPath = mediaPath
         self.sourceStart = sourceStart
@@ -30,6 +36,7 @@ struct TimelineClip: Identifiable, Codable, Hashable {
         self.muted = muted
         self.fadeIn = fadeIn
         self.fadeOut = fadeOut
+        self.overlapAfter = overlapAfter
     }
 
     init(from decoder: Decoder) throws {
@@ -43,6 +50,7 @@ struct TimelineClip: Identifiable, Codable, Hashable {
         muted = try container.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         fadeIn = try container.decodeIfPresent(Double.self, forKey: .fadeIn) ?? 0
         fadeOut = try container.decodeIfPresent(Double.self, forKey: .fadeOut) ?? 0
+        overlapAfter = try container.decodeIfPresent(Double.self, forKey: .overlapAfter) ?? 0
     }
 }
 
@@ -1167,6 +1175,95 @@ struct ProjectDocument: Codable {
         self.settings = settings
     }
 
+
+    /// Remaps playback-timed overlays through a change in clip overlap while
+    /// preserving their attachment to the underlying source media. Cursor and
+    /// transcript data do not need this pass because they are already stored in
+    /// source time; zooms/captions/cards/audio insertion points are timeline-time
+    /// user data and would otherwise drift whenever a ripple-style crossfade
+    /// shortened or lengthened the program.
+    mutating func remapPlaybackTimedElements(from oldClips: [TimelineClip]) {
+        guard oldClips.count == clips.count,
+              zip(oldClips, clips).allSatisfy({ $0.id == $1.id }) else { return }
+        let newClips = clips
+        let oldDuration = max(0.001, TimelineMapper.duration(for: oldClips))
+        let newDuration = max(0.001, TimelineMapper.duration(for: newClips))
+        let oldRanges = TimelineMapper.ranges(for: oldClips)
+        let newRanges = TimelineMapper.ranges(for: newClips)
+        let timingChanged = zip(oldRanges, newRanges).contains { abs($0.start - $1.start) > 0.001 || abs($0.end - $1.end) > 0.001 }
+        guard timingChanged else { return }
+
+        func mappedTime(_ time: Double) -> Double {
+            guard time.isFinite, time > 0 else { return max(0, time) }
+            // Overlaps are inherently ambiguous: two source clips are visible at
+            // once. For overlay ripple-mapping we deliberately prefer the later/
+            // incoming clip throughout the overlap. That keeps callouts authored
+            // after a cut attached to the following scene on both application and
+            // removal; the visually dominant outgoing side remains available to
+            // normal editing through TimelineMapper.sourceTime's weight-based pick.
+            let states = TimelineMapper.transitionStates(at: time, in: oldClips)
+            let state = states.count > 1 ? states.last : states.max(by: { $0.weight < $1.weight })
+            if let state,
+               let mapped = TimelineMapper.playbackTime(forSourceTime: state.clip.sourceStart + max(0, time - state.start) * state.clip.speed, clipID: state.clip.id, in: newClips) {
+                return max(0, mapped)
+            }
+            if let source = TimelineMapper.sourceTime(at: time, in: oldClips),
+               let mapped = TimelineMapper.playbackTime(forSourceTime: source.sourceTime, clipID: source.clip.id, in: newClips) {
+                return max(0, mapped)
+            }
+            return max(0, time + (newDuration - oldDuration))
+        }
+        func mappedRange(_ start: Double, _ end: Double) -> (start: Double, end: Double) {
+            let first = mappedTime(start)
+            let second = mappedTime(end)
+            return (min(first, second), max(first, second))
+        }
+
+        for index in zooms.indices {
+            let mapped = mappedRange(zooms[index].start, zooms[index].end)
+            zooms[index].start = mapped.start
+            zooms[index].end = mapped.end
+        }
+        for index in cameraLayouts.indices {
+            let mapped = mappedRange(cameraLayouts[index].start, cameraLayouts[index].end)
+            cameraLayouts[index].start = mapped.start
+            cameraLayouts[index].end = mapped.end
+        }
+        for index in masks.indices {
+            let mapped = mappedRange(masks[index].start, masks[index].end)
+            masks[index].start = mapped.start
+            masks[index].end = mapped.end
+        }
+        for index in captions.indices {
+            let mapped = mappedRange(captions[index].start, captions[index].end)
+            captions[index].start = mapped.start
+            captions[index].end = mapped.end
+        }
+        for index in titleCards.indices {
+            let mapped = mappedRange(titleCards[index].start, titleCards[index].end)
+            titleCards[index].start = mapped.start
+            titleCards[index].end = mapped.end
+        }
+        for index in annotations.indices {
+            let mapped = mappedRange(annotations[index].start, annotations[index].end)
+            annotations[index].start = mapped.start
+            annotations[index].end = mapped.end
+        }
+        for index in shortcuts.indices {
+            let mapped = mappedRange(shortcuts[index].start, shortcuts[index].end)
+            shortcuts[index].start = mapped.start
+            shortcuts[index].end = mapped.end
+        }
+        for index in cursorSegments.indices {
+            let mapped = mappedRange(cursorSegments[index].start, cursorSegments[index].end)
+            cursorSegments[index].start = mapped.start
+            cursorSegments[index].end = mapped.end
+        }
+        for index in audioSegments.indices {
+            audioSegments[index].insertAt = mappedTime(audioSegments[index].insertAt)
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
         case version, mediaPath, trimStart, trimEnd, clips, zooms, cameraLayouts, masks, captions, titleCards, annotations, shortcuts, cursorSegments, audioSegments, transcript, interactionEvents, settings
     }
@@ -1203,24 +1300,77 @@ struct ClipPlaybackRange: Hashable {
     var end: Double
 }
 
+struct ClipTransitionState: Hashable {
+    var clip: TimelineClip
+    var start: Double
+    var end: Double
+    var weight: Double
+}
+
 enum TimelineMapper {
+    /// Effective overlap between `clips[index]` and the following clip. The
+    /// requested value is clamped to both clip durations so a malformed project
+    /// cannot create negative-time ranges.
+    static func overlap(after index: Int, in clips: [TimelineClip]) -> Double {
+        guard clips.indices.contains(index), index + 1 < clips.count else { return 0 }
+        let requested = max(0, clips[index].overlapAfter)
+        guard requested > 0.001 else { return 0 }
+        return min(requested, max(0, clips[index].playbackDuration), max(0, clips[index + 1].playbackDuration))
+    }
+
     static func ranges(for clips: [TimelineClip]) -> [ClipPlaybackRange] {
         var cursor = 0.0
-        return clips.map { clip in
+        var output: [ClipPlaybackRange] = []
+        output.reserveCapacity(clips.count)
+        for (index, clip) in clips.enumerated() {
             let range = ClipPlaybackRange(clip: clip, start: cursor, end: cursor + clip.playbackDuration)
-            cursor += clip.playbackDuration
-            return range
+            output.append(range)
+            cursor = max(0, range.end - overlap(after: index, in: clips))
         }
+        return output
     }
 
     static func duration(for clips: [TimelineClip]) -> Double {
-        clips.reduce(0) { $0 + $1.playbackDuration }
+        ranges(for: clips).last?.end ?? 0
+    }
+
+    /// Returns every clip active at a playback instant with its crossfade
+    /// visibility weight. In an overlap the outgoing clip linearly fades out
+    /// while the incoming clip fades in; outside overlaps weights are simply 1.
+    /// Keeping this calculation in the mapper prevents preview/export and
+    /// editing operations from disagreeing about overlap-aware timeline time.
+    static func transitionStates(at playbackTime: Double, in clips: [TimelineClip]) -> [ClipTransitionState] {
+        let ranges = ranges(for: clips)
+        var output: [ClipTransitionState] = []
+        for (index, range) in ranges.enumerated() {
+            // Treat ordinary ranges as half-open so a hard-cut instant belongs
+            // to the incoming clip rather than blending two equal-weight frames
+            // for one output sample. The final endpoint remains inclusive.
+            let includesEnd = index == ranges.count - 1
+            guard playbackTime >= range.start, playbackTime < range.end || (includesEnd && playbackTime <= range.end) else { continue }
+            var weight = 1.0
+            if index > 0 {
+                let overlap = overlap(after: index - 1, in: clips)
+                if overlap > 0.001, playbackTime >= range.start, playbackTime <= range.start + overlap {
+                    weight = min(weight, max(0, min(1, (playbackTime - range.start) / overlap)))
+                }
+            }
+            if index + 1 < ranges.count {
+                let overlap = overlap(after: index, in: clips)
+                let nextStart = ranges[index + 1].start
+                if overlap > 0.001, playbackTime >= nextStart, playbackTime <= range.end {
+                    weight = min(weight, max(0, min(1, (range.end - playbackTime) / overlap)))
+                }
+            }
+            output.append(ClipTransitionState(clip: range.clip, start: range.start, end: range.end, weight: weight))
+        }
+        return output
     }
 
     static func sourceTime(at playbackTime: Double, in clips: [TimelineClip]) -> (clip: TimelineClip, sourceTime: Double)? {
-        for range in ranges(for: clips) where playbackTime >= range.start && playbackTime <= range.end {
-            let clipTime = max(0, playbackTime - range.start)
-            return (range.clip, range.clip.sourceStart + clipTime * range.clip.speed)
+        if let state = transitionStates(at: playbackTime, in: clips).max(by: { $0.weight < $1.weight }) {
+            let clipTime = max(0, playbackTime - state.start)
+            return (state.clip, state.clip.sourceStart + clipTime * state.clip.speed)
         }
         guard let last = clips.last, playbackTime >= 0 else { return nil }
         return (last, last.sourceEnd)

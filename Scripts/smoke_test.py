@@ -146,6 +146,16 @@ def main():
         "-map", "0:v", "-map", "1:a",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-y", str(pause_source)
     ], 30)
+    overlap_red = work / "overlap-red.mp4"
+    overlap_blue = work / "overlap-blue.mp4"
+    for target, color, frequency in [(overlap_red, "red", 440), (overlap_blue, "blue", 880)]:
+        run([
+            FFMPEG, "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", f"color={color}:size=640x360:rate=30:duration=3",
+            "-f", "lavfi", "-i", f"sine=frequency={frequency}:duration=3,volume=0.35",
+            "-map", "0:v", "-map", "1:a",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-y", str(target)
+        ], 25)
     run([
         FFMPEG, "-hide_banner", "-loglevel", "error",
         "-f", "lavfi", "-i", "sine=frequency=2400:duration=0.08",
@@ -411,6 +421,72 @@ def main():
         require(fade_luma < cut_luma * 0.82, f"dip-to-black transition did not dim enough ({fade_luma:.1f} vs {cut_luma:.1f})")
         client.tool("project_config_update", {"projectPath": str(project), "clipTransitionStyle": "cut"}, 10)
         print("clip-transition ok (dip-to-black boundary dimming verified)")
+
+        overlap_project = work / "overlap-transition.openstudio"
+        client.tool("project_create_from_video", {"mediaPath": str(overlap_red), "projectPath": str(overlap_project)}, 30)
+        client.tool("timeline_split", {"projectPath": str(overlap_project), "time": 1.5}, 10)
+        client.tool("project_set_asset", {"projectPath": str(overlap_project), "mediaPath": str(overlap_blue), "index": 1, "resetRange": True}, 10)
+        client.tool("clip_update", {"projectPath": str(overlap_project), "index": 1, "sourceEnd": 1.5}, 10)
+        client.tool("zoom_add", {"projectPath": str(overlap_project), "start": 1.7, "end": 2.2, "scale": 1.4}, 10)
+        client.tool("project_config_update", {"projectPath": str(overlap_project), "clipTransitionStyle": "crossfade", "clipTransitionDuration": 0.6}, 10)
+        overlap_contents = json.loads(client.tool("project_get_contents", {"projectPath": str(overlap_project)}))
+        overlap_values = [clip.get("overlapAfter", 0) for clip in overlap_contents.get("clips", [])]
+        require(len(overlap_values) == 2 and abs(overlap_values[0] - 0.6) < 0.001 and overlap_values[1] == 0, f"crossfade overlap was not materialized: {overlap_values}")
+        overlap_zoom = overlap_contents.get("zooms", [])[-1]
+        require(abs(overlap_zoom["start"] - 1.1) < 0.03 and abs(overlap_zoom["end"] - 1.6) < 0.03, f"zoom timing did not ripple with overlap: {overlap_zoom}")
+        overlap_info = json.loads(client.tool("project_info", {"projectPath": str(overlap_project)}))
+        require(abs(overlap_info["duration"] - 2.4) < 0.03, f"overlap-aware duration incorrect: {overlap_info}")
+
+        def center_rgb(path):
+            probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "stream=width,height", "-of", "json", str(path)]))
+            stream = probe["streams"][0]
+            width, height = int(stream["width"]), int(stream["height"])
+            raw = subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-i", str(path), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"], capture_output=True, check=True).stdout
+            offset = ((height // 2) * width + width // 2) * 4
+            return tuple(raw[offset:offset + 3])
+
+        overlap_frames = {}
+        for label, time_value in [("before", 0.55), ("middle", 1.2), ("after", 1.9)]:
+            frame = work / f"overlap-{label}.png"
+            client.tool("playback_capture_frame", {"projectPath": str(overlap_project), "time": time_value, "outputPath": str(frame)}, 20)
+            overlap_frames[label] = center_rgb(frame)
+        before_rgb, middle_rgb, after_rgb = overlap_frames["before"], overlap_frames["middle"], overlap_frames["after"]
+        require(before_rgb[0] > 150 and before_rgb[2] < 100, f"pre-overlap frame is not red-dominant: {before_rgb}")
+        require(after_rgb[2] > 150 and after_rgb[0] < 100, f"post-overlap frame is not blue-dominant: {after_rgb}")
+        require(middle_rgb[0] > 70 and middle_rgb[2] > 70, f"mid-overlap frame is not a true red/blue blend: {middle_rgb}")
+        overlap_output = work / "overlap-transition.mp4"
+        client.tool("project_export", {"projectPath": str(overlap_project), "outputPath": str(overlap_output)}, 60)
+        overlap_probe = json.loads(run([FFPROBE, "-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", str(overlap_output)]))
+        require(abs(float(overlap_probe["format"]["duration"]) - 2.4) < 0.12, f"overlapping export duration incorrect: {overlap_probe['format']['duration']}")
+        require(any(stream.get("codec_type") == "audio" for stream in overlap_probe["streams"]), "overlapping export lost clip audio")
+
+        def overlap_mean_volume(start):
+            result = subprocess.run([FFMPEG, "-hide_banner", "-ss", str(start), "-t", "0.2", "-i", str(overlap_output), "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, check=True)
+            matched = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?) dB", result.stderr)
+            require(matched, "ffmpeg did not report overlap export loudness")
+            return float(matched.group(1))
+
+        overlap_levels = [overlap_mean_volume(0.4), overlap_mean_volume(1.1), overlap_mean_volume(1.9)]
+        require(abs(overlap_levels[1] - overlap_levels[0]) < 1.0 and abs(overlap_levels[1] - overlap_levels[2]) < 1.0, f"equal-power audio crossfade swelled or collapsed: {overlap_levels}")
+        client.tool("project_config_update", {"projectPath": str(overlap_project), "clipTransitionStyle": "fade"}, 10)
+        restored = json.loads(client.tool("project_get_contents", {"projectPath": str(overlap_project)}))
+        require(all(clip.get("overlapAfter", 0) == 0 for clip in restored.get("clips", [])), "switching away from crossfade did not clear structural overlaps")
+        restored_zoom = restored.get("zooms", [])[-1]
+        require(abs(restored_zoom["start"] - 1.7) < 0.03 and abs(restored_zoom["end"] - 2.2) < 0.03, f"zoom timing did not restore after overlap removal: {restored_zoom}")
+        client.tool("project_undo", {"projectPath": str(overlap_project)}, 10)
+        undone = json.loads(client.tool("project_get_contents", {"projectPath": str(overlap_project)}))
+        require(abs(undone["clips"][0].get("overlapAfter", 0) - 0.6) < 0.001, "undo did not restore crossfade overlap structure")
+        client.tool("project_redo", {"projectPath": str(overlap_project)}, 10)
+        redone = json.loads(client.tool("project_get_contents", {"projectPath": str(overlap_project)}))
+        require(all(clip.get("overlapAfter", 0) == 0 for clip in redone.get("clips", [])), "redo did not restore legacy non-overlap transition state")
+        client.tool("clip_update", {"projectPath": str(overlap_project), "index": 0, "overlapAfter": 0.3}, 10)
+        client.tool("project_config_update", {"projectPath": str(overlap_project), "padding": 120}, 10)
+        customized = json.loads(client.tool("project_get_contents", {"projectPath": str(overlap_project)}))
+        require(abs(customized["clips"][0].get("overlapAfter", 0) - 0.3) < 0.001, "unrelated project edit rewrote a custom per-boundary overlap")
+        require(customized["settings"].get("clipTransitionStyle") == "crossfade", "positive direct overlap did not expose crossfade transition semantics")
+        customized_info = json.loads(client.tool("project_info", {"projectPath": str(overlap_project)}))
+        require(abs(customized_info["duration"] - 2.7) < 0.03, f"custom overlap-aware duration incorrect: {customized_info}")
+        print("overlapping-crossfade ok (two-lane midpoint blend, 2.4s overlap-aware export, equal-power audio, overlay ripple-sync, undo/redo, per-boundary override, legacy reset)")
 
         client.tool("project_config_update", {
             "projectPath": str(project), "deviceFrame": "macBook",

@@ -39,7 +39,7 @@ This document distills the feature and implementation research used to evolve Op
 | P0 | Cursor smoothing amount, spline path, idle hide, dynamic tilt, click styles | implemented, including persistent halo/spotlight emphasis |
 | P0 | Recording fps/resolution scale/codec/quality controls | implemented |
 | P0 | Export aspect/resolution/fps/codec/quality/estimated bitrate, hardware writer path | implemented across MP4/HEVC/ProRes plus WebM/APNG delivery |
-| P1 | Text, arrow and spotlight annotations with timing/fades | implemented; project-wide dip/flash/blur clip transitions implemented |
+| P1 | Text, arrow and spotlight annotations with timing/fades | implemented; project-wide dip/flash/blur effects plus true overlap-aware two-lane crossfade transitions implemented |
 | P1 | Audio ducking, volume automation and mastering controls | implemented: voiceover/transcript/mono-microphone activity duck music with attack/hold/release envelopes; editable segment-relative gain keyframes; loudness/noise cleanup controls |
 | P1 | Static backdrop/shadow caching and reduced redundant blur work | implemented |
 | P1 | Timed recording/auto-stop | implemented |

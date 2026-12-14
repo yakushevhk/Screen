@@ -19,18 +19,39 @@ enum CompositionEngine {
         guard !clips.isEmpty else { throw StudioError.invalidProject("The project has no video clips.") }
 
         let composition = AVMutableComposition()
-        guard let screenTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
-            throw StudioError.exportFailed("Could not create the screen composition track.")
-        }
-        var cameraTrack: AVMutableCompositionTrack?
-        var audioTracks: [CMPersistentTrackID: AVMutableCompositionTrack] = [:]
+        let playbackRanges = TimelineMapper.ranges(for: clips)
+        let hasOverlaps = clips.indices.contains { TimelineMapper.overlap(after: $0, in: clips) > 0.001 }
+        var primaryScreenTrack: AVMutableCompositionTrack?
+        var screenTracks: [AVMutableCompositionTrack] = []
+        var cameraTracks: [AVMutableCompositionTrack] = []
+        var clipVideoTrackIDs: [UUID: CMPersistentTrackID] = [:]
+        var clipCameraTrackIDs: [UUID: CMPersistentTrackID] = [:]
+        var screenLaneEnd: [Double] = []
+        var cameraLaneEnd: [Double] = []
+        var sharedCameraTrack: AVMutableCompositionTrack?
+        var sharedAudioTracks: [CMPersistentTrackID: AVMutableCompositionTrack] = [:]
+        var audioLaneEnd: [Double] = []
+        var audioLaneTracks: [AVMutableCompositionTrack] = []
+        var audioLaneParameters: [Int: AVMutableAudioMixInputParameters] = [:]
         var naturalSize = CGSize(width: 1280, height: 720)
         var foundNaturalSize = false
 
+        // Cuts can share one video/audio lane exactly as before. True overlaps
+        // cannot: two clips must be decodable at the same composition time, so
+        // overlapped projects use reusable parallel lanes and the custom compositor
+        // blends their simultaneous frames. This keeps ordinary cut-only projects
+        // on the older cheaper single-track composition path.
+        if !hasOverlaps {
+            primaryScreenTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+            if let primaryScreenTrack { screenTracks = [primaryScreenTrack] }
+        }
+        if !hasOverlaps, primaryScreenTrack == nil {
+            throw StudioError.exportFailed("Could not create the screen composition track.")
+        }
+
         var audioMixParameters: [AVMutableAudioMixInputParameters] = []
         var clipAudioParameters: [CMPersistentTrackID: AVMutableAudioMixInputParameters] = [:]
-        var insertion = 0.0
-        for clip in clips {
+        for (index, clip) in clips.enumerated() {
             let url = URL(fileURLWithPath: clip.mediaPath)
             guard FileManager.default.fileExists(atPath: clip.mediaPath) else {
                 throw StudioError.invalidProject("Missing media file: \(clip.mediaPath)")
@@ -46,9 +67,34 @@ enum CompositionEngine {
             }
 
             let playbackDuration = max(0.05, clip.playbackDuration)
+            let insertion = playbackRanges[index].start
+            let screenDestination: AVMutableCompositionTrack
+            if hasOverlaps {
+                // Reuse lanes once their previous clip ends. Ordinary adjacent
+                // crossfades therefore need only two video decoders in the overlap
+                // instead of one decoder lane for every clip in the project.
+                let laneIndex = screenLaneEnd.firstIndex { $0 <= insertion + 0.001 }
+                if let laneIndex, laneIndex < screenTracks.count {
+                    screenDestination = screenTracks[laneIndex]
+                    screenLaneEnd[laneIndex] = insertion + playbackDuration
+                } else {
+                    guard let created = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+                        throw StudioError.exportFailed("Could not create an overlapping screen composition track.")
+                    }
+                    screenDestination = created
+                    screenTracks.append(created)
+                    screenLaneEnd.append(insertion + playbackDuration)
+                }
+                clipVideoTrackIDs[clip.id] = screenDestination.trackID
+                if primaryScreenTrack == nil { primaryScreenTrack = screenDestination }
+            } else if let primaryScreenTrack {
+                screenDestination = primaryScreenTrack
+            } else {
+                throw StudioError.exportFailed("Could not create the screen composition track.")
+            }
             try insertScaled(
                 sourceTrack: sourceScreenTrack,
-                into: screenTrack,
+                into: screenDestination,
                 sourceStart: clip.sourceStart,
                 sourceEnd: clip.sourceEnd,
                 insertion: insertion,
@@ -56,28 +102,75 @@ enum CompositionEngine {
             )
 
             if videoTracks.count > 1 {
-                if cameraTrack == nil {
-                    cameraTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+                let cameraDestination: AVMutableCompositionTrack?
+                let cameraDelay = max(-0.75, min(0.75, document.settings.cameraDelay))
+                let cameraInsertion = max(0, insertion + max(0, -cameraDelay))
+                if hasOverlaps {
+                    let laneIndex = cameraLaneEnd.firstIndex { $0 <= cameraInsertion + 0.001 }
+                    if let laneIndex, laneIndex < cameraTracks.count {
+                        cameraDestination = cameraTracks[laneIndex]
+                        cameraLaneEnd[laneIndex] = cameraInsertion + playbackDuration
+                    } else {
+                        cameraDestination = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+                        if let cameraDestination {
+                            cameraTracks.append(cameraDestination)
+                            cameraLaneEnd.append(cameraInsertion + playbackDuration)
+                        }
+                    }
+                    if let cameraDestination {
+                        clipCameraTrackIDs[clip.id] = cameraDestination.trackID
+                    }
+                } else {
+                    if sharedCameraTrack == nil {
+                        sharedCameraTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+                        if let sharedCameraTrack { cameraTracks = [sharedCameraTrack] }
+                    }
+                    cameraDestination = sharedCameraTrack
                 }
-                if let cameraTrack {
-                    let cameraDelay = max(-0.75, min(0.75, document.settings.cameraDelay))
+                if let cameraDestination {
                     try? insertScaled(
                         sourceTrack: videoTracks[1],
-                        into: cameraTrack,
+                        into: cameraDestination,
                         sourceStart: clip.sourceStart + max(0, cameraDelay),
                         sourceEnd: clip.sourceEnd,
-                        insertion: max(0, insertion + max(0, -cameraDelay)),
+                        insertion: cameraInsertion,
                         playbackDuration: playbackDuration
                     )
                 }
             }
 
+            let overlapIn = index > 0 ? TimelineMapper.overlap(after: index - 1, in: clips) : 0
+            let overlapOut = TimelineMapper.overlap(after: index, in: clips)
             for sourceAudioTrack in try await asset.loadTracks(withMediaType: .audio) {
-                let key = sourceAudioTrack.trackID
-                if audioTracks[key] == nil {
-                    audioTracks[key] = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+                let destination: AVMutableCompositionTrack?
+                var overlapLaneIndex: Int?
+                if hasOverlaps {
+                    // Audio needs parallel lanes only while clips genuinely
+                    // coexist. Mark a lane busy immediately after allocation so
+                    // multiple audio channels from the same clip never share one
+                    // lane, while later non-overlapping clips reuse it instead of
+                    // growing the composition linearly with clip count.
+                    let laneIndex = audioLaneEnd.firstIndex { $0 <= insertion + 0.001 }
+                    if let laneIndex, laneIndex < audioLaneTracks.count {
+                        destination = audioLaneTracks[laneIndex]
+                        audioLaneEnd[laneIndex] = insertion + playbackDuration
+                        overlapLaneIndex = laneIndex
+                    } else {
+                        destination = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+                        if let created = destination {
+                            audioLaneTracks.append(created)
+                            audioLaneEnd.append(insertion + playbackDuration)
+                            overlapLaneIndex = audioLaneEnd.count - 1
+                        }
+                    }
+                } else {
+                    let key = sourceAudioTrack.trackID
+                    if sharedAudioTracks[key] == nil {
+                        sharedAudioTracks[key] = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+                    }
+                    destination = sharedAudioTracks[key]
                 }
-                if let destination = audioTracks[key] {
+                if let destination {
                     try? insertScaled(
                         sourceTrack: sourceAudioTrack,
                         into: destination,
@@ -87,19 +180,40 @@ enum CompositionEngine {
                         playbackDuration: playbackDuration
                     )
                     let parameters: AVMutableAudioMixInputParameters
-                    if let existing = clipAudioParameters[key] {
+                    if hasOverlaps, let overlapLaneIndex {
+                        if let existing = audioLaneParameters[overlapLaneIndex] {
+                            parameters = existing
+                        } else {
+                            let created = AVMutableAudioMixInputParameters(track: destination)
+                            audioLaneParameters[overlapLaneIndex] = created
+                            audioMixParameters.append(created)
+                            parameters = created
+                        }
+                    } else if !hasOverlaps, let existing = clipAudioParameters[sourceAudioTrack.trackID] {
                         parameters = existing
                     } else {
                         let created = AVMutableAudioMixInputParameters(track: destination)
-                        clipAudioParameters[key] = created
+                        if !hasOverlaps { clipAudioParameters[sourceAudioTrack.trackID] = created }
                         audioMixParameters.append(created)
                         parameters = created
                     }
-                    applyClipVolume(parameters: parameters, clip: clip, insertion: insertion, playbackDuration: playbackDuration)
+                    applyClipVolume(
+                        parameters: parameters,
+                        clip: clip,
+                        insertion: insertion,
+                        playbackDuration: playbackDuration,
+                        overlapIn: overlapIn,
+                        overlapOut: overlapOut
+                    )
                 }
             }
-            insertion += playbackDuration
         }
+
+        guard let screenTrack = primaryScreenTrack else {
+            throw StudioError.exportFailed("Could not create the screen composition track.")
+        }
+        let cameraTrack = cameraTracks.first
+        let timelineDuration = max(0.05, TimelineMapper.duration(for: clips))
 
         // Ducking is planned once per composition rather than inside the music
         // loop. Voiceover segments are direct narration ranges; transcript timing
@@ -135,7 +249,7 @@ enum CompositionEngine {
         if document.settings.clickSoundsEnabled, !document.interactionEvents.isEmpty {
             let playbackClickEvents = document.interactionEvents.compactMap { event -> InteractionEvent? in
                 guard (event.type == .click || event.type == .mouseDown),
-                      let playbackTime = TimelineMapper.playbackTime(forSourceTime: event.time, in: document.clips) else { return nil }
+                      let playbackTime = TimelineMapper.playbackTime(forSourceTime: event.time, in: clips) else { return nil }
                 var copy = event
                 copy.time = playbackTime
                 return copy
@@ -146,14 +260,14 @@ enum CompositionEngine {
                 try? await insertCustomClickSamples(
                     events: playbackClickEvents,
                     samplePath: document.settings.clickSoundCustomPath,
-                    duration: insertion,
+                    duration: timelineDuration,
                     volume: clickVolume,
                     composition: composition,
                     audioMixParameters: &audioMixParameters
                 )
             } else {
                 let clickURL = FileManager.default.temporaryDirectory.appendingPathComponent("openstudio-clicks-\(UUID().uuidString).wav")
-                try? ClickSoundSynth.write(events: playbackClickEvents, duration: insertion, to: clickURL, style: document.settings.clickSoundStyle)
+                try? ClickSoundSynth.write(events: playbackClickEvents, duration: timelineDuration, to: clickURL, style: document.settings.clickSoundStyle)
                 if FileManager.default.fileExists(atPath: clickURL.path) {
                     let clickAsset = AVURLAsset(url: clickURL)
                     if let sourceClickTrack = try await clickAsset.loadTracks(withMediaType: .audio).first,
@@ -162,9 +276,9 @@ enum CompositionEngine {
                             sourceTrack: sourceClickTrack,
                             into: destination,
                             sourceStart: 0,
-                            sourceEnd: insertion,
+                            sourceEnd: timelineDuration,
                             insertion: 0,
-                            playbackDuration: insertion
+                            playbackDuration: timelineDuration
                         )
                         let parameters = AVMutableAudioMixInputParameters(track: destination)
                         parameters.setVolume(Float(clickVolume), at: .zero)
@@ -174,7 +288,7 @@ enum CompositionEngine {
             }
         }
 
-        let duration = max(insertion, TimelineMapper.duration(for: clips))
+        let duration = timelineDuration
         let outputSize = makeOutputSize(naturalVideoSize: naturalSize, settings: document.settings)
         let videoRect = makeVideoRect(outputSize: outputSize, naturalVideoSize: naturalSize, settings: document.settings)
         let videoComposition = makeVideoComposition(
@@ -183,7 +297,12 @@ enum CompositionEngine {
             videoRect: videoRect,
             naturalVideoSize: naturalSize,
             screenTrack: screenTrack,
+            screenTracks: screenTracks,
             cameraTrack: cameraTrack,
+            cameraTracks: cameraTracks,
+            clipVideoTrackIDs: clipVideoTrackIDs,
+            clipCameraTrackIDs: clipCameraTrackIDs,
+            clips: clips,
             document: document
         )
         let audioMix: AVMutableAudioMix?
@@ -494,21 +613,103 @@ enum CompositionEngine {
         }
     }
 
-    private static func applyClipVolume(parameters: AVMutableAudioMixInputParameters, clip: TimelineClip, insertion: Double, playbackDuration: Double) {
+    private static func applyClipVolume(
+        parameters: AVMutableAudioMixInputParameters,
+        clip: TimelineClip,
+        insertion: Double,
+        playbackDuration: Double,
+        overlapIn: Double = 0,
+        overlapOut: Double = 0
+    ) {
         let volume = Float(clip.muted ? 0 : max(0, min(2, clip.volume)))
-        let start = CMTime(seconds: max(0, insertion), preferredTimescale: 600)
-        let end = CMTime(seconds: max(0, insertion + playbackDuration), preferredTimescale: 600)
+        let startSeconds = max(0, insertion)
+        let endSeconds = max(startSeconds, insertion + playbackDuration)
+        let start = CMTime(seconds: startSeconds, preferredTimescale: 600)
+        let end = CMTime(seconds: endSeconds, preferredTimescale: 600)
         let fadeIn = min(max(0, clip.fadeIn), playbackDuration)
         let fadeOut = min(max(0, clip.fadeOut), playbackDuration)
-        if fadeIn > 0.01 {
-            parameters.setVolume(0, at: start)
-            parameters.setVolumeRamp(fromStartVolume: 0, toEndVolume: volume, timeRange: CMTimeRange(start: start, duration: CMTime(seconds: fadeIn, preferredTimescale: 600)))
-        } else {
-            parameters.setVolume(volume, at: start)
+        let transitionIn = min(max(0, overlapIn), playbackDuration)
+        let transitionOut = min(max(0, overlapOut), playbackDuration)
+
+        guard transitionIn > 0.01 || transitionOut > 0.01 else {
+            if fadeIn > 0.01 {
+                parameters.setVolume(0, at: start)
+                parameters.setVolumeRamp(fromStartVolume: 0, toEndVolume: volume, timeRange: CMTimeRange(start: start, duration: CMTime(seconds: fadeIn, preferredTimescale: 600)))
+            } else {
+                parameters.setVolume(volume, at: start)
+            }
+            if fadeOut > 0.01, playbackDuration > fadeIn + 0.01 {
+                let fadeStart = CMTime(seconds: max(insertion, insertion + playbackDuration - fadeOut), preferredTimescale: 600)
+                parameters.setVolumeRamp(fromStartVolume: volume, toEndVolume: 0, timeRange: CMTimeRange(start: fadeStart, end: end))
+            }
+            return
         }
-        if fadeOut > 0.01, playbackDuration > fadeIn + 0.01 {
-            let fadeStart = CMTime(seconds: max(insertion, insertion + playbackDuration - fadeOut), preferredTimescale: 600)
-            parameters.setVolumeRamp(fromStartVolume: volume, toEndVolume: 0, timeRange: CMTimeRange(start: fadeStart, end: end))
+
+        // Audio uses an equal-power crossfade while video uses a linear dissolve.
+        // sqrt(in) and sqrt(1-out) keep perceived loudness steadier than two
+        // linear gain ramps, especially on independent music/system-audio beds.
+        // Manual fadeIn/fadeOut remain multiplicative user trims above that.
+        func gain(at time: Double) -> Double {
+            let elapsed = max(0, time - startSeconds)
+            let remaining = max(0, endSeconds - time)
+            var gain = 1.0
+            if transitionIn > 0.01, elapsed < transitionIn {
+                gain *= sqrt(max(0, min(1, elapsed / transitionIn)))
+            }
+            if transitionOut > 0.01, remaining < transitionOut {
+                gain *= sqrt(max(0, min(1, remaining / transitionOut)))
+            }
+            if fadeIn > 0.01, elapsed < fadeIn {
+                gain *= max(0, min(1, elapsed / fadeIn))
+            }
+            if fadeOut > 0.01, remaining < fadeOut {
+                gain *= max(0, min(1, remaining / fadeOut))
+            }
+            return Double(volume) * gain
+        }
+
+        var points: [Double] = [startSeconds, endSeconds]
+        for boundary in [startSeconds + transitionIn, endSeconds - transitionOut, startSeconds + fadeIn, endSeconds - fadeOut] {
+            if boundary > startSeconds, boundary < endSeconds { points.append(boundary) }
+        }
+        if transitionIn > 0.01 {
+            let step = max(0.04, transitionIn / 80)
+            var sample = startSeconds + step
+            while sample < min(endSeconds, startSeconds + transitionIn) {
+                points.append(sample)
+                sample += step
+            }
+        }
+        if transitionOut > 0.01 {
+            let overlapStart = max(startSeconds, endSeconds - transitionOut)
+            let step = max(0.04, transitionOut / 80)
+            var sample = overlapStart + step
+            while sample < endSeconds {
+                points.append(sample)
+                sample += step
+            }
+        }
+        points.sort()
+        var uniquePoints: [Double] = []
+        for point in points where point.isFinite {
+            if uniquePoints.last.map({ abs($0 - point) > 0.004 }) ?? true {
+                uniquePoints.append(point)
+            }
+        }
+        guard uniquePoints.count > 1 else {
+            parameters.setVolume(Float(gain(at: startSeconds)), at: start)
+            return
+        }
+        parameters.setVolume(Float(gain(at: uniquePoints[0])), at: CMTime(seconds: uniquePoints[0], preferredTimescale: 600))
+        for index in 0..<(uniquePoints.count - 1) {
+            let rampStart = uniquePoints[index]
+            let rampEnd = uniquePoints[index + 1]
+            guard rampEnd - rampStart > 0.008 else { continue }
+            parameters.setVolumeRamp(
+                fromStartVolume: Float(gain(at: rampStart)),
+                toEndVolume: Float(gain(at: rampEnd)),
+                timeRange: CMTimeRange(start: CMTime(seconds: rampStart, preferredTimescale: 600), end: CMTime(seconds: rampEnd, preferredTimescale: 600))
+            )
         }
     }
 
@@ -607,7 +808,12 @@ enum CompositionEngine {
         videoRect: CGRect,
         naturalVideoSize: CGSize,
         screenTrack: AVMutableCompositionTrack,
+        screenTracks: [AVMutableCompositionTrack],
         cameraTrack: AVMutableCompositionTrack?,
+        cameraTracks: [AVMutableCompositionTrack],
+        clipVideoTrackIDs: [UUID: CMPersistentTrackID],
+        clipCameraTrackIDs: [UUID: CMPersistentTrackID],
+        clips: [TimelineClip],
         document: ProjectDocument
     ) -> AVMutableVideoComposition {
         configureStudioRenderModel(StudioRenderModel(
@@ -626,8 +832,10 @@ enum CompositionEngine {
             shortcuts: document.shortcuts,
             cursorSegments: document.cursorSegments,
             interactionEvents: document.interactionEvents,
-            clips: document.clips,
-            settings: document.settings
+            clips: clips,
+            settings: document.settings,
+            clipVideoTrackIDs: clipVideoTrackIDs,
+            clipCameraTrackIDs: clipCameraTrackIDs
         ))
 
         let composition = AVMutableVideoComposition()
@@ -638,9 +846,13 @@ enum CompositionEngine {
 
         let instruction = AVMutableVideoCompositionInstruction()
         instruction.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: max(0.05, duration), preferredTimescale: 600))
-        var layerInstructions: [AVMutableVideoCompositionLayerInstruction] = [AVMutableVideoCompositionLayerInstruction(assetTrack: screenTrack)]
-        if let cameraTrack {
-            layerInstructions.append(AVMutableVideoCompositionLayerInstruction(assetTrack: cameraTrack))
+        var layerInstructions = screenTracks.map { AVMutableVideoCompositionLayerInstruction(assetTrack: $0) }
+        layerInstructions += cameraTracks.map { AVMutableVideoCompositionLayerInstruction(assetTrack: $0) }
+        if layerInstructions.isEmpty {
+            layerInstructions = [AVMutableVideoCompositionLayerInstruction(assetTrack: screenTrack)]
+            if let cameraTrack {
+                layerInstructions.append(AVMutableVideoCompositionLayerInstruction(assetTrack: cameraTrack))
+            }
         }
         instruction.layerInstructions = layerInstructions
         composition.instructions = [instruction]

@@ -23,6 +23,8 @@ struct StudioRenderModel: Sendable {
     var interactionEvents: [InteractionEvent]
     var clips: [TimelineClip]
     var settings: ProjectSettings
+    var clipVideoTrackIDs: [UUID: CMPersistentTrackID] = [:]
+    var clipCameraTrackIDs: [UUID: CMPersistentTrackID] = [:]
 }
 
 private final class RenderModelStore: @unchecked Sendable {
@@ -125,18 +127,44 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
             }
 
             do {
-                guard let screenBuffer = request.sourceFrame(byTrackID: request.sourceTrackIDs.first?.int32Value ?? model.screenTrackID) else {
+                let time = max(0, request.compositionTime.seconds)
+                var screenImage: CIImage?
+                if !model.clipVideoTrackIDs.isEmpty {
+                    var frames: [UUID: CIImage] = [:]
+                    for (clipID, trackID) in model.clipVideoTrackIDs {
+                        if let buffer = request.sourceFrame(byTrackID: trackID) {
+                            frames[clipID] = CIImage(cvPixelBuffer: buffer)
+                        }
+                    }
+                    screenImage = transitionBlendedImage(at: time, frames: frames, model: model)
+                }
+                if screenImage == nil {
+                    guard let screenBuffer = request.sourceFrame(byTrackID: request.sourceTrackIDs.first?.int32Value ?? model.screenTrackID) else {
+                        throw StudioError.exportFailed("The screen frame was unavailable.")
+                    }
+                    screenImage = CIImage(cvPixelBuffer: screenBuffer)
+                }
+                guard let screenImage else {
                     throw StudioError.exportFailed("The screen frame was unavailable.")
                 }
-                let time = max(0, request.compositionTime.seconds)
+
                 var cameraImage: CIImage?
-                if let cameraTrackID = model.cameraTrackID,
+                if !model.clipCameraTrackIDs.isEmpty {
+                    var frames: [UUID: CIImage] = [:]
+                    for (clipID, trackID) in model.clipCameraTrackIDs {
+                        if let buffer = request.sourceFrame(byTrackID: trackID) {
+                            frames[clipID] = CIImage(cvPixelBuffer: buffer)
+                        }
+                    }
+                    cameraImage = transitionBlendedImage(at: time, frames: frames, model: model)
+                }
+                if cameraImage == nil, let cameraTrackID = model.cameraTrackID,
                    let cameraBuffer = request.sourceFrame(byTrackID: cameraTrackID) {
                     cameraImage = CIImage(cvPixelBuffer: cameraBuffer)
                 }
 
                 let image = renderFrame(
-                    screen: CIImage(cvPixelBuffer: screenBuffer),
+                    screen: screenImage,
                     camera: cameraImage,
                     at: time,
                     model: model
@@ -150,6 +178,46 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
                 request.finish(with: error)
             }
         }
+    }
+
+
+    /// Blends simultaneous per-clip frames according to the structural overlap
+    /// weights owned by TimelineMapper. RGB and alpha are both scaled before
+    /// addition; compositing weighted opaque images with ordinary `over` would
+    /// not sum to a linear dissolve.
+    private func transitionBlendedImage(at time: Double, frames: [UUID: CIImage], model: StudioRenderModel) -> CIImage? {
+        guard !frames.isEmpty else { return nil }
+        let states = TimelineMapper.transitionStates(at: time, in: model.clips)
+        var weighted: [(image: CIImage, weight: Double)] = []
+        for state in states {
+            guard state.weight > 0.0005, let image = frames[state.clip.id] else { continue }
+            weighted.append((image, min(1, max(0, state.weight))))
+        }
+        if weighted.isEmpty, let state = states.max(by: { $0.weight < $1.weight }), let image = frames[state.clip.id] {
+            weighted.append((image, 1))
+        }
+        guard !weighted.isEmpty else { return nil }
+        if weighted.count == 1 { return weighted[0].image }
+        let total = max(0.0001, weighted.reduce(0) { $0 + $1.weight })
+        let extent = weighted[0].image.extent
+        var blended: CIImage?
+        for item in weighted {
+            let weight = CGFloat(item.weight / total)
+            let scaled = item.image.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: weight, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: weight, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: weight, w: 0),
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: weight)
+            ]).cropped(to: extent)
+            if let existing = blended {
+                blended = scaled.applyingFilter("CIAdditionCompositing", parameters: [
+                    kCIInputBackgroundImageKey: existing
+                ]).cropped(to: extent)
+            } else {
+                blended = scaled
+            }
+        }
+        return blended?.cropped(to: extent)
     }
 
     private func renderFrame(screen: CIImage, camera: CIImage?, at time: Double, model originalModel: StudioRenderModel) -> CIImage {
@@ -298,7 +366,7 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
 
     private func applyClipTransition(to input: CIImage, at time: Double, model: StudioRenderModel, outputRect: CGRect) -> CIImage {
         let style = model.settings.clipTransitionStyle.lowercased()
-        guard style != "cut", style != "none", style != "off" else { return input }
+        guard style != "cut", style != "none", style != "off", style != "crossfade", style != "overlap" else { return input }
         let duration = max(0.12, min(1.5, model.settings.clipTransitionDuration))
         let ranges = TimelineMapper.ranges(for: model.clips)
         guard ranges.count > 1 else { return input }

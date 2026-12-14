@@ -200,6 +200,10 @@ def main():
         require(sync["method"] in {"audiovisual-transient", "track-start-offset"}, "unexpected sync method")
         print(f"camera-sync ok ({sync['method']}, offset {sync['trackOffsetSeconds']:.3f}s)")
 
+        accessibility_probe = json.loads(client.tool("accessibility_probe", {"x": 0.5, "y": 0.5, "prompt": False}, 10))
+        require("trusted" in accessibility_probe and isinstance(accessibility_probe["trusted"], bool), f"accessibility probe malformed: {accessibility_probe}")
+        print(f"accessibility-probe ok (trusted={accessibility_probe['trusted']}, graceful metadata fallback)")
+
         hovers = json.loads(client.tool("cursor_detect_hover_changes", {"mediaPath": str(hover_source), "duration": 2.2, "sampleInterval": 0.12}, 30))
         control_hovers = [hover for hover in hovers if hover.get("controlLike")]
         require(control_hovers, f"control-shaped hover was not detected: {hovers}")

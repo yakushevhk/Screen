@@ -10,7 +10,7 @@ The server speaks JSON-RPC over stdio with `Content-Length` headers. A small dep
 
 ## Surface
 
-The server currently exposes **121 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
+The server currently exposes **122 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
 
 Major groups:
 
@@ -90,6 +90,12 @@ client.tool("title_card_add", {
     "accentHex": "#FFD166"
 })
 ```
+
+### Accessibility semantic hover metadata
+
+`accessibility_probe` inspects the macOS Accessibility element at normalized screen coordinates (`x`, `y` in `0…1`) and returns `trusted`, `role`, `title`, normalized frame and whether the role is interactive. Pass `prompt: true` only for interactive setup flows; passive automation should use the default non-prompting mode. During recording, `semanticUIElementCaptureEnabled` controls whether semantic hit-test metadata is stored on interaction events and whether interactive controls emit high-confidence hover events for automatic zoom planning.
+
+Important permission boundary: `accessibility_probe` runs in the MCP/helper process. macOS TCC can trust that process independently from the normally launched `OpenStudioNative` app, so a trusted probe does not prove the app itself can capture accessibility metadata. Validate the exact app entry in System Settings when real capture produces no semantic events.
 
 ### Cursor artwork
 

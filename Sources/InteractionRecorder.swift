@@ -12,10 +12,16 @@ final class InteractionRecorder: NSObject, @unchecked Sendable {
     private var isPaused = false
     private var pauseStartTime: CFTimeInterval = 0
     private var pausedDuration: CFTimeInterval = 0
+    private var capturesSemanticUIElements = false
+    private var lastSemanticSampleTime: CFTimeInterval = -1
+    private var lastSemanticHoverElement: SemanticUIElement?
 
-    func start() -> Bool {
+    func start(captureSemanticUIElements: Bool = false) -> Bool {
         stop()
         events = []
+        capturesSemanticUIElements = captureSemanticUIElements
+        lastSemanticSampleTime = -1
+        lastSemanticHoverElement = nil
         startTime = CACurrentMediaTime()
         startTimestamp = startTime
         lastMouseMoveTime = 0
@@ -105,23 +111,69 @@ final class InteractionRecorder: NSObject, @unchecked Sendable {
         let x = bounds.width > 0 ? min(1, max(0, (location.x - bounds.minX) / bounds.width)) : 0.5
         let yTop = bounds.height > 0 ? min(1, max(0, (location.y - bounds.minY) / bounds.height)) : 0.5
 
+        var semanticElement: SemanticUIElement?
+        var didSampleSemanticElement = false
+        if capturesSemanticUIElements {
+            switch type {
+            case .mouseMoved:
+                if now - lastSemanticSampleTime >= 0.22 {
+                    semanticElement = AccessibilityElementInspector.element(at: location, displayBounds: bounds)
+                    didSampleSemanticElement = true
+                    lastSemanticSampleTime = now
+                }
+            case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown:
+                semanticElement = AccessibilityElementInspector.element(at: location, displayBounds: bounds)
+                didSampleSemanticElement = true
+            default:
+                break
+            }
+        }
+
         switch type {
         case .mouseMoved:
             guard now - lastMouseMoveTime >= 1.0 / 30.0 else { return }
             lastMouseMoveTime = now
-            events.append(InteractionEvent(time: now, type: .mouseMove, x: x, y: yTop))
+            events.append(InteractionEvent(time: now, type: .mouseMove, x: x, y: yTop, uiElement: semanticElement))
+            if didSampleSemanticElement {
+                recordSemanticHoverIfNeeded(element: semanticElement, time: now)
+            }
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            events.append(InteractionEvent(time: now, type: .click, x: x, y: yTop))
+            events.append(InteractionEvent(time: now, type: .click, x: x, y: yTop, uiElement: semanticElement))
         case .scrollWheel:
             let dy = event.getDoubleValueField(.scrollWheelEventDeltaAxis1)
             let dx = event.getDoubleValueField(.scrollWheelEventDeltaAxis2)
-            events.append(InteractionEvent(time: now, type: .scroll, x: x, y: yTop, deltaX: dx, deltaY: dy))
+            events.append(InteractionEvent(time: now, type: .scroll, x: x, y: yTop, deltaX: dx, deltaY: dy, uiElement: semanticElement))
         case .keyDown:
             guard !suppressesKeyboardEvents else { return }
-            events.append(InteractionEvent(time: now, type: .keyDown, x: x, y: yTop, keys: keyDescription(event)))
+            events.append(InteractionEvent(time: now, type: .keyDown, x: x, y: yTop, keys: keyDescription(event), uiElement: semanticElement))
         default:
             break
         }
+    }
+
+    private func recordSemanticHoverIfNeeded(element: SemanticUIElement?, time: Double) {
+        guard capturesSemanticUIElements else { return }
+        guard let element, AccessibilityElementInspector.isInteractive(role: element.role) else {
+            lastSemanticHoverElement = nil
+            return
+        }
+        guard element != lastSemanticHoverElement else { return }
+        lastSemanticHoverElement = element
+        let strength: Double
+        switch element.role {
+        case "AXTextField", "AXTextArea", "AXSearchField", "AXSecureTextField": strength = 0.95
+        case "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXComboBox", "AXMenuButton": strength = 0.9
+        case "AXLink", "AXTab", "AXSegmentedControl", "AXSwitch": strength = 0.82
+        default: strength = 0.68
+        }
+        events.append(InteractionEvent(
+            time: time,
+            type: .hover,
+            x: max(0, min(1, element.centerX)),
+            y: max(0, min(1, element.centerY)),
+            strength: strength,
+            uiElement: element
+        ))
     }
 
     private func keyDescription(_ event: CGEvent) -> String {

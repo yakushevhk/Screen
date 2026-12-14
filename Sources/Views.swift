@@ -737,6 +737,11 @@ struct InspectorView: View {
     }
 }
 
+private func openPrivacySettings(pane: String) {
+    guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return }
+    NSWorkspace.shared.open(url)
+}
+
 struct RecordingInspector: View {
     @EnvironmentObject private var state: StudioState
     var body: some View {
@@ -795,6 +800,16 @@ struct RecordingInspector: View {
             }.pickerStyle(.segmented)
             SliderRow(title: "Capture quality", value: $state.settings.recordingQuality, range: 0.3...1)
             SliderRow(title: "Auto stop seconds", value: $state.settings.recordingDurationLimit, range: 0...600)
+            Toggle("Semantic UI metadata", isOn: $state.settings.semanticUIElementCaptureEnabled)
+            if state.settings.semanticUIElementCaptureEnabled && !AccessibilityElementInspector.isTrusted(prompt: false) {
+                Text("Accessibility access is off; recording falls back to pixel hover analysis.")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.orange)
+                    .lineLimit(2...4)
+                Button("Enable Accessibility access") {
+                    _ = AccessibilityElementInspector.isTrusted(prompt: true)
+                }.buttonStyle(StudioButtonStyle(compact: true))
+            }
             Toggle("Push-to-talk microphone", isOn: $state.settings.pushToTalkEnabled)
             if state.settings.pushToTalkEnabled {
                 Picker("Push-to-talk key", selection: $state.settings.pushToTalkKeyCode) {
@@ -821,6 +836,12 @@ struct RecordingInspector: View {
                 }
             }
             Button("Refresh devices") { state.refreshRecordingInputs() }.buttonStyle(StudioButtonStyle(compact: true))
+            Text("Permissions").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Button("Screen") { openPrivacySettings(pane: "Privacy_ScreenCapture") }.buttonStyle(StudioButtonStyle(compact: true))
+                Button("Input") { openPrivacySettings(pane: "Privacy_ListenEvent") }.buttonStyle(StudioButtonStyle(compact: true))
+                Button("Accessibility") { openPrivacySettings(pane: "Privacy_Accessibility") }.buttonStyle(StudioButtonStyle(compact: true))
+            }
             Text("Hotkeys: ⌥Space pause/resume · ⇧⌘M marker · ⇧⌘. stop")
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundStyle(.secondary)

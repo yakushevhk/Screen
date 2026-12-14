@@ -8,7 +8,8 @@ swiftc -O -o OpenStudioNative Sources/*.swift \
   -framework AVKit \
   -framework ScreenCaptureKit \
   -framework QuartzCore \
-  -framework UniformTypeIdentifiers
+  -framework UniformTypeIdentifiers \
+  -framework ApplicationServices
 mkdir -p OpenStudioNative.app/Contents/MacOS OpenStudioNative.app/Contents/Resources
 cp OpenStudioNative OpenStudioNative.app/Contents/MacOS/
 cp Resources/Info.plist OpenStudioNative.app/Contents/Info.plist

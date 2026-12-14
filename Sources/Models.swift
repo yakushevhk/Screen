@@ -570,6 +570,39 @@ enum InteractionEventType: String, Codable, Hashable {
     case drawUndo
 }
 
+struct SemanticUIElement: Codable, Hashable {
+    var role: String
+    var title: String = ""
+    var x: Double
+    var y: Double
+    var width: Double
+    var height: Double
+
+    var centerX: Double { x + width / 2 }
+    var centerY: Double { y + height / 2 }
+
+    enum CodingKeys: String, CodingKey { case role, title, x, y, width, height }
+
+    init(role: String, title: String = "", x: Double, y: Double, width: Double, height: Double) {
+        self.role = role
+        self.title = title
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        role = try container.decodeIfPresent(String.self, forKey: .role) ?? "AXUnknown"
+        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        x = try container.decodeIfPresent(Double.self, forKey: .x) ?? 0.5
+        y = try container.decodeIfPresent(Double.self, forKey: .y) ?? 0.5
+        width = try container.decodeIfPresent(Double.self, forKey: .width) ?? 0
+        height = try container.decodeIfPresent(Double.self, forKey: .height) ?? 0
+    }
+}
+
 struct InteractionEvent: Identifiable, Codable, Hashable {
     var id = UUID()
     var time: Double
@@ -583,11 +616,12 @@ struct InteractionEvent: Identifiable, Codable, Hashable {
     var endY: Double = 0.5
     var points: [NormalizedPoint] = []
     var strength: Double = 1
+    var uiElement: SemanticUIElement?
 
 
-    enum CodingKeys: String, CodingKey { case id, time, type, x, y, keys, deltaX, deltaY, endX, endY, points, strength }
+    enum CodingKeys: String, CodingKey { case id, time, type, x, y, keys, deltaX, deltaY, endX, endY, points, strength, uiElement }
 
-    init(id: UUID = UUID(), time: Double, type: InteractionEventType, x: Double = 0.5, y: Double = 0.5, keys: String? = nil, deltaX: Double = 0, deltaY: Double = 0, endX: Double = 0.5, endY: Double = 0.5, points: [NormalizedPoint] = [], strength: Double = 1) {
+    init(id: UUID = UUID(), time: Double, type: InteractionEventType, x: Double = 0.5, y: Double = 0.5, keys: String? = nil, deltaX: Double = 0, deltaY: Double = 0, endX: Double = 0.5, endY: Double = 0.5, points: [NormalizedPoint] = [], strength: Double = 1, uiElement: SemanticUIElement? = nil) {
         self.id = id
         self.time = time
         self.type = type
@@ -600,6 +634,7 @@ struct InteractionEvent: Identifiable, Codable, Hashable {
         self.endY = endY
         self.points = points
         self.strength = strength
+        self.uiElement = uiElement
     }
 
     init(from decoder: Decoder) throws {
@@ -616,6 +651,7 @@ struct InteractionEvent: Identifiable, Codable, Hashable {
         endY = try container.decodeIfPresent(Double.self, forKey: .endY) ?? 0.5
         points = try container.decodeIfPresent([NormalizedPoint].self, forKey: .points) ?? []
         strength = try container.decodeIfPresent(Double.self, forKey: .strength) ?? 1
+        uiElement = try container.decodeIfPresent(SemanticUIElement.self, forKey: .uiElement)
     }
 }
 
@@ -669,6 +705,7 @@ struct ProjectSettings: Codable, Hashable {
     var recordingDurationLimit: Double = 0
     var pushToTalkEnabled: Bool = false
     var pushToTalkKeyCode: Double = 61
+    var semanticUIElementCaptureEnabled: Bool = true
     var autoZoomSensitivity: Double = 0.5
     var autoZoomPreferredScale: Double = 1.8
     var colorLUTPath: String?
@@ -728,7 +765,7 @@ struct ProjectSettings: Codable, Hashable {
     enum CodingKeys: String, CodingKey {
         case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, deviceFrameRotation, deviceFrameYaw, deviceFramePitch, deviceFrameMotion, deviceFrameMotionAmount, deviceFrameMotionSpeed, padding, cornerRadius, shadow
         case microphoneEnabled, microphoneDeviceID, cameraDeviceID, cameraEnabled, cameraDelay, systemAudioEnabled, recordingMode, recordingDisplayID, recordingWindowID
-        case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, pushToTalkEnabled, pushToTalkKeyCode, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
+        case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, pushToTalkEnabled, pushToTalkKeyCode, semanticUIElementCaptureEnabled, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
         case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, cursorEmphasis, cursorEmphasisRadius, cursorEmphasisDim, cursorEmphasisColorHex, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, clickSoundStyle, clickSoundCustomPath, clickSoundVolume, keyboardOverlayEnabled, enhanceAudio, audioLoudnessNormalizationEnabled, audioLoudnessTargetLUFS, audioNoiseReductionStrength, pauseTighteningThresholdDB, pauseTighteningMinimumDuration, pauseTighteningPadding, motionBlur, captionsEnabled, clipTransitionStyle, clipTransitionDuration
         case exportWidth, exportHeight, exportFrameRate, exportCodec, exportEncoder, exportQuality, exportAspectRatio, exportSmartVerticalReframe, exportResolution, exportBitrateMbps, exportAudioBitrateKbps, exportKeyframeSeconds, exportHardwareAcceleration, exportGIFLoop, exportChaptersEnabled, exportPreset, visualPreset
     }
@@ -777,6 +814,7 @@ struct ProjectSettings: Codable, Hashable {
         recordingDurationLimit = try container.decodeIfPresent(Double.self, forKey: .recordingDurationLimit) ?? 0
         pushToTalkEnabled = try container.decodeIfPresent(Bool.self, forKey: .pushToTalkEnabled) ?? false
         pushToTalkKeyCode = try container.decodeIfPresent(Double.self, forKey: .pushToTalkKeyCode) ?? 61
+        semanticUIElementCaptureEnabled = try container.decodeIfPresent(Bool.self, forKey: .semanticUIElementCaptureEnabled) ?? true
         autoZoomSensitivity = try container.decodeIfPresent(Double.self, forKey: .autoZoomSensitivity) ?? 0.5
         autoZoomPreferredScale = try container.decodeIfPresent(Double.self, forKey: .autoZoomPreferredScale) ?? 1.8
         colorLUTPath = try container.decodeIfPresent(String.self, forKey: .colorLUTPath)

@@ -20,7 +20,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Floating recording controls with speaker notes/teleprompter
 - Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 40 built-in vector styles, custom PNG artwork/hotspots, 9 visual click effects, cursor halo/spotlight emphasis and soft/tick/pop/wood or custom click sounds
 - Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume, fades and snap-to-playhead/zoom/marker alignment guides
-- Shot-planner automatic zooms from clicks, typing, dwell, scroll and pixel-level hover analysis
+- Shot-planner automatic zooms from clicks, typing, dwell, scroll, accessibility-semantic control metadata and pixel-hover fallback analysis
 - Camera overlay/fullscreen/split/hidden/person-cutout layouts
 - Vision face-aware camera framing and person segmentation
 - Whisper.cpp word-level transcription with native Speech fallback
@@ -35,7 +35,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Text, arrow, line, rectangle, ellipse, freehand and spotlight annotations with timing, fades and editable geometry
 - Smart vertical reframing that follows cursor/action telemetry for 9:16 social exports
 - Timed recording, push-to-talk microphone gating, capture-time pen/rectangle/arrow/text/privacy-blur/spotlight drawing, capture resolution scaling and H.264/HEVC capture-quality controls
-- stdio MCP/agent automation with 121 tools
+- stdio MCP/agent automation with 122 tools
 
 ## Screenshots
 
@@ -209,7 +209,7 @@ Run the MCP server over stdio:
 ./OpenStudioNative.app/Contents/MacOS/OpenStudioNative --mcp
 ```
 
-The server uses `Content-Length` JSON-RPC framing and exposes 121 tools, including exact-name coverage for all 78 tool names discovered in the original product analysis. It can create/edit/search/export projects, control recording, inspect playback, manage presets, transcribe media, scan sensitive content and run QA capture workflows.
+The server uses `Content-Length` JSON-RPC framing and exposes 122 tools, including exact-name coverage for all 78 tool names discovered in the original product analysis. It can create/edit/search/export projects, control recording, inspect playback, manage presets, transcribe media, scan sensitive content and run QA capture workflows.
 
 See [docs/mcp.md](docs/mcp.md) and [Scripts/mcp_client.py](Scripts/mcp_client.py).
 
@@ -252,7 +252,7 @@ This is a broad functional reconstruction, not a byte-for-byte clone of a mature
 - Camera/microphone recording is implemented but needs validation on physical hardware; the development VM exposes no camera/input-audio devices.
 - `.openstudio` is an open original package format, not binary-compatible with proprietary `.screenstudio` files.
 - Managed proprietary cloud accounts/team administration are not cloned; use the self-hosted share/preset server instead.
-- Pixel-level hover detection is approximate and does not semantically understand arbitrary application UI.
+- Accessibility-semantic control capture requires the separate Accessibility permission and accessible applications; the pixel-analysis fallback remains approximate for inaccessible/custom-drawn UI.
 - Electron-specific QA operations exist for MCP compatibility but intentionally report unsupported in native mode.
 - Stock visual assets, animation depth and inspector micro-interactions are simpler than the commercial product.
 

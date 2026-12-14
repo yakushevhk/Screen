@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Accessibility-semantic hover capture: macOS Accessibility hit-testing records interactive control role/title/frame telemetry, resolves child labels to parent controls, excludes invisible recorder chrome, feeds automatic zoom planning, preserves pixel-analysis fallback when permission/accessibility trees are unavailable and exposes direct Screen/Input/Accessibility privacy-pane controls in Recording settings
+
 ## 0.6.0 — capture-time text and smart dead-time removal
 
 - Smart pause/dead-time tightening: configurable FFmpeg silence threshold, minimum duration and edge padding; synchronized caption remapping, undoable timeline cuts, MCP overrides and robust long-recording stderr handling

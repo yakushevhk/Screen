@@ -631,7 +631,14 @@ final class StudioState: ObservableObject {
                         return
                     }
                     isPreparingRecording = false
-                    let interactionCaptureStarted = interactionRecorder.start()
+                    let semanticCaptureRequested = settings.semanticUIElementCaptureEnabled
+                    // Never open the Accessibility permission prompt while a capture is
+                    // starting: the modal itself would become part of the recording. The
+                    // Recording inspector exposes an explicit setup button instead; when
+                    // permission is absent this recording degrades to normal interaction
+                    // capture and pixel-hover analysis rather than ruining the take.
+                    let semanticCaptureAvailable = semanticCaptureRequested && AccessibilityElementInspector.isTrusted(prompt: false)
+                    let interactionCaptureStarted = interactionRecorder.start(captureSemanticUIElements: semanticCaptureAvailable)
                     try? await Task.sleep(nanoseconds: 150_000_000)
                     do {
                         try await recorder.start(
@@ -665,7 +672,13 @@ final class StudioState: ObservableObject {
                     isRecordingPaused = false
                     recordingStartedAt = Date()
                     setDockHiddenDuringRecording(true)
-                    statusMessage = interactionCaptureStarted ? "Recording screen and interactions…" : "Recording screen… Input Monitoring permission is needed for cursor/keyboard events."
+                    if interactionCaptureStarted && semanticCaptureAvailable {
+                        statusMessage = "Recording screen, interactions and accessibility UI metadata…"
+                    } else if interactionCaptureStarted && semanticCaptureRequested {
+                        statusMessage = "Recording screen and interactions… Accessibility permission is needed for semantic UI metadata."
+                    } else {
+                        statusMessage = interactionCaptureStarted ? "Recording screen and interactions…" : "Recording screen… Input Monitoring permission is needed for cursor/keyboard events."
+                    }
                     if settings.recordingDurationLimit > 0.5 {
                         let limit = settings.recordingDurationLimit
                         Task { [weak self] in
@@ -1242,7 +1255,12 @@ final class StudioState: ObservableObject {
         let preferredScale = settings.autoZoomPreferredScale
         Task { [weak self] in
             var telemetry = sourceEvents
-            if let mediaPath {
+            // Accessibility hit-testing is the primary hover signal when available:
+            // it names real controls and is immune to subtle/invisible hover styling.
+            // Keep the older computer-vision analyzer as a fallback for recordings
+            // captured without Accessibility permission or by inaccessible apps.
+            let hasSemanticHovers = telemetry.contains { $0.type == .hover && $0.uiElement != nil }
+            if let mediaPath, !hasSemanticHovers {
                 let pixelHovers = (try? await CursorHoverAnalyzer.detectHoverChanges(url: URL(fileURLWithPath: mediaPath), duration: analysisDuration)) ?? []
                 telemetry += pixelHovers.map {
                     InteractionEvent(

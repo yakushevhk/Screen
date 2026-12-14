@@ -12,7 +12,7 @@ Open Studio Native uses only local macOS APIs and optional open-source command-l
 4. Grant **Input Monitoring** when macOS asks; this permission is required for cursor movement, clicks, scrolling and keyboard overlays.
 5. Grant **Microphone** or **Camera** only if those inputs are enabled.
 
-macOS attaches these permissions to the app's signing identity. If you rebuild or move the app and permissions stop working, remove the old entry in System Settings → Privacy & Security and grant it again. Capture-time drawing cannot be fully validated without a working Screen Recording grant.
+macOS attaches these permissions to the app's signing identity. If you rebuild or move the app and permissions stop working, remove the old entry in System Settings → Privacy & Security and grant it again. The Recording inspector includes direct **Screen**, **Input** and **Accessibility** settings buttons so the correct pane is one click away. Input Monitoring is what permits ordinary cursor/click/keyboard event capture; Accessibility is the separate permission used for semantic control metadata. Capture-time drawing cannot be fully validated without a working Screen Recording grant.
 
 ## 2. Recording workflow
 
@@ -26,6 +26,12 @@ The Recording inspector controls capture before the recording starts.
 - **Capture-time drawing**: the floating controls include pen, rectangle, arrow, text, privacy-blur and spotlight tools. Drawing mode intentionally intercepts mouse input while active; toggle the tool off to continue normal clicking. Completed drawings remain visible as presenter feedback and are stored as editable freehand/shape annotations or blur masks when the recording is imported. Use undo to remove the last stroke/shape or trash to close/clear active capture drawings.
 
 For capture-time text, choose **Text**, click where the note belongs, type into the on-screen field and press **Enter**. The note is stored as editable text-annotation telemetry rather than rasterized ink. Press **Escape** to cancel; while the field is active, typed characters are suppressed from keyboard-overlay/typing telemetry so annotation entry does not create false typing activity.
+
+### Semantic UI metadata
+
+Keep **Semantic UI metadata** enabled when recording product walkthroughs. With macOS Accessibility permission, Open Studio Native hit-tests the real control under the pointer a few times per second and stores its role, title and normalized frame in interaction telemetry. Buttons, links, tabs, checkboxes, menus and text fields therefore become precise automatic-zoom interests even when their visual hover effect is subtle or invisible. Moving over label text inside a button resolves to the parent control rather than merely the text node.
+
+This metadata is additive and backward compatible. If Accessibility permission is denied or an application does not expose a usable accessibility tree, recording still works and automatic zoom falls back to the existing Vision/pixel-change hover analysis. Use the Recording inspector's **Enable Accessibility access** button before recording; the app intentionally does not open that permission modal during capture startup because the modal itself would contaminate the take. After enabling the exact `OpenStudioNative` entry in System Settings → Privacy & Security → Accessibility, relaunch the app if macOS does not apply the grant immediately. Open Studio Native excludes its own floating recorder controls because those controls are not part of the captured video. Element titles are stored in the project/interaction JSON just like the visible screen content, so treat project packages as sensitive when demonstrating private applications.
 - **Countdown and timed stop**: useful for unattended or carefully staged recordings.
 - **Hide editor while recording**: enabled by default. When disabled, the titled main editor window can be included in the recording while floating controls, speaker notes and drawing overlays remain excluded as presenter interface.
 - **Speaker notes**: floating notes remain visible to the presenter without being baked into the recording.
@@ -304,7 +310,7 @@ client.tool("export_batch", {
 client.close()
 ```
 
-The server exposes 121 tools. See [mcp.md](mcp.md) and [Scripts/mcp_client.py](../Scripts/mcp_client.py).
+The server exposes 122 tools. See [mcp.md](mcp.md) and [Scripts/mcp_client.py](../Scripts/mcp_client.py).
 
 ## 15. Verification workflow
 

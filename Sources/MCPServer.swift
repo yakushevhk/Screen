@@ -202,6 +202,7 @@ enum MCPServer {
             ["name": "recording_list_windows", "description": "List capturable windows", "inputSchema": schema()],
             ["name": "media_probe", "description": "Probe media duration, dimensions, frame rate and audio presence", "inputSchema": schema(["mediaPath": path], ["mediaPath"])],
             ["name": "cursor_detect_hover_changes", "description": "Detect localized UI hover/pixel changes in a screen recording", "inputSchema": schema(["mediaPath": path, "duration": number, "sampleInterval": number], ["mediaPath"])],
+            ["name": "accessibility_probe", "description": "Probe the semantic macOS Accessibility element at normalized screen coordinates", "inputSchema": schema(["x": number, "y": number, "prompt": ["type": "boolean"]], [])],
             ["name": "camera_measure_delay", "description": "Measure camera/audio track-start offset in a recording", "inputSchema": schema(["mediaPath": path], ["mediaPath"])],
             ["name": "media_waveform", "description": "Return normalized audio waveform buckets", "inputSchema": schema(["mediaPath": path, "buckets": number], ["mediaPath"])],
             ["name": "audio_enhance", "description": "Enhance media audio in place using open-source FFmpeg filters", "inputSchema": schema(["mediaPath": path], ["mediaPath"])],
@@ -1018,6 +1019,25 @@ enum MCPServer {
                 "framesPerSecond": video?.nominalFrameRate ?? 0,
                 "hasAudio": !asset.tracks(withMediaType: .audio).isEmpty
             ]))
+        case "accessibility_probe":
+            let trusted = AccessibilityElementInspector.isTrusted(prompt: boolValue(arguments["prompt"]) ?? false)
+            let bounds = CGDisplayBounds(CGMainDisplayID())
+            let x = max(0, min(1, numberValue(arguments["x"]) ?? 0.5))
+            let y = max(0, min(1, numberValue(arguments["y"]) ?? 0.5))
+            let point = CGPoint(x: bounds.minX + x * bounds.width, y: bounds.minY + y * bounds.height)
+            var result: [String: Any] = ["trusted": trusted, "x": x, "y": y]
+            if let element = AccessibilityElementInspector.element(at: point, displayBounds: bounds) {
+                result["element"] = [
+                    "role": element.role,
+                    "title": element.title,
+                    "x": element.x,
+                    "y": element.y,
+                    "width": element.width,
+                    "height": element.height,
+                    "interactive": AccessibilityElementInspector.isInteractive(role: element.role),
+                ]
+            }
+            return textResult(jsonString(result))
         case "cursor_detect_hover_changes":
             guard let mediaPath = arguments["mediaPath"] as? String else { throw MCPError.failed("mediaPath is required") }
             let asset = AVURLAsset(url: URL(fileURLWithPath: mediaPath))
@@ -1606,6 +1626,7 @@ enum MCPServer {
         if let value = numberValue(arguments["recordingDurationLimit"]) { settings.recordingDurationLimit = value }
         if let value = boolValue(arguments["pushToTalkEnabled"]) { settings.pushToTalkEnabled = value }
         if let value = numberValue(arguments["pushToTalkKeyCode"]) { settings.pushToTalkKeyCode = value }
+        if let value = boolValue(arguments["semanticUIElementCaptureEnabled"]) { settings.semanticUIElementCaptureEnabled = value }
         if let value = numberValue(arguments["autoZoomSensitivity"]) { settings.autoZoomSensitivity = value }
         if let value = numberValue(arguments["autoZoomPreferredScale"]) { settings.autoZoomPreferredScale = value }
         if let value = boolValue(arguments["hideDesktopContent"]) { settings.hideDesktopContent = value }

@@ -11,8 +11,9 @@ Current validation coverage:
 ```text
 capture-drawing-converter ok
 click-sound-styles ok (8 synthesized styles non-silent/distinct)
-mcp-surface ok (121 tools, 0 missing of 78)
+mcp-surface ok (122 tools, 0 missing of 78)
 camera-sync ok (audiovisual-transient, offset 0.292s)
+accessibility-probe ok (trusted=True, graceful metadata fallback)
 semantic-hover ok (control-shaped component, center/confidence metadata)
 project-package ok
 automatic-zoom-planner ok
@@ -31,7 +32,7 @@ stock-backgrounds ok (6 procedural styles rendered distinct frames)
 visual-presets ok (6 coordinated original looks rendered distinctly)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 3.1s render, 1280x720 h264)
+export ok (3.00s media, 2.7s render, 1280x720 h264)
 audio-mastering ok (loudness raised measured program level, noise-reduction chain accepted)
 chapter-sidecar ok
 custom-cursor ok (packaged asset rendered)
@@ -60,6 +61,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Crash recovery | killed capture process leaves readable fragmented media |
 | Floating controls/editor exclusion | controls/editor absent from captured frame |
 | Interaction capture | mouse/key/marker events captured through CGEvent tap in MCP/UI harness tests |
+| Accessibility semantic capture | real Finder/menu capture verified interactive parent role/title/frame telemetry for buttons/menu items/radio controls, duplicate suppression, invisible recorder-chrome exclusion, semantic automatic-zoom alignment and graceful Input-Monitoring-only fallback without permission-modal contamination |
 | End-to-end MCP | moving-screen record → sidecar import → automatic zoom → export succeeds |
 | UI inspector | project opens; recording/zoom/cursor/annotation/export controls verified; 720p→1080p estimate updates to 1920×1080; export action rows fit |
 | Custom cursor UI/package | picker, hotspot sliders, clear status, package copy/reopen and exported-pixel rendering verified |
@@ -100,7 +102,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Hide editor/Dock icon/desktop content | implemented |
 | Multi-clip editing/speed/volume/fades/transitions | implemented; dip-to-black boundary dimming smoke-verified |
 | Cursor capture/smoothing/scaling/tilt/idle hiding/40 styles/custom PNG artwork/hotspots/click effects/halo/spotlight | implemented; all 40 styles render-validated, hotspot-aware positioning implemented; spotlight smoke-verified by corner dimming and halo manually verified |
-| Automatic zooms | shot planner implemented with click/typing/dwell/scroll + control-shaped hover analysis, wide opening/closing beats, merge/minimum-hold and cursor-follow dead zones |
+| Automatic zooms | shot planner implemented with click/typing/dwell/scroll + accessibility-semantic control metadata/pixel-control fallback analysis, wide opening/closing beats, merge/minimum-hold and cursor-follow dead zones |
 | Camera overlay/fullscreen/split/cutout | implemented; synthetic render verified |
 | Face-aware camera framing | implemented through Vision |
 | Lip-sync delay | audiovisual transient detection + track-start fallback |
@@ -119,14 +121,14 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Capture-time drawing/privacy | pen/rectangle/arrow/privacy/spotlight controls implemented as editable telemetry; pure converter runtime-tested; live capture manually verified after normal macOS Screen Recording permission grant; capture-time text input/commit/Escape-cancel/tool-switch lifecycle, editable conversion and export rendering manually verified after first-mouse/focus fixes |
 | Smart vertical reframing | implemented; 720×1280 smoke frame and left/right action-focus crops visually verified |
 | Direct-share destinations | user-level multipart webhooks, Keychain token storage and executable upload plugins implemented; multipart payload/header/response parsing and plugin copy verified in smoke test |
-| MCP exact-name surface | 78/78 represented; 121 total tools |
+| MCP exact-name surface | 78/78 represented; 122 total tools |
 
 ## Honest limitations
 
 1. The VM used for development exposes no camera or microphone input devices, so those hardware paths need validation on a physical Mac.
 2. Managed proprietary cloud accounts/team administration are outside scope; the replacement is self-hosted.
 3. `.openstudio` does not import proprietary `.screenstudio` binary packages.
-4. Hover detection uses control-shaped connected components and confidence metadata; it is not accessibility-tree semantic understanding, but it is materially more localized than global pixel-diff bounding boxes.
+4. Accessibility-semantic hover capture is implemented when permission and application accessibility trees permit; the fallback uses control-shaped connected components and confidence metadata, which remains approximate for inaccessible/custom-drawn UI.
 5. Electron DOM QA operations cannot apply to a native app.
 6. Commercial-level asset breadth can always grow, but the built-in resolution-independent procedural backdrop/sound pack and deterministic device-frame motion are implemented and verified.
 7. Push-to-talk still needs physical-microphone validation because the VM lacks input hardware. Rebuilt locally signed binaries can make macOS show the Screen Recording permission prompt again; that is normal TCC behavior, not a product regression. Live capture-time drawing and perspective mockups have been validated on this VM; orbit-camera animation and the first procedural stock asset pack are implemented; broader asset breadth remains a continuous open-source expansion area.

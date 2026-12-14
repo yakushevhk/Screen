@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Direct overlay lane manipulation: zoom, camera-layout, privacy-mask, caption and cursor pills can be moved/resized directly in dedicated timeline lanes with stable one-to-one pointer tracking, duration-preserving body drags, minimum-length edge clamps, spatial snapping/yellow guides, one undo checkpoint per gesture, live composition refresh and correct save/reopen persistence
+- Overlay inspector navigation: clicking a lane pill scrolls the inspector to the matching editing section; dense five-lane timelines use a correctly coupled compact layout so caption/cursor rows remain visible instead of clipping
+- Project-open correctness: visual-overlay live-update hooks no longer mark a freshly opened project dirty before the user edits it
 - Timeline magnification: view-only `1.0×–8.0×` controls, `⌘+`/`⌘-` shortcuts, horizontal scrolling for long projects, consistent magnified scrub/trim/reorder coordinates and trailing runway so final trim edges remain reachable
 - Editing hotkey correctness: fallback split handling now uses `⌘B` like the menu, fixing a regression where `⌘S` could split instead of saving
 - Timeline context menus and command organization: right-click clip actions include exact pointer-position split, move/heal/delete and per-boundary transition choices; a dedicated Timeline menu exposes playback/split/move/magnification commands with `⌘⌥←`/`⌘⌥→` reordering shortcuts and macOS cursor affordances

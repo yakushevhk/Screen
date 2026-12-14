@@ -34,7 +34,7 @@ stock-backgrounds ok (6 procedural styles rendered distinct frames)
 visual-presets ok (6 coordinated original looks rendered distinctly)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 2.1s render, 1280x720 h264)
+export ok (3.00s media, 2.2s render, 1280x720 h264)
 audio-ducking/automation ok (voiceover activity lowered music, keyframes persisted/rendered)
 audio-mastering ok (loudness raised measured program level, noise-reduction chain accepted)
 chapter-sidecar ok
@@ -93,6 +93,9 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Timeline context menus | real Big Buck Bunny project manually verified: exact pointer split landed within ≈2px/0.05s of the click and undo/redoed cleanly; split-at-playhead is enabled only inside the right-clicked clip; move/heal/delete actions behave correctly; transition submenu checkmarks effective state, applies only to that boundary and resets to project inheritance; open-hand/resize cursor affordances verified in cursor-inclusive captures |
 | Keyboard editing and text safety | dedicated Timeline menu commands/shortcuts and disabled states manually verified; context menu and `⌘⌥←`/`⌘⌥→` move exactly one position without double-triggering; spaces/arrows/Delete inside teleprompter text edit text only without toggling playback, moving the playhead or deleting clips |
 | Composition swap stability | scrubless structural-edit regression manually verified on real footage across repeated split/heal/reorder/undo mutations: zero black flashes, temporary cover renders the correct post-edit target frame within ≈0.3s, cover clears to live video and near-end split/heal remains correct |
+| Direct overlay lane manipulation | real Big Buck Bunny rich-overlay project manually verified: stable global-coordinate body drag improved measured tracking to 0.981× expected (mid-drag 1.027×) after fixing an undershoot defect; camera/caption/cursor body drags preserve exact durations, edge resizing tracks within ≈0.03s, unrelated lanes remain byte-identical, one `⌘Z` checkpoint reverts a complete gesture and redo works |
+| Overlay lane layout/snapping | all five zoom/camera/mask/caption/cursor rows pixel-verified fully inside a correctly coupled timeline container with bottom margin; mask/caption/cursor snap exactly to shared boundaries (0.0s diff), yellow guide confirmed in a mid-drag screenshot while held, no stuck cursor, save/reopen positions exact and fresh project open has no false dirty prompt |
+| Overlay inspector reveal | tapping caption/cursor lane pills scrolls the inspector to the matching editing section with values synchronized to the dragged JSON timings; final compact-layout rebuild re-verified preview fit, five-row containment and caption navigation |
 | Visual presets | all 12 picker entries manually inspected; Paper Docs/Neon Launch/Orbit Launch applied and reset behavior verified; smoke captures six new coordinated preset frames distinctly |
 | Visual click effects/live settings | nine picker entries manually inspected; Burst/Square/halo color now update already-open previews after the centralized settings invalidation fix; smoke renders all nine styles distinctly over controlled telemetry |
 | 0.5.0 release-candidate regression | launch/import, inspector navigation, timeline split/undo/redo/trim, preset apply/reset, title-card editing, audio persistence, save overwrite/reopen, automatic zoom and real MP4 export manually verified; stale deleted-title preview defect found then fixed/retested |
@@ -113,6 +116,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Countdown/teleprompter/floating controls | implemented |
 | Hide editor/Dock icon/desktop content | implemented |
 | Multi-clip editing/speed/volume/fades/transitions | implemented; true structural overlapping crossfades with reusable video/audio lanes, equal-power audio, per-boundary controls, overlap-aware timing and legacy cut/dip/flash/blur effects smoke/manual-verified |
+| Direct overlay timing manipulation | zoom/camera/mask/caption/cursor lane body dragging and edge resizing implemented with spatial snapping, one-to-one magnified pointer tracking, live composition updates, inspector reveal navigation, single-gesture undo checkpoints and manual save/reopen validation |
 | Cursor capture/smoothing/scaling/tilt/idle hiding/40 styles/custom PNG artwork/hotspots/click effects/halo/spotlight | implemented; all 40 styles render-validated, hotspot-aware positioning implemented; spotlight smoke-verified by corner dimming and halo manually verified |
 | Automatic zooms | shot planner implemented with click/typing/dwell/scroll + accessibility-semantic control metadata/pixel-control fallback analysis, wide opening/closing beats, merge/minimum-hold and cursor-follow dead zones |
 | Camera overlay/fullscreen/split/cutout | implemented; synthetic render verified |

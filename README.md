@@ -97,6 +97,12 @@ The timeline header carries a compact `1.0×–8.0×` magnification control plus
 
 Right-click a clip for direct editing actions: select, split at the exact pointer position, split at the playhead when it is inside that clip, move/heal/delete and choose the transition after that boundary. The dedicated **Timeline** menu exposes playback, split, clip movement and magnification commands; selected clips can also move with `⌘⌥←` / `⌘⌥→`, while frame stepping, Delete and Space remain text-field-safe through the editor hotkey layer.
 
+### Direct overlay lane editing
+
+![Editable overlay lanes and snap guide on real footage](assets/screenshots/timeline-overlay-lanes.png)
+
+Zoom, camera-layout, privacy-mask, caption and cursor ranges are editable pills in dedicated timeline lanes. Drag a pill body to move the whole range without changing its duration, drag either end to resize it, and use the same spatial snapping/yellow alignment guide as clip trimming. Clicking a pill scrolls the inspector to the matching editing section; the complete gesture is one undoable edit, timing changes refresh the visible composition live, and dense five-lane projects remain inside a correctly sized timeline instead of clipping the bottom rows.
+
 ### Direct timeline reordering
 
 ![Direct clip drag reordering](assets/screenshots/timeline-drag-reorder.png)

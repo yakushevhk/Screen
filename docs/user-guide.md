@@ -77,6 +77,18 @@ Right-click a clip for direct context actions: **Split at Pointer** uses the exa
 
 Keyboard editing is deliberately text-field-safe: `Space` plays/pauses, arrow keys frame-step, `Shift`+arrow keys step one second, `Delete` removes the selected clip, `⌘B` splits at the playhead, `⌘+`/`⌘-` magnify the timeline and `⌘Z`/`⇧⌘Z` undo/redo only when a text field is not editing. Save remains standard `⌘S`; it is never intercepted by the split command.
 
+![Direct overlay lane editing on open Big Buck Bunny footage](../assets/screenshots/timeline-overlay-lanes.png)
+
+Overlay timing is directly editable in the timeline lanes:
+
+- **Zoom**, **camera**, **mask**, **caption** and **cursor** pills each occupy their own compact row.
+- Drag the body to move the complete range while preserving duration; drag either edge to resize it with a minimum-duration clamp.
+- Body and edge drags use stable global pointer coordinates, so movement tracks the pointer one-to-one even while the pill itself moves. Timeline magnification therefore improves overlay precision exactly as it does for clips.
+- Edges and moving ranges snap spatially to the playhead, clip boundaries and other overlay/title/annotation/shortcut/marker times; the yellow guide is visible while the mouse is held and disappears after the drop.
+- A complete drag is one undo checkpoint rather than a stream of tiny undo states. Releasing the mouse refreshes the finished composition immediately while drag updates remain debounced enough to stay fluid.
+- Click a pill to scroll the inspector to its editing section. Timing edits made in either place stay synchronized because both UI paths mutate the same project model.
+- Overlay edits now refresh the live composition without requiring a separate Apply click. Opening a saved project does not count those live-update hooks as user edits, so a freshly opened project does not produce a false unsaved-changes prompt.
+
 ## 5. Canvas and device mockups
 
 The canvas controls determine how the recording floats inside the final frame: padding, corner radius, shadow, background style/color/image, color LUT and optional device frame. Available frames include browser chrome, MacBook and iPhone styles.

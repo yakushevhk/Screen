@@ -10,6 +10,8 @@ private let accent = Color(red: 0.36, green: 0.52, blue: 1.0)
 private let violet = Color(red: 0.58, green: 0.36, blue: 1.0)
 private let orange = Color(red: 1.0, green: 0.55, blue: 0.2)
 private let red = Color(red: 1.0, green: 0.32, blue: 0.38)
+private let timelineTrackHeight: CGFloat = 132
+private let timelineTotalHeight: CGFloat = 162
 
 struct StudioRootView: View {
     @EnvironmentObject private var state: StudioState
@@ -428,15 +430,15 @@ struct TimelineView: View {
                 let trackWidth = max(geometry.size.width, geometry.size.width * CGFloat(state.timelineMagnification))
                 ScrollView(.horizontal, showsIndicators: true) {
                     TimelineTracks(width: trackWidth)
-                        .frame(width: trackWidth, height: 116)
+                        .frame(width: trackWidth, height: timelineTrackHeight)
                         // Reserve a small trailing runway while magnified so the
                         // final clip edge and its invisible trim zone are never
                         // flush with the clipped viewport edge.
                         .padding(.trailing, endPadding)
                 }
-                .frame(width: geometry.size.width, height: 116)
+                .frame(width: geometry.size.width, height: timelineTrackHeight)
             }
-            .frame(height: 116)
+            .frame(height: timelineTotalHeight)
         }
         .padding(14)
         .frame(height: 172)
@@ -532,22 +534,32 @@ struct TimelineTracks: View {
     private var overlayLane: some View {
         ZStack(alignment: .leading) {
             ForEach(state.zooms) { zoom in
-                LanePill(color: orange, x: xPosition(zoom.start), width: laneWidth(for: zoom.end - zoom.start), y: 20, label: "Z")
+                EditableLanePill(color: orange, x: xPosition(zoom.start), width: laneWidth(for: zoom.end - zoom.start), y: 2, label: "Z", overlayID: zoom.id, start: zoom.start, end: zoom.end, trackWidth: width, inspectorAnchor: "inspector-zoom") { start, end in
+                    state.updateOverlayTiming(kind: "zoom", id: zoom.id, start: start, end: end)
+                }
             }
             ForEach(state.cameraLayouts) { layout in
-                LanePill(color: accent, x: xPosition(layout.start), width: laneWidth(for: layout.end - layout.start), y: 39, label: "C")
+                EditableLanePill(color: accent, x: xPosition(layout.start), width: laneWidth(for: layout.end - layout.start), y: 15, label: "C", overlayID: layout.id, start: layout.start, end: layout.end, trackWidth: width, inspectorAnchor: "inspector-camera") { start, end in
+                    state.updateOverlayTiming(kind: "camera", id: layout.id, start: start, end: end)
+                }
             }
             ForEach(state.masks) { mask in
-                LanePill(color: red, x: xPosition(mask.start), width: laneWidth(for: mask.end - mask.start), y: 58, label: "M")
+                EditableLanePill(color: red, x: xPosition(mask.start), width: laneWidth(for: mask.end - mask.start), y: 28, label: "M", overlayID: mask.id, start: mask.start, end: mask.end, trackWidth: width, inspectorAnchor: "inspector-mask") { start, end in
+                    state.updateOverlayTiming(kind: "mask", id: mask.id, start: start, end: end)
+                }
             }
             ForEach(state.captions) { caption in
-                LanePill(color: violet, x: xPosition(caption.start), width: laneWidth(for: caption.end - caption.start), y: 77, label: "T")
+                EditableLanePill(color: violet, x: xPosition(caption.start), width: laneWidth(for: caption.end - caption.start), y: 41, label: "T", overlayID: caption.id, start: caption.start, end: caption.end, trackWidth: width, inspectorAnchor: "inspector-caption") { start, end in
+                    state.updateOverlayTiming(kind: "caption", id: caption.id, start: start, end: end)
+                }
             }
             ForEach(state.cursorSegments) { segment in
-                LanePill(color: .white, x: xPosition(segment.start), width: laneWidth(for: segment.end - segment.start), y: 91, label: "P")
+                EditableLanePill(color: .white, x: xPosition(segment.start), width: laneWidth(for: segment.end - segment.start), y: 54, label: "P", overlayID: segment.id, start: segment.start, end: segment.end, trackWidth: width, inspectorAnchor: "inspector-cursor") { start, end in
+                    state.updateOverlayTiming(kind: "cursor", id: segment.id, start: start, end: end)
+                }
             }
             ForEach(state.interactionEvents.filter { $0.type == .marker }) { marker in
-                LanePill(color: red, x: xPosition(TimelineMapper.playbackTime(forSourceTime: marker.time, in: state.clips) ?? marker.time), width: 12, y: 5, label: "!")
+                LanePill(color: red, x: xPosition(TimelineMapper.playbackTime(forSourceTime: marker.time, in: state.clips) ?? marker.time), width: 12, y: -14, label: "!")
             }
         }
     }
@@ -557,7 +569,7 @@ struct TimelineTracks: View {
             if let guideTime = state.snappingGuideTime {
                 Rectangle()
                     .fill(Color.yellow.opacity(0.48))
-                    .frame(width: 5, height: 104)
+                    .frame(width: 5, height: 124)
                     .shadow(color: .yellow, radius: 5)
                     .offset(x: xPosition(guideTime) - 2.5, y: 0)
             }
@@ -569,7 +581,7 @@ struct TimelineTracks: View {
             if let indicatorTime = state.clipReorderIndicatorTime {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(accent.opacity(0.86))
-                    .frame(width: 4, height: 48)
+                    .frame(width: 4, height: 42)
                     .shadow(color: accent, radius: 7)
                     .offset(x: xPosition(indicatorTime) - 2, y: -29)
             }
@@ -579,7 +591,7 @@ struct TimelineTracks: View {
     private var playhead: some View {
         Rectangle()
             .fill(.white)
-            .frame(width: 2, height: 104)
+            .frame(width: 2, height: 124)
             .shadow(color: accent, radius: 6)
             .offset(x: xPosition(state.currentTime) - 1, y: 0)
     }
@@ -931,28 +943,182 @@ struct LanePill: View {
     }
 }
 
+struct EditableLanePill: View {
+    @EnvironmentObject private var state: StudioState
+    let color: Color
+    let x: CGFloat
+    let width: CGFloat
+    let y: CGFloat
+    let label: String
+    let overlayID: UUID
+    let start: Double
+    let end: Double
+    let trackWidth: CGFloat
+    let inspectorAnchor: String
+    let update: (Double, Double) -> Void
+    @State private var moveInitial: (start: Double, end: Double)?
+    @State private var edgeInitial: (start: Double, end: Double)?
+    @State private var bodyCursorPushed = false
+    @State private var edgeCursorPushed = false
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 4)
+                .fill(color.opacity(0.82))
+                .frame(width: max(5, width), height: 10)
+                .overlay(Text(label).font(.system(size: 7, weight: .black)).foregroundStyle(.white))
+                .overlay(alignment: .leading) { edgeHandle(isLeft: true) }
+                .overlay(alignment: .trailing) { edgeHandle(isLeft: false) }
+        }
+        .frame(width: max(width, 18), height: 12, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            state.revealInspectorAnchor(inspectorAnchor)
+        }
+        .onContinuousHover(coordinateSpace: .local) { phase in
+            switch phase {
+            case .active:
+                if !bodyCursorPushed {
+                    NSCursor.openHand.push()
+                    bodyCursorPushed = true
+                }
+            case .ended:
+                if bodyCursorPushed {
+                    NSCursor.pop()
+                    bodyCursorPushed = false
+                }
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
+            if moveInitial == nil {
+                state.beginTimelineEdit()
+                moveInitial = (start, end)
+                NSCursor.closedHand.push()
+            }
+            guard let initial = moveInitial else { return }
+            let length = max(0.05, initial.end - initial.start)
+            let delta = Double(value.translation.width / max(1, trackWidth)) * state.duration
+            let maximumStart = max(0, state.duration - length)
+            let proposedStart = max(0, min(initial.start + delta, maximumStart))
+            let snapped = state.snapMovingOverlayRange(id: overlayID, start: proposedStart, end: proposedStart + length, threshold: snapThreshold)
+            let clampedStart = max(0, min(snapped.start, maximumStart))
+            update(clampedStart, clampedStart + length)
+        }.onEnded { _ in
+            moveInitial = nil
+            NSCursor.pop()
+            state.clearSnappingGuide()
+            state.finishOverlayTimingGesture()
+        })
+        .onDisappear {
+            if moveInitial != nil {
+                NSCursor.pop()
+                moveInitial = nil
+            }
+            if edgeInitial != nil {
+                NSCursor.pop()
+                edgeInitial = nil
+            }
+            if bodyCursorPushed {
+                NSCursor.pop()
+                bodyCursorPushed = false
+            }
+            if edgeCursorPushed {
+                NSCursor.pop()
+                edgeCursorPushed = false
+            }
+        }
+        .offset(x: x, y: y)
+    }
+
+    private var snapThreshold: Double {
+        // Keep snapping spatial: eight screen points regardless of project
+        // length or timeline magnification.
+        max(0.025, 8 * state.duration / Double(max(1, trackWidth)))
+    }
+
+    private var minimumLength: Double {
+        min(0.12, max(0.05, state.duration / 100))
+    }
+
+    private func edgeHandle(isLeft: Bool) -> some View {
+        ZStack(alignment: isLeft ? .leading : .trailing) {
+            Color.clear
+            RoundedRectangle(cornerRadius: 2)
+                .fill(.white.opacity(0.45))
+                .frame(width: 3, height: 7)
+        }
+        .frame(width: 12, height: 12)
+        .contentShape(Rectangle())
+        .onContinuousHover(coordinateSpace: .local) { phase in
+            switch phase {
+            case .active:
+                if !edgeCursorPushed {
+                    NSCursor.resizeLeftRight.push()
+                    edgeCursorPushed = true
+                }
+            case .ended:
+                if edgeCursorPushed {
+                    NSCursor.pop()
+                    edgeCursorPushed = false
+                }
+            }
+        }
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { value in
+            if edgeInitial == nil {
+                state.beginTimelineEdit()
+                edgeInitial = (start, end)
+                NSCursor.resizeLeftRight.push()
+            }
+            guard let initial = edgeInitial else { return }
+            let delta = Double(value.translation.width / max(1, trackWidth)) * state.duration
+            if isLeft {
+                let proposed = max(0, min(initial.start + delta, initial.end - minimumLength))
+                let snapped = state.snapOverlayEdge(id: overlayID, proposedTime: proposed, threshold: snapThreshold)
+                update(snapped, initial.end)
+            } else {
+                let proposed = max(initial.start + minimumLength, min(initial.end + delta, state.duration))
+                let snapped = state.snapOverlayEdge(id: overlayID, proposedTime: proposed, threshold: snapThreshold)
+                update(initial.start, snapped)
+            }
+        }.onEnded { _ in
+            edgeInitial = nil
+            NSCursor.pop()
+            state.clearSnappingGuide()
+            state.finishOverlayTimingGesture()
+        })
+    }
+}
+
 struct InspectorView: View {
     @EnvironmentObject private var state: StudioState
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("INSPECTOR").font(.system(size: 10, weight: .heavy)).foregroundStyle(.secondary).tracking(1.2)
-                RecordingInspector()
-                CanvasInspector()
-                ClipInspector()
-                ZoomInspector()
-                CameraInspector()
-                MaskInspector()
-                CursorInspector()
-                TitleCardInspector()
-                AnnotationInspector()
-                ShortcutInspector()
-                CaptionInspector()
-                AudioInspector()
-                ExportInspector()
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("INSPECTOR").font(.system(size: 10, weight: .heavy)).foregroundStyle(.secondary).tracking(1.2)
+                    RecordingInspector()
+                    CanvasInspector()
+                    ClipInspector()
+                    ZoomInspector().id("inspector-zoom")
+                    CameraInspector().id("inspector-camera")
+                    MaskInspector().id("inspector-mask")
+                    CursorInspector().id("inspector-cursor")
+                    TitleCardInspector()
+                    AnnotationInspector()
+                    ShortcutInspector()
+                    CaptionInspector().id("inspector-caption")
+                    AudioInspector()
+                    ExportInspector()
+                }
+                .padding(14)
             }
-            .padding(14)
+            .onChange(of: state.inspectorScrollRequestID) {
+                guard let anchor = state.inspectorScrollAnchor else { return }
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    proxy.scrollTo(anchor, anchor: .center)
+                }
+            }
         }
         .frame(width: 304)
         .background(panel.opacity(0.78))

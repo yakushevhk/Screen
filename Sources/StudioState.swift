@@ -29,14 +29,14 @@ final class StudioState: ObservableObject {
     @Published var compositionNaturalVideoSize: CGSize = .zero
     @Published var currentTime: Double = 0
     @Published var clips: [TimelineClip] = []
-    @Published var zooms: [ZoomSegment] = []
-    @Published var cameraLayouts: [CameraLayout] = []
-    @Published var masks: [MaskSegment] = []
-    @Published var captions: [CaptionSegment] = []
-    @Published var titleCards: [TitleCardSegment] = []
-    @Published var annotations: [AnnotationSegment] = []
-    @Published var shortcuts: [ShortcutOverlay] = []
-    @Published var cursorSegments: [CursorSegment] = []
+    @Published var zooms: [ZoomSegment] = [] { didSet { visualOverlayContentDidChange() } }
+    @Published var cameraLayouts: [CameraLayout] = [] { didSet { visualOverlayContentDidChange() } }
+    @Published var masks: [MaskSegment] = [] { didSet { visualOverlayContentDidChange() } }
+    @Published var captions: [CaptionSegment] = [] { didSet { visualOverlayContentDidChange() } }
+    @Published var titleCards: [TitleCardSegment] = [] { didSet { visualOverlayContentDidChange() } }
+    @Published var annotations: [AnnotationSegment] = [] { didSet { visualOverlayContentDidChange() } }
+    @Published var shortcuts: [ShortcutOverlay] = [] { didSet { visualOverlayContentDidChange() } }
+    @Published var cursorSegments: [CursorSegment] = [] { didSet { visualOverlayContentDidChange() } }
     @Published var audioSegments: [AudioSegment] = [] {
         didSet {
             guard !suppressesDirtyTracking else { return }
@@ -102,6 +102,11 @@ final class StudioState: ObservableObject {
     /// rather than project data: changing it must never dirty or checkpoint a
     /// project, but it persists for the lifetime of the editing session.
     @Published var timelineMagnification: Double = 1
+    /// Transient inspector navigation request. Overlays remain model objects
+    /// rather than a second selection system; tapping a lane pill asks the
+    /// inspector to scroll directly to the matching editing section.
+    @Published var inspectorScrollAnchor: String?
+    @Published var inspectorScrollRequestID = UUID()
     @Published var canUndo = false
     @Published var canRedo = false
     private var overlapGestureBaselines: [UUID: [TimelineClip]] = [:]
@@ -406,6 +411,7 @@ final class StudioState: ObservableObject {
     }
 
     func apply(document: ProjectDocument, projectURL: URL?, preserveTime: Bool = false) {
+        suppressesDirtyTracking = true
         mediaURL = document.clips.first.flatMap { URL(fileURLWithPath: $0.mediaPath) } ?? document.mediaPath.map { URL(fileURLWithPath: $0) }
         clips = document.clips
         zooms = document.zooms
@@ -419,7 +425,6 @@ final class StudioState: ObservableObject {
         audioSegments = document.audioSegments
         transcript = document.transcript
         interactionEvents = document.interactionEvents
-        suppressesDirtyTracking = true
         settings = document.settings
         suppressesDirtyTracking = false
         selectedClipID = clips.first?.id
@@ -592,6 +597,17 @@ final class StudioState: ObservableObject {
             }
         }
         return changed
+    }
+
+    private func visualOverlayContentDidChange() {
+        guard !suppressesDirtyTracking else { return }
+        hasUnsavedChanges = true
+        // Overlay timing is visible composition data. Debouncing rather than
+        // synchronous rebuilding keeps direct-manipulation gestures fluid while
+        // still making inspector edits live without a separate Apply click.
+        if !clips.isEmpty {
+            scheduleCompositionRefresh()
+        }
     }
 
     private func scheduleCompositionRefresh() {
@@ -1387,6 +1403,149 @@ final class StudioState: ObservableObject {
         self.selectedClipID = merged.id
         statusMessage = "Cut healed"
         refreshComposition()
+    }
+
+    private func clampedOverlayRange(start: Double, end: Double) -> (start: Double, end: Double) {
+        let minimum = min(0.12, max(0.05, duration / 100))
+        let upper = max(minimum, duration)
+        let first = max(0, min(start, upper - minimum))
+        let second = max(first + minimum, min(end, upper))
+        return (first, second)
+    }
+
+    private func applyZoomTiming(id: UUID, start: Double, end: Double) {
+        guard let index = zooms.firstIndex(where: { $0.id == id }) else { return }
+        let range = clampedOverlayRange(start: start, end: end)
+        zooms[index].start = range.start
+        zooms[index].end = range.end
+        zooms.sort { $0.start < $1.start }
+    }
+
+    private func applyCameraTiming(id: UUID, start: Double, end: Double) {
+        guard let index = cameraLayouts.firstIndex(where: { $0.id == id }) else { return }
+        let range = clampedOverlayRange(start: start, end: end)
+        cameraLayouts[index].start = range.start
+        cameraLayouts[index].end = range.end
+        cameraLayouts.sort { $0.start < $1.start }
+    }
+
+    private func applyMaskTiming(id: UUID, start: Double, end: Double) {
+        guard let index = masks.firstIndex(where: { $0.id == id }) else { return }
+        let range = clampedOverlayRange(start: start, end: end)
+        masks[index].start = range.start
+        masks[index].end = range.end
+        masks.sort { $0.start < $1.start }
+    }
+
+    private func applyCaptionTiming(id: UUID, start: Double, end: Double) {
+        guard let index = captions.firstIndex(where: { $0.id == id }) else { return }
+        let range = clampedOverlayRange(start: start, end: end)
+        captions[index].start = range.start
+        captions[index].end = range.end
+        captions.sort { $0.start < $1.start }
+    }
+
+    private func applyCursorTiming(id: UUID, start: Double, end: Double) {
+        guard let index = cursorSegments.firstIndex(where: { $0.id == id }) else { return }
+        let range = clampedOverlayRange(start: start, end: end)
+        cursorSegments[index].start = range.start
+        cursorSegments[index].end = range.end
+        cursorSegments.sort { $0.start < $1.start }
+    }
+
+    func revealInspectorAnchor(_ anchor: String) {
+        inspectorScrollAnchor = anchor
+        inspectorScrollRequestID = UUID()
+    }
+
+    func finishOverlayTimingGesture() {
+        scheduledCompositionRefresh?.cancel()
+        refreshComposition()
+    }
+
+    func updateOverlayTiming(kind: String, id: UUID, start: Double, end: Double) {
+        switch kind {
+        case "zoom": applyZoomTiming(id: id, start: start, end: end)
+        case "camera": applyCameraTiming(id: id, start: start, end: end)
+        case "mask": applyMaskTiming(id: id, start: start, end: end)
+        case "caption": applyCaptionTiming(id: id, start: start, end: end)
+        case "cursor": applyCursorTiming(id: id, start: start, end: end)
+        default: break
+        }
+    }
+
+    private func overlaySnapCandidates(excluding id: UUID) -> [Double] {
+        var candidates: Set<Double> = [0, duration, currentTime]
+        for range in TimelineMapper.ranges(for: clips) {
+            candidates.insert(range.start)
+            candidates.insert(range.end)
+        }
+        for zoom in zooms where zoom.id != id {
+            candidates.insert(zoom.start); candidates.insert(zoom.end)
+        }
+        for layout in cameraLayouts where layout.id != id {
+            candidates.insert(layout.start); candidates.insert(layout.end)
+        }
+        for mask in masks where mask.id != id {
+            candidates.insert(mask.start); candidates.insert(mask.end)
+        }
+        for caption in captions where caption.id != id {
+            candidates.insert(caption.start); candidates.insert(caption.end)
+        }
+        for segment in cursorSegments where segment.id != id {
+            candidates.insert(segment.start); candidates.insert(segment.end)
+        }
+        for title in titleCards where title.id != id {
+            candidates.insert(title.start); candidates.insert(title.end)
+        }
+        for annotation in annotations where annotation.id != id {
+            candidates.insert(annotation.start); candidates.insert(annotation.end)
+        }
+        for shortcut in shortcuts where shortcut.id != id {
+            candidates.insert(shortcut.start); candidates.insert(shortcut.end)
+        }
+        for marker in interactionEvents where marker.type == .marker {
+            candidates.insert(TimelineMapper.playbackTime(forSourceTime: marker.time, in: clips) ?? marker.time)
+        }
+        return candidates.filter { $0.isFinite && $0 >= 0 && $0 <= duration }.sorted()
+    }
+
+    /// Snaps one playback-time overlay edge using spatially scaled tolerance.
+    /// Candidates deliberately mix clip structure, other overlays, playhead and
+    /// capture markers so direct lane manipulation feels consistent with trim.
+    func snapOverlayEdge(id: UUID, proposedTime: Double, threshold: Double) -> Double {
+        var best: (time: Double, distance: Double)?
+        for candidate in overlaySnapCandidates(excluding: id) {
+            let distance = abs(candidate - proposedTime)
+            if distance <= threshold, distance < (best?.distance ?? .infinity) {
+                best = (candidate, distance)
+            }
+        }
+        snappingGuideTime = best?.time
+        return best?.time ?? proposedTime
+    }
+
+    /// Snaps a moving overlay range by either edge while preserving duration.
+    /// Returning the original range when no candidate is close lets the caller
+    /// pull through the snap zone instead of becoming permanently stuck.
+    func snapMovingOverlayRange(id: UUID, start: Double, end: Double, threshold: Double) -> (start: Double, end: Double) {
+        let length = end - start
+        var best: (delta: Double, candidate: Double, distance: Double)?
+        for candidate in overlaySnapCandidates(excluding: id) {
+            for edge in [start, end] {
+                let delta = candidate - edge
+                let distance = abs(delta)
+                if distance <= threshold, distance < (best?.distance ?? .infinity) {
+                    best = (delta, candidate, distance)
+                }
+            }
+        }
+        guard let best else {
+            snappingGuideTime = nil
+            return (start, end)
+        }
+        snappingGuideTime = best.candidate
+        return (start + best.delta, start + best.delta + length)
     }
 
     func selectClip(_ id: UUID) {

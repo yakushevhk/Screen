@@ -196,7 +196,7 @@ enum MCPServer {
             ["name": "shortcut_update", "description": "Update a keyboard shortcut overlay", "inputSchema": schema(project, ["projectPath"])],
             ["name": "shortcut_remove", "description": "Remove a keyboard shortcut overlay", "inputSchema": schema(project, ["projectPath"])],
             ["name": "audio_add", "description": "Add a music/voiceover/audio segment to the project timeline", "inputSchema": schema(project, ["projectPath"])],
-            ["name": "audio_update", "description": "Update an audio segment", "inputSchema": schema(project, ["projectPath"])],
+            ["name": "audio_update", "description": "Update an audio segment, including volume automation keyframes", "inputSchema": schema(project, ["projectPath"])],
             ["name": "audio_remove", "description": "Remove an audio segment", "inputSchema": schema(project, ["projectPath"])],
             ["name": "recording_list_inputs", "description": "List capture microphones, cameras and displays", "inputSchema": schema()],
             ["name": "recording_list_windows", "description": "List capturable windows", "inputSchema": schema()],
@@ -966,7 +966,7 @@ enum MCPServer {
                 let sourceStart = numberValue(arguments["sourceStart"]) ?? 0
                 let sourceEnd = numberValue(arguments["sourceEnd"]) ?? sourceStart + 10
                 let kind = AudioSegmentKind(rawValue: arguments["kind"] as? String ?? "music") ?? .music
-                document.audioSegments.append(AudioSegment(mediaPath: mediaPath, sourceStart: sourceStart, sourceEnd: sourceEnd, insertAt: numberValue(arguments["insertAt"]) ?? 0, speed: numberValue(arguments["speed"]) ?? 1, volume: numberValue(arguments["volume"]) ?? 1, kind: kind))
+                document.audioSegments.append(AudioSegment(mediaPath: mediaPath, sourceStart: sourceStart, sourceEnd: sourceEnd, insertAt: numberValue(arguments["insertAt"]) ?? 0, speed: numberValue(arguments["speed"]) ?? 1, volume: numberValue(arguments["volume"]) ?? 1, kind: kind, volumeKeyframes: volumeKeyframesValue(arguments["volumeKeyframes"]) ?? []))
                 return "Audio segment added"
             }
         case "audio_update":
@@ -979,6 +979,9 @@ enum MCPServer {
                 if let value = numberValue(arguments["speed"]) { document.audioSegments[index].speed = value }
                 if let value = numberValue(arguments["volume"]) { document.audioSegments[index].volume = value }
                 if let value = arguments["kind"] as? String, let kind = AudioSegmentKind(rawValue: value) { document.audioSegments[index].kind = kind }
+                if let value = volumeKeyframesValue(arguments["volumeKeyframes"]) {
+                    document.audioSegments[index].volumeKeyframes = value.sorted { $0.time < $1.time }
+                }
                 return "Audio segment updated"
             }
         case "audio_remove":
@@ -1572,6 +1575,11 @@ enum MCPServer {
         if let value = boolValue(arguments["audioLoudnessNormalizationEnabled"]) { settings.audioLoudnessNormalizationEnabled = value }
         if let value = numberValue(arguments["audioLoudnessTargetLUFS"]) { settings.audioLoudnessTargetLUFS = value }
         if let value = numberValue(arguments["audioNoiseReductionStrength"]) { settings.audioNoiseReductionStrength = value }
+        if let value = boolValue(arguments["audioDuckingEnabled"]) { settings.audioDuckingEnabled = value }
+        if let value = numberValue(arguments["audioDuckingLevel"]) { settings.audioDuckingLevel = max(0, min(1, value)) }
+        if let value = numberValue(arguments["audioDuckingAttack"]) { settings.audioDuckingAttack = max(0, min(1.5, value)) }
+        if let value = numberValue(arguments["audioDuckingRelease"]) { settings.audioDuckingRelease = max(0, min(2.5, value)) }
+        if let value = numberValue(arguments["audioDuckingHold"]) { settings.audioDuckingHold = max(0, min(1.5, value)) }
         if let value = numberValue(arguments["pauseTighteningThresholdDB"]) { settings.pauseTighteningThresholdDB = max(-80, min(-10, value)) }
         if let value = numberValue(arguments["pauseTighteningMinimumDuration"]) { settings.pauseTighteningMinimumDuration = max(0.1, min(5, value)) }
         if let value = numberValue(arguments["pauseTighteningPadding"]) { settings.pauseTighteningPadding = max(0, min(1, value)) }
@@ -1665,6 +1673,17 @@ enum MCPServer {
 
     private static func textResult(_ text: String) -> [String: Any] {
         ["content": [["type": "text", "text": text]], "isError": false]
+    }
+
+    private static func volumeKeyframesValue(_ value: Any?) -> [VolumeKeyframe]? {
+        guard let rows = value as? [[String: Any]] else { return nil }
+        return rows.compactMap { row in
+            guard let time = numberValue(row["time"]) else { return nil }
+            return VolumeKeyframe(
+                time: max(0, time),
+                volume: max(0, min(2, numberValue(row["volume"]) ?? 1))
+            )
+        }
     }
 
     private static func numberValue(_ value: Any?) -> Double? {

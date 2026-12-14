@@ -16,7 +16,7 @@ media/             copied source media, LUTs, backgrounds, cursor artwork and au
 
 - Source media is immutable; edits are data.
 - Timeline clips store source ranges, speed, volume, mute and fades.
-- Zooms/camera layouts/masks/captions/title cards/annotations/shortcuts/cursor ranges/audio segments are typed Codable models.
+- Zooms/camera layouts/masks/captions/title cards/annotations/shortcuts/cursor ranges/audio segments are typed Codable models. Audio segments may carry segment-relative `volumeKeyframes` (`time` + multiplicative gain), while project settings persist automatic music-ducking enablement/level/attack/release/hold.
 - Interaction events use normalized coordinates and source-time timestamps; capture-time drawing events may additionally carry end coordinates or normalized freehand point arrays. When Accessibility capture is available, hover/click/move events may carry `uiElement` role/title/normalized-frame metadata for semantic automatic-zoom analysis.
 - The loader resolves packaged relative paths; the saver copies external assets into `media/` and avoids collisions by content comparison, not just file size.
 - Explicit decoders preserve backward compatibility when new fields are introduced.

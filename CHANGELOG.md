@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Competitor-grade audio gain riding: automatic music ducking uses voiceover segments, transcript/caption timing and adaptive mono-microphone voice activity; editable segment-relative volume automation keyframes persist in projects and render through preview/export; attack/hold/release/ducked-level controls avoid simplistic pumping; audio automation undo/redo preserves playhead position and live preview composition invalidates on gain edits
 - Accessibility-semantic hover capture: macOS Accessibility hit-testing records interactive control role/title/frame telemetry, resolves child labels to parent controls, excludes invisible recorder chrome, feeds automatic zoom planning, preserves pixel-analysis fallback when permission/accessibility trees are unavailable and exposes direct Screen/Input/Accessibility privacy-pane controls in Recording settings
 
 ## 0.6.0 — capture-time text and smart dead-time removal

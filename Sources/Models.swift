@@ -488,6 +488,31 @@ enum AudioSegmentKind: String, Codable, Hashable, CaseIterable {
     case voiceover
 }
 
+/// A volume automation point in playback seconds relative to the beginning of
+/// its audio segment. Values are multiplicative gain (1 = unchanged). Keeping
+/// times segment-relative means moving `insertAt` does not detach automation
+/// from the musical/voiceover material it was authored against.
+struct VolumeKeyframe: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var time: Double
+    var volume: Double = 1
+
+    enum CodingKeys: String, CodingKey { case id, time, volume }
+
+    init(id: UUID = UUID(), time: Double, volume: Double = 1) {
+        self.id = id
+        self.time = time
+        self.volume = volume
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        time = try container.decodeIfPresent(Double.self, forKey: .time) ?? 0
+        volume = try container.decodeIfPresent(Double.self, forKey: .volume) ?? 1
+    }
+}
+
 struct AudioSegment: Identifiable, Codable, Hashable {
     var id = UUID()
     var mediaPath: String
@@ -497,11 +522,12 @@ struct AudioSegment: Identifiable, Codable, Hashable {
     var speed: Double = 1
     var volume: Double = 1
     var kind: AudioSegmentKind = .music
+    var volumeKeyframes: [VolumeKeyframe] = []
 
 
-    enum CodingKeys: String, CodingKey { case id, mediaPath, sourceStart, sourceEnd, insertAt, speed, volume, kind }
+    enum CodingKeys: String, CodingKey { case id, mediaPath, sourceStart, sourceEnd, insertAt, speed, volume, kind, volumeKeyframes }
 
-    init(id: UUID = UUID(), mediaPath: String, sourceStart: Double, sourceEnd: Double, insertAt: Double, speed: Double = 1, volume: Double = 1, kind: AudioSegmentKind = .music) {
+    init(id: UUID = UUID(), mediaPath: String, sourceStart: Double, sourceEnd: Double, insertAt: Double, speed: Double = 1, volume: Double = 1, kind: AudioSegmentKind = .music, volumeKeyframes: [VolumeKeyframe] = []) {
         self.id = id
         self.mediaPath = mediaPath
         self.sourceStart = sourceStart
@@ -510,6 +536,7 @@ struct AudioSegment: Identifiable, Codable, Hashable {
         self.speed = speed
         self.volume = volume
         self.kind = kind
+        self.volumeKeyframes = volumeKeyframes
     }
 
     init(from decoder: Decoder) throws {
@@ -522,6 +549,7 @@ struct AudioSegment: Identifiable, Codable, Hashable {
         speed = try container.decodeIfPresent(Double.self, forKey: .speed) ?? 1
         volume = try container.decodeIfPresent(Double.self, forKey: .volume) ?? 1
         kind = try container.decodeIfPresent(AudioSegmentKind.self, forKey: .kind) ?? .music
+        volumeKeyframes = try container.decodeIfPresent([VolumeKeyframe].self, forKey: .volumeKeyframes) ?? []
     }
 }
 
@@ -737,6 +765,11 @@ struct ProjectSettings: Codable, Hashable {
     var audioLoudnessNormalizationEnabled: Bool = false
     var audioLoudnessTargetLUFS: Double = -14
     var audioNoiseReductionStrength: Double = 0
+    var audioDuckingEnabled: Bool = false
+    var audioDuckingLevel: Double = 0.22
+    var audioDuckingAttack: Double = 0.12
+    var audioDuckingRelease: Double = 0.45
+    var audioDuckingHold: Double = 0.12
     var pauseTighteningThresholdDB: Double = -38
     var pauseTighteningMinimumDuration: Double = 0.65
     var pauseTighteningPadding: Double = 0.16
@@ -766,7 +799,7 @@ struct ProjectSettings: Codable, Hashable {
         case backgroundHex, backgroundGradientHex, backgroundStyle, backgroundImagePath, deviceFrame, deviceFrameRotation, deviceFrameYaw, deviceFramePitch, deviceFrameMotion, deviceFrameMotionAmount, deviceFrameMotionSpeed, padding, cornerRadius, shadow
         case microphoneEnabled, microphoneDeviceID, cameraDeviceID, cameraEnabled, cameraDelay, systemAudioEnabled, recordingMode, recordingDisplayID, recordingWindowID
         case recordingAreaX, recordingAreaY, recordingAreaWidth, recordingAreaHeight, speakerNotes, speakerNotesShown, recordingControlsShown, recordingAreaCoverShown, recordingCountdownSeconds, recordingFrameRate, recordingResolutionScale, recordingCodec, recordingQuality, recordingDurationLimit, pushToTalkEnabled, pushToTalkKeyCode, semanticUIElementCaptureEnabled, autoZoomSensitivity, autoZoomPreferredScale, colorLUTPath, hideDesktopContent, hideAppWhileRecording
-        case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, cursorEmphasis, cursorEmphasisRadius, cursorEmphasisDim, cursorEmphasisColorHex, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, clickSoundStyle, clickSoundCustomPath, clickSoundVolume, keyboardOverlayEnabled, enhanceAudio, audioLoudnessNormalizationEnabled, audioLoudnessTargetLUFS, audioNoiseReductionStrength, pauseTighteningThresholdDB, pauseTighteningMinimumDuration, pauseTighteningPadding, motionBlur, captionsEnabled, clipTransitionStyle, clipTransitionDuration
+        case cursorEnabled, cursorSmoothing, cursorScale, cursorSmoothingAmount, cursorHideWhenIdle, cursorIdleDelay, cursorTiltWithMotion, cursorCustomImagePath, cursorHotspotX, cursorHotspotY, cursorEmphasis, cursorEmphasisRadius, cursorEmphasisDim, cursorEmphasisColorHex, clickEffects, clickEffectStyle, clickEffectColorHex, clickSoundsEnabled, clickSoundStyle, clickSoundCustomPath, clickSoundVolume, keyboardOverlayEnabled, enhanceAudio, audioLoudnessNormalizationEnabled, audioLoudnessTargetLUFS, audioNoiseReductionStrength, audioDuckingEnabled, audioDuckingLevel, audioDuckingAttack, audioDuckingRelease, audioDuckingHold, pauseTighteningThresholdDB, pauseTighteningMinimumDuration, pauseTighteningPadding, motionBlur, captionsEnabled, clipTransitionStyle, clipTransitionDuration
         case exportWidth, exportHeight, exportFrameRate, exportCodec, exportEncoder, exportQuality, exportAspectRatio, exportSmartVerticalReframe, exportResolution, exportBitrateMbps, exportAudioBitrateKbps, exportKeyframeSeconds, exportHardwareAcceleration, exportGIFLoop, exportChaptersEnabled, exportPreset, visualPreset
     }
 
@@ -846,6 +879,11 @@ struct ProjectSettings: Codable, Hashable {
         audioLoudnessNormalizationEnabled = try container.decodeIfPresent(Bool.self, forKey: .audioLoudnessNormalizationEnabled) ?? false
         audioLoudnessTargetLUFS = try container.decodeIfPresent(Double.self, forKey: .audioLoudnessTargetLUFS) ?? -14
         audioNoiseReductionStrength = try container.decodeIfPresent(Double.self, forKey: .audioNoiseReductionStrength) ?? 0
+        audioDuckingEnabled = try container.decodeIfPresent(Bool.self, forKey: .audioDuckingEnabled) ?? false
+        audioDuckingLevel = try container.decodeIfPresent(Double.self, forKey: .audioDuckingLevel) ?? 0.22
+        audioDuckingAttack = try container.decodeIfPresent(Double.self, forKey: .audioDuckingAttack) ?? 0.12
+        audioDuckingRelease = try container.decodeIfPresent(Double.self, forKey: .audioDuckingRelease) ?? 0.45
+        audioDuckingHold = try container.decodeIfPresent(Double.self, forKey: .audioDuckingHold) ?? 0.12
         pauseTighteningThresholdDB = try container.decodeIfPresent(Double.self, forKey: .pauseTighteningThresholdDB) ?? -38
         pauseTighteningMinimumDuration = try container.decodeIfPresent(Double.self, forKey: .pauseTighteningMinimumDuration) ?? 0.65
         pauseTighteningPadding = try container.decodeIfPresent(Double.self, forKey: .pauseTighteningPadding) ?? 0.16

@@ -101,6 +101,12 @@ enum CompositionEngine {
             insertion += playbackDuration
         }
 
+        // Ducking is planned once per composition rather than inside the music
+        // loop. Voiceover segments are direct narration ranges; transcript timing
+        // and adaptive microphone-track analysis provide narration evidence for
+        // the screen recording itself.
+        let narrationRanges = document.settings.audioDuckingEnabled ? await narrationIntervals(document: document, clips: clips) : []
+
         for segment in document.audioSegments {
             guard FileManager.default.fileExists(atPath: segment.mediaPath) else { continue }
             let asset = AVURLAsset(url: URL(fileURLWithPath: segment.mediaPath))
@@ -116,7 +122,13 @@ enum CompositionEngine {
                 playbackDuration: duration
             )
             let parameters = AVMutableAudioMixInputParameters(track: destination)
-            parameters.setVolume(Float(max(0, min(2, segment.volume))), at: .zero)
+            applyAudioSegmentVolume(
+                parameters: parameters,
+                segment: segment,
+                playbackDuration: duration,
+                narrationRanges: narrationRanges,
+                settings: document.settings
+            )
             audioMixParameters.append(parameters)
         }
 
@@ -253,6 +265,233 @@ enum CompositionEngine {
             result.append(clip)
         }
         return result
+    }
+
+    private struct DuckEnvelope {
+        var attackStart: Double
+        var duckStart: Double
+        var releaseStart: Double
+        var releaseEnd: Double
+    }
+
+    /// Returns playback-time narration ranges. Explicit voiceover clips are
+    /// always narration. Transcript timing and mono-microphone voice activity cover
+    /// narration recorded with the screen itself; when neither exists
+    /// the feature still works non-destructively for added voiceovers.
+    private static func narrationIntervals(document: ProjectDocument, clips: [TimelineClip]) async -> [(start: Double, end: Double)] {
+        var ranges: [(start: Double, end: Double)] = []
+        var sourceNarrationByPath: [String: [(start: Double, end: Double)]] = [:]
+
+        // Prefer true microphone-like source tracks when available. OpenStudio
+        // records microphone audio as a mono 44.1 kHz track separate from stereo
+        // system audio, so channel count is a useful, dependency-free discriminator.
+        // Imported single-mono-track videos are also treated as narration because
+        // that is normally exactly what a talking-head/product-demo source is.
+        for mediaPath in Set(clips.map(\.mediaPath)) {
+            guard FileManager.default.fileExists(atPath: mediaPath) else { continue }
+            let asset = AVURLAsset(url: URL(fileURLWithPath: mediaPath))
+            guard let audioTracks = try? await asset.loadTracks(withMediaType: .audio), !audioTracks.isEmpty else { continue }
+            for track in audioTracks {
+                let channels = NarrationActivityAnalyzer.channelCount(for: track)
+                let microphoneLike = channels == 1 || (audioTracks.count == 1 && document.settings.microphoneEnabled && !document.settings.systemAudioEnabled)
+                guard microphoneLike else { continue }
+                let detected = await NarrationActivityAnalyzer.activeIntervals(url: URL(fileURLWithPath: mediaPath), trackID: track.trackID)
+                sourceNarrationByPath[mediaPath, default: []] += detected
+            }
+        }
+
+        for clip in clips where !clip.muted && clip.volume > 0.01 {
+            for sourceRange in sourceNarrationByPath[clip.mediaPath] ?? [] {
+                let sourceStart = max(clip.sourceStart, sourceRange.start)
+                let sourceEnd = min(clip.sourceEnd, sourceRange.end)
+                guard sourceEnd > sourceStart,
+                      let start = TimelineMapper.playbackTime(forSourceTime: sourceStart, clipID: clip.id, in: clips),
+                      let end = TimelineMapper.playbackTime(forSourceTime: sourceEnd, clipID: clip.id, in: clips),
+                      end > start else { continue }
+                ranges.append((start, end))
+            }
+        }
+
+        for segment in document.audioSegments where segment.kind == .voiceover {
+            let duration = max(0, (segment.sourceEnd - segment.sourceStart) / max(0.1, segment.speed))
+            guard duration > 0.02 else { continue }
+            let start = max(0, segment.insertAt)
+            ranges.append((start, start + duration))
+        }
+        // Caption overlays alone are deliberately not narration evidence: users
+        // can add manual labels/title-like captions that do not represent speech.
+        // When captions were generated from a transcript, the source transcript
+        // below supplies the timing without that false-positive class.
+        if !document.transcript.isEmpty {
+            for caption in CaptionEngine.playbackCaptions(from: document.transcript, clips: clips) where caption.end > caption.start {
+                ranges.append((max(0, caption.start), caption.end))
+            }
+        }
+        return mergeIntervals(ranges, joinGap: 0.18)
+    }
+
+    private static func mergeIntervals(_ ranges: [(start: Double, end: Double)], joinGap: Double) -> [(start: Double, end: Double)] {
+        let sorted = ranges
+            .filter { $0.end - $0.start > 0.01 }
+            .sorted { $0.start < $1.start }
+        var output: [(start: Double, end: Double)] = []
+        for range in sorted {
+            if let last = output.last, range.start <= last.end + joinGap {
+                output[output.count - 1].end = max(last.end, range.end)
+            } else {
+                output.append(range)
+            }
+        }
+        return output
+    }
+
+    private static func makeDuckEnvelopes(narrationRanges: [(start: Double, end: Double)], settings: ProjectSettings) -> [DuckEnvelope] {
+        let attack = max(0, min(1.5, settings.audioDuckingAttack))
+        let release = max(0, min(2.5, settings.audioDuckingRelease))
+        let hold = max(0, min(1.5, settings.audioDuckingHold))
+        var envelopes: [DuckEnvelope] = []
+        for range in mergeIntervals(narrationRanges, joinGap: 0.05) {
+            var envelope = DuckEnvelope(
+                attackStart: range.start - attack,
+                duckStart: range.start,
+                releaseStart: range.end + hold,
+                releaseEnd: range.end + hold + release
+            )
+            // If the release of one narration phrase overlaps the attack of the
+            // next, keep music down between them. This avoids the audible pumping
+            // that makes simplistic duckers feel amateur.
+            if let last = envelopes.last, envelope.attackStart <= last.releaseEnd {
+                var merged = last
+                merged.duckStart = min(merged.duckStart, envelope.duckStart)
+                merged.releaseStart = max(merged.releaseStart, envelope.releaseStart)
+                merged.releaseEnd = max(merged.releaseEnd, envelope.releaseEnd)
+                envelopes[envelopes.count - 1] = merged
+            } else {
+                envelopes.append(envelope)
+            }
+        }
+        return envelopes
+    }
+
+    private static func duckingGain(at time: Double, envelopes: [DuckEnvelope], level: Double) -> Double {
+        guard !envelopes.isEmpty else { return 1 }
+        let duckLevel = max(0, min(1, level))
+        var influence = 0.0
+        for envelope in envelopes {
+            guard time >= envelope.attackStart, time <= envelope.releaseEnd else { continue }
+            let value: Double
+            if time < envelope.duckStart {
+                let attack = max(0.001, envelope.duckStart - envelope.attackStart)
+                value = max(0, min(1, (time - envelope.attackStart) / attack))
+            } else if time <= envelope.releaseStart {
+                value = 1
+            } else {
+                let release = max(0.001, envelope.releaseEnd - envelope.releaseStart)
+                value = max(0, min(1, 1 - (time - envelope.releaseStart) / release))
+            }
+            influence = max(influence, value)
+        }
+        return 1 - influence * (1 - duckLevel)
+    }
+
+    private static func manualAutomationGain(at time: Double, segmentStart: Double, keyframes: [VolumeKeyframe]) -> Double {
+        let sorted = keyframes
+            .filter { $0.time.isFinite && $0.volume.isFinite }
+            .sorted { $0.time < $1.time }
+        guard let first = sorted.first, let last = sorted.last else { return 1 }
+        func clampedVolume(_ value: Double) -> Double { max(0, min(2, value)) }
+        let local = time - segmentStart
+        if local <= first.time { return clampedVolume(first.volume) }
+        if local >= last.time { return clampedVolume(last.volume) }
+        for index in 0..<(sorted.count - 1) {
+            let left = sorted[index]
+            let right = sorted[index + 1]
+            guard local >= left.time, local <= right.time else { continue }
+            let span = max(0.001, right.time - left.time)
+            let progress = (local - left.time) / span
+            return clampedVolume(left.volume + (right.volume - left.volume) * progress)
+        }
+        return 1
+    }
+
+    /// Applies base gain, user-authored volume keyframes and automatic music
+    /// ducking as one coherent gain curve. Keyframes are multiplicative so the
+    /// normal Volume slider remains a trim control above the automation curve.
+    private static func applyAudioSegmentVolume(
+        parameters: AVMutableAudioMixInputParameters,
+        segment: AudioSegment,
+        playbackDuration: Double,
+        narrationRanges: [(start: Double, end: Double)],
+        settings: ProjectSettings
+    ) {
+        let baseVolume = max(0, min(2, segment.volume))
+        guard playbackDuration > 0.01 else {
+            parameters.setVolume(Float(baseVolume), at: .zero)
+            return
+        }
+        let segmentStart = max(0, segment.insertAt)
+        let segmentEnd = segmentStart + playbackDuration
+        let keyframes = segment.volumeKeyframes
+            .filter { $0.time.isFinite && $0.volume.isFinite }
+            .sorted { $0.time < $1.time }
+        let envelopes = settings.audioDuckingEnabled && segment.kind == .music
+            ? makeDuckEnvelopes(narrationRanges: narrationRanges, settings: settings)
+            : []
+
+        guard !keyframes.isEmpty || !envelopes.isEmpty else {
+            parameters.setVolume(Float(baseVolume), at: .zero)
+            return
+        }
+
+        func totalGain(at time: Double) -> Double {
+            baseVolume
+                * manualAutomationGain(at: time, segmentStart: segmentStart, keyframes: keyframes)
+                * duckingGain(at: time, envelopes: envelopes, level: settings.audioDuckingLevel)
+        }
+
+        var points: [Double] = [segmentStart, segmentEnd]
+        for keyframe in keyframes {
+            points.append(max(segmentStart, min(segmentEnd, segmentStart + keyframe.time)))
+        }
+        for envelope in envelopes {
+            for point in [envelope.attackStart, envelope.duckStart, envelope.releaseStart, envelope.releaseEnd] {
+                if point > segmentStart, point < segmentEnd { points.append(point) }
+            }
+        }
+        // Manual automation and ducking are both piecewise-linear; their product
+        // is not. When both systems affect the same music bed, sample the combined
+        // curve at 50 ms intervals. This is dense enough for smooth commercial-style
+        // gain riding while avoiding thousands of ramps for ordinary projects.
+        if !keyframes.isEmpty, !envelopes.isEmpty {
+            var sample = segmentStart + 0.05
+            while sample < segmentEnd {
+                points.append(sample)
+                sample += 0.05
+            }
+        }
+        points.sort()
+        var uniquePoints: [Double] = []
+        for point in points where point.isFinite {
+            if uniquePoints.last.map({ abs($0 - point) > 0.004 }) ?? true {
+                uniquePoints.append(point)
+            }
+        }
+        guard uniquePoints.count > 1 else {
+            parameters.setVolume(Float(totalGain(at: segmentStart)), at: CMTime(seconds: segmentStart, preferredTimescale: 600))
+            return
+        }
+
+        parameters.setVolume(Float(totalGain(at: uniquePoints[0])), at: CMTime(seconds: uniquePoints[0], preferredTimescale: 600))
+        for index in 0..<(uniquePoints.count - 1) {
+            let start = uniquePoints[index]
+            let end = uniquePoints[index + 1]
+            guard end - start > 0.008 else { continue }
+            parameters.setVolumeRamp(
+                fromStartVolume: Float(totalGain(at: start)),
+                toEndVolume: Float(totalGain(at: end)),
+                timeRange: CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600), end: CMTime(seconds: end, preferredTimescale: 600))
+            )
+        }
     }
 
     private static func applyClipVolume(parameters: AVMutableAudioMixInputParameters, clip: TimelineClip, insertion: Double, playbackDuration: Double) {

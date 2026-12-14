@@ -11,6 +11,7 @@ Current validation coverage:
 ```text
 capture-drawing-converter ok
 click-sound-styles ok (8 synthesized styles non-silent/distinct)
+narration-activity-detection ok (active burst found, silence rejected)
 mcp-surface ok (122 tools, 0 missing of 78)
 camera-sync ok (audiovisual-transient, offset 0.292s)
 accessibility-probe ok (trusted=True, graceful metadata fallback)
@@ -32,7 +33,8 @@ stock-backgrounds ok (6 procedural styles rendered distinct frames)
 visual-presets ok (6 coordinated original looks rendered distinctly)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 2.7s render, 1280x720 h264)
+export ok (3.00s media, 3.0s render, 1280x720 h264)
+audio-ducking/automation ok (voiceover activity lowered music, keyframes persisted/rendered)
 audio-mastering ok (loudness raised measured program level, noise-reduction chain accepted)
 chapter-sidecar ok
 custom-cursor ok (packaged asset rendered)
@@ -108,7 +110,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Lip-sync delay | audiovisual transient detection + track-start fallback |
 | Transcription/captions/SRT | implemented; word-level Whisper path verified |
 | OCR/privacy masks | implemented and smoke-tested |
-| Audio mix/voiceover/music/enhancement | implemented; configurable loudness normalization/noise reduction smoke-verified by measured program-level increase and WebM Opus preservation; physical hardware input pending validation |
+| Audio mix/voiceover/music/enhancement | implemented; configurable loudness normalization/noise reduction smoke-verified by measured program-level increase and WebM Opus preservation; adaptive narration detection, automatic music ducking and persisted editable volume keyframes smoke-verified by measured export-level drops; manual UI validation on real Big Buck Bunny confirmed control layout, slider editing, save/reopen persistence, remove/clear undo/redo and playhead-preserving undo; physical hardware input pending validation |
 | Smart silence/dead-time removal | configurable FFmpeg silence threshold/minimum-duration/padding; undoable conservative source-time cuts, synchronized caption remapping, UI/MCP controls and smoke/manual validation implemented |
 | MP4/HEVC/ProRes/GIF/WebM/APNG/SRT | implemented with custom writer, explicit quality controls, estimates, hardware acceleration, true two-pass x264 and shared-composition/shared-master batch export; batch smoke validates h264/hevc/vp9/apng streams |
 | Device frames/backgrounds/LUTs/presets | implemented, including perspective rotation/yaw/pitch plus float/orbit motion device mockups verified in playback-frame and real export paths; six additional procedural stock backdrops render-validated as distinct frames; six new coordinated one-click looks render-validated as distinct frames |

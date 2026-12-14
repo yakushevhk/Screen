@@ -99,10 +99,31 @@ def main():
     run([str(click_sound_test), str(work / "click-sounds")], 10)
     print("click-sound-styles ok (8 synthesized styles non-silent/distinct)")
 
+    narration_fixture = work / "narration-activity.wav"
+    run([
+        FFMPEG, "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+        "-af", "volume='if(between(t,1.2,2.2),0.05,0)':eval=frame",
+        "-ac", "1", "-ar", "44100", "-y", str(narration_fixture)
+    ], 20)
+    narration_test = work / "narration-activity-test"
+    run([
+        "swiftc", "-parse-as-library", "-O", "-o", str(narration_test),
+        str(ROOT / "Sources" / "Models.swift"),
+        str(ROOT / "Sources" / "NarrationActivityAnalyzer.swift"),
+        str(ROOT / "Scripts" / "narration_activity_test" / "narration_activity_test.swift"),
+        "-framework", "AVFoundation", "-framework", "CoreMedia", "-framework", "CoreGraphics",
+    ], 60)
+    narration_result = run([str(narration_test), str(narration_fixture)], 15)
+    require("narration-intervals" in narration_result, f"narration activity harness malformed: {narration_result}")
+    print("narration-activity-detection ok (active burst found, silence rejected)")
+
     source = work / "two-video-audio.mp4"
     cursor_png = work / "custom-cursor.png"
     arrow_cursor_png(cursor_png)
     click_sample = work / "click-sample.wav"
+    music_sample = work / "music-sample.wav"
+    voiceover_sample = work / "voiceover-sample.wav"
     hover_source = work / "hover-control.mp4"
     pause_source = work / "pause-media.mp4"
     run([
@@ -129,6 +150,16 @@ def main():
         FFMPEG, "-hide_banner", "-loglevel", "error",
         "-f", "lavfi", "-i", "sine=frequency=2400:duration=0.08",
         "-af", "volume=0.8", "-ac", "1", "-ar", "48000", "-y", str(click_sample)
+    ], 20)
+    run([
+        FFMPEG, "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", "sine=frequency=220:duration=3,volume=0.9",
+        "-ac", "1", "-ar", "48000", "-y", str(music_sample)
+    ], 20)
+    run([
+        FFMPEG, "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=1,volume=0.01",
+        "-ac", "1", "-ar", "48000", "-y", str(voiceover_sample)
     ], 20)
 
     share_root = work / "share-server-files"
@@ -491,6 +522,41 @@ def main():
             matched = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?) dB", result.stderr)
             require(matched, f"ffmpeg volumedetect did not report mean volume for {path}")
             return float(matched.group(1))
+
+        def mean_volume_db_window(path, start, duration):
+            result = subprocess.run([FFMPEG, "-hide_banner", "-ss", str(start), "-t", str(duration), "-i", str(path), "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, check=True)
+            matched = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?) dB", result.stderr)
+            require(matched, f"ffmpeg volumedetect did not report mean volume for {path}")
+            return float(matched.group(1))
+
+        client.tool("clip_update", {"projectPath": str(project), "index": 0, "volume": 0}, 10)
+        client.tool("clip_update", {"projectPath": str(project), "index": 1, "volume": 0}, 10)
+        client.tool("audio_add", {"projectPath": str(project), "mediaPath": str(music_sample), "sourceStart": 0, "sourceEnd": 3, "insertAt": 0, "volume": 0.8, "kind": "music"}, 10)
+        client.tool("audio_add", {"projectPath": str(project), "mediaPath": str(voiceover_sample), "sourceStart": 0, "sourceEnd": 1, "insertAt": 1.2, "volume": 1, "kind": "voiceover"}, 10)
+        client.tool("project_config_update", {
+            "projectPath": str(project), "audioDuckingEnabled": True,
+            "audioDuckingLevel": 0.2, "audioDuckingAttack": 0.05,
+            "audioDuckingRelease": 0.1, "audioDuckingHold": 0.02,
+        }, 10)
+        client.tool("audio_update", {"projectPath": str(project), "index": 0, "volumeKeyframes": [
+            {"time": 2.35, "volume": 1},
+            {"time": 2.8, "volume": 0.05},
+        ]}, 10)
+        ducking_output = work / "export-audio-ducked.mp4"
+        client.tool("project_export", {"projectPath": str(project), "outputPath": str(ducking_output)}, 60)
+        music_before_voice = mean_volume_db_window(ducking_output, 0.25, 0.55)
+        music_during_voice = mean_volume_db_window(ducking_output, 1.65, 0.30)
+        music_late_automation = mean_volume_db_window(ducking_output, 2.82, 0.16)
+        require(music_before_voice - music_during_voice > 8, f"automatic ducking did not lower music enough ({music_before_voice:.1f} vs {music_during_voice:.1f})")
+        require(music_before_voice - music_late_automation > 12, f"volume keyframes did not lower music enough ({music_before_voice:.1f} vs {music_late_automation:.1f})")
+        document = json.loads(project_json.read_text())
+        require(len(document["audioSegments"][0].get("volumeKeyframes", [])) == 2, "volume automation keyframes were not persisted")
+        client.tool("audio_remove", {"projectPath": str(project), "index": 1}, 10)
+        client.tool("audio_remove", {"projectPath": str(project), "index": 0}, 10)
+        client.tool("clip_update", {"projectPath": str(project), "index": 0, "volume": 1}, 10)
+        client.tool("clip_update", {"projectPath": str(project), "index": 1, "volume": 1}, 10)
+        client.tool("project_config_update", {"projectPath": str(project), "audioDuckingEnabled": False}, 10)
+        print("audio-ducking/automation ok (voiceover activity lowered music, keyframes persisted/rendered)")
         original_mean_volume = mean_volume_db(output)
         client.tool("project_config_update", {
             "projectPath": str(project), "audioLoudnessNormalizationEnabled": True,

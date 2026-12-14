@@ -23,7 +23,18 @@ final class StudioState: ObservableObject {
     @Published var annotations: [AnnotationSegment] = []
     @Published var shortcuts: [ShortcutOverlay] = []
     @Published var cursorSegments: [CursorSegment] = []
-    @Published var audioSegments: [AudioSegment] = []
+    @Published var audioSegments: [AudioSegment] = [] {
+        didSet {
+            guard !suppressesDirtyTracking else { return }
+            hasUnsavedChanges = true
+            // Volume/keyframe edits are audible composition changes, not merely
+            // metadata. Debounced invalidation keeps the preview and a later
+            // export on the same gain curve even while a slider is being dragged.
+            if !clips.isEmpty {
+                scheduleCompositionRefresh()
+            }
+        }
+    }
     @Published var transcript: [TranscriptWord] = []
     @Published var interactionEvents: [InteractionEvent] = []
     @Published var settings = ProjectSettings() {
@@ -355,7 +366,7 @@ final class StudioState: ObservableObject {
         }
     }
 
-    func apply(document: ProjectDocument, projectURL: URL?) {
+    func apply(document: ProjectDocument, projectURL: URL?, preserveTime: Bool = false) {
         mediaURL = document.clips.first.flatMap { URL(fileURLWithPath: $0.mediaPath) } ?? document.mediaPath.map { URL(fileURLWithPath: $0) }
         clips = document.clips
         zooms = document.zooms
@@ -376,7 +387,7 @@ final class StudioState: ObservableObject {
         self.projectURL = projectURL
         sourceDuration = clips.map(\.sourceEnd).max() ?? 0
         statusMessage = projectURL?.lastPathComponent ?? mediaURL?.lastPathComponent ?? "Project opened"
-        refreshComposition(preserveTime: false)
+        refreshComposition(preserveTime: preserveTime)
     }
 
     func canvasSliderBinding(_ keyPath: WritableKeyPath<ProjectSettings, Double>) -> Binding<Double> {
@@ -930,7 +941,7 @@ final class StudioState: ObservableObject {
         redoStack.append(currentDocument())
         canUndo = !undoStack.isEmpty
         canRedo = true
-        apply(document: document, projectURL: projectURL)
+        apply(document: document, projectURL: projectURL, preserveTime: true)
         statusMessage = "Undone."
     }
 
@@ -939,7 +950,7 @@ final class StudioState: ObservableObject {
         undoStack.append(currentDocument())
         canUndo = true
         canRedo = !redoStack.isEmpty
-        apply(document: document, projectURL: projectURL)
+        apply(document: document, projectURL: projectURL, preserveTime: true)
         statusMessage = "Redone."
     }
 
@@ -1424,6 +1435,36 @@ final class StudioState: ObservableObject {
                 await MainActor.run { lastError = error.localizedDescription }
             }
         }
+    }
+
+    func addAudioVolumeKeyframe(segmentID: UUID) {
+        guard let index = audioSegments.firstIndex(where: { $0.id == segmentID }) else { return }
+        checkpoint()
+        let segment = audioSegments[index]
+        let segmentDuration = max(0.1, (segment.sourceEnd - segment.sourceStart) / max(0.1, segment.speed))
+        let localTime = max(0, min(segmentDuration, currentTime - segment.insertAt))
+        segmentInsertAutomationKey(index: index, time: localTime)
+        statusMessage = "Volume automation point added at \(formatTime(localTime))"
+    }
+
+    private func segmentInsertAutomationKey(index: Int, time: Double) {
+        audioSegments[index].volumeKeyframes.removeAll { abs($0.time - time) < 0.035 }
+        audioSegments[index].volumeKeyframes.append(VolumeKeyframe(time: time, volume: 1))
+        audioSegments[index].volumeKeyframes.sort { $0.time < $1.time }
+    }
+
+    func removeAudioVolumeKeyframe(segmentID: UUID, keyframeID: UUID) {
+        guard let index = audioSegments.firstIndex(where: { $0.id == segmentID }) else { return }
+        checkpoint()
+        audioSegments[index].volumeKeyframes.removeAll { $0.id == keyframeID }
+        statusMessage = "Volume automation point removed"
+    }
+
+    func clearAudioVolumeAutomation(segmentID: UUID) {
+        guard let index = audioSegments.firstIndex(where: { $0.id == segmentID }), !audioSegments[index].volumeKeyframes.isEmpty else { return }
+        checkpoint()
+        audioSegments[index].volumeKeyframes.removeAll()
+        statusMessage = "Volume automation cleared"
     }
 
     func toggleVoiceoverRecording() {

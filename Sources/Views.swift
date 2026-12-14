@@ -1445,6 +1445,13 @@ struct AudioInspector: View {
                 SliderRow(title: "Target LUFS", value: $state.settings.audioLoudnessTargetLUFS, range: -24 ... -8)
             }
             SliderRow(title: "Noise reduction", value: $state.settings.audioNoiseReductionStrength, range: 0...1)
+            Toggle("Auto duck music", isOn: $state.settings.audioDuckingEnabled)
+            if state.settings.audioDuckingEnabled {
+                SliderRow(title: "Ducked level", value: $state.settings.audioDuckingLevel, range: 0...0.8)
+                SliderRow(title: "Attack", value: $state.settings.audioDuckingAttack, range: 0.02...0.8)
+                SliderRow(title: "Release", value: $state.settings.audioDuckingRelease, range: 0.05...1.5)
+                SliderRow(title: "Hold", value: $state.settings.audioDuckingHold, range: 0...0.8)
+            }
             Text("Pause tightening").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
             SliderRow(title: "Silence threshold dB", value: $state.settings.pauseTighteningThresholdDB, range: -60 ... -20)
             SliderRow(title: "Minimum pause", value: $state.settings.pauseTighteningMinimumDuration, range: 0.2...2)
@@ -1465,6 +1472,34 @@ struct AudioInspector: View {
                         Text(URL(fileURLWithPath: segment.mediaPath).lastPathComponent).font(.system(size: 11, weight: .bold)).lineLimit(1)
                         SliderRow(title: "Volume", value: $segment.volume, range: 0...1.5)
                         SliderRow(title: "Insert at", value: $segment.insertAt, range: 0...max(state.duration, 0.01))
+                        HStack(spacing: 6) {
+                            Button("Add volume point") { state.addAudioVolumeKeyframe(segmentID: segment.id) }.buttonStyle(StudioButtonStyle(compact: true))
+                            if !segment.volumeKeyframes.isEmpty {
+                                Button("Clear") { state.clearAudioVolumeAutomation(segmentID: segment.id) }.buttonStyle(StudioButtonStyle(compact: true))
+                            }
+                        }
+                        if !segment.volumeKeyframes.isEmpty {
+                            Text("Automation multiplies the main Volume slider; times are relative to the start of this audio segment.")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2...4)
+                            ForEach($segment.volumeKeyframes) { $key in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text("Point").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                                        Spacer()
+                                        Button("Remove") { state.removeAudioVolumeKeyframe(segmentID: segment.id, keyframeID: key.id) }
+                                            .font(.system(size: 9.5, weight: .semibold))
+                                            .foregroundStyle(.orange)
+                                            .buttonStyle(.plain)
+                                    }
+                                    SliderRow(title: "Time", value: $key.time, range: 0...max(0.1, (segment.sourceEnd - segment.sourceStart) / max(0.1, segment.speed)))
+                                    SliderRow(title: "Gain", value: $key.volume, range: 0...2)
+                                }
+                                .padding(7)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.025)))
+                            }
+                        }
                     }
                     .padding(9)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))

@@ -62,6 +62,22 @@ finally:
 - `audioLoudnessNormalizationEnabled` / `audioLoudnessTargetLUFS` — explicit loudness target (`−24…−8` is the UI range).
 - `audioNoiseReductionStrength` — `0…1`, mapped to a measured FFmpeg `afftdn` reduction strength.
 - `pauseTighteningThresholdDB`, `pauseTighteningMinimumDuration`, `pauseTighteningPadding` — persisted defaults used by pause tightening.
+- `audioDuckingEnabled`, `audioDuckingLevel`, `audioDuckingAttack`, `audioDuckingRelease`, `audioDuckingHold` — automatic music ducking under voiceover/transcript/mono-microphone voice activity.
+
+`audio_add` and `audio_update` accept `volumeKeyframes` as `[{ "time": seconds, "volume": gain }]`. Times are relative to the audio segment start; gain multiplies the segment `volume` trim and is linearly interpolated in the composition. Example:
+
+```python
+client.tool("audio_update", {
+    "projectPath": "/tmp/demo.openstudio",
+    "index": 0,
+    "volumeKeyframes": [
+        {"time": 0.0, "volume": 0.2},
+        {"time": 0.8, "volume": 1.0},
+        {"time": 8.0, "volume": 1.0},
+        {"time": 9.0, "volume": 0.0},
+    ]
+})
+```
 
 `audio_detect_silence` returns raw FFmpeg-detected ranges for inspection. `transcript_tighten_pauses` applies them as non-destructive source-time timeline cuts; optional `thresholdDB`, `minimumDuration` and `padding` arguments override the project defaults for that invocation. Captions are remapped after the cut and clips are preserved if tightening would otherwise empty the movie. Example:
 

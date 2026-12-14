@@ -26,7 +26,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Whisper.cpp word-level transcription with native Speech fallback
 - Captions, transcript editing, filler removal, pause tightening and SRT export
 - Vision OCR screen-text search and sensitive-data masks
-- Music/voiceover tracks, waveform inspection, click sounds, FFmpeg speech cleanup, configurable noise reduction and LUFS loudness normalization
+- Music/voiceover tracks, automatic narration-aware music ducking, editable volume automation, waveform inspection, click sounds, FFmpeg speech cleanup, configurable noise reduction and LUFS loudness normalization
 - `.cube` LUT grading, flat or perspective/angled device mockups, procedural backgrounds, motion blur and click rings
 - Hardware-accelerated MP4/H.264, HEVC, ProRes MOV, WebM/VP9, APNG, GIF and SRT export with aspect/resolution/fps/bitrate/keyframe controls, true two-pass x264 quality mode and shared-composition batch export
 - Portable `.openstudio` project packages

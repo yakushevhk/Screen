@@ -130,7 +130,7 @@ The planner:
 5. avoids manual zoom overlaps and recording start/stop clicks;
 6. gives automatic zooms logarithmic transition timing and optional follow-cursor movement.
 
-Use **Zoom inspector → Generate automatic zooms** after editing. If regeneration finds no stronger replacement shots, existing automatic zooms are preserved rather than silently deleted. Adjust sensitivity and preferred depth before generation. Manual zooms remain available for deliberate emphasis. Hover analysis uses compact connected pixel-change regions that look like control state changes; it does not inspect private accessibility trees or application internals.
+Use **Zoom inspector → Generate automatic zooms** after editing. If regeneration finds no stronger replacement shots, existing automatic zooms are preserved rather than silently deleted. Adjust sensitivity and preferred depth before generation. Manual zooms remain available for deliberate emphasis. When Accessibility permission is granted, semantic hover analysis uses role/title/frame metadata exposed by macOS for the visible control under the pointer. Without that permission or in inaccessible/custom-drawn applications, the fallback uses compact connected pixel-change regions that look like control state changes.
 
 Important controls:
 
@@ -171,7 +171,28 @@ Annotations and masks are transformed by the same content geometry as the record
 
 Camera layouts can be overlay, fullscreen, split, hidden or person cutout. Vision face detection biases the crop toward the presenter. Use split mode for sections where the presenter is the primary subject and overlay mode during product demonstration.
 
-Audio tools include music/voiceover tracks, per-clip volume/fades, waveform inspection and click sounds. Export finishing uses open-source FFmpeg filters: **Enhance voice/noise** applies conservative rumble/steady-noise cleanup and legacy −16 LUFS normalization, **Loudness normalization** exposes an explicit −24…−8 LUFS target, and **Noise reduction** adds a user-controlled frequency-domain noise-reduction pass. These filters are applied once to final delivery files; intermediate ProRes masters used by x264/WebM/APNG batch pipelines are intentionally left unprocessed so filters are never stacked twice. Hardware validation still depends on the host Mac because some virtual machines do not expose camera or microphone devices.
+Audio tools include music/voiceover tracks, per-clip volume/fades, editable volume automation, automatic music ducking, waveform inspection and click sounds. Export finishing uses open-source FFmpeg filters: **Enhance voice/noise** applies conservative rumble/steady-noise cleanup and legacy −16 LUFS normalization, **Loudness normalization** exposes an explicit −24…−8 LUFS target, and **Noise reduction** adds a user-controlled frequency-domain noise-reduction pass. These filters are applied once to final delivery files; intermediate ProRes masters used by x264/WebM/APNG batch pipelines are intentionally left unprocessed so filters are never stacked twice. Hardware validation still depends on the host Mac because some virtual machines do not expose camera or microphone devices.
+
+### Automatic music ducking and volume automation
+
+Enable **Auto duck music** when a voiceover or narrated screen recording competes with a music bed. Open Studio builds a non-destructive gain curve in the actual AVFoundation composition rather than rendering a separate “ducked” copy of the music. Narration time comes from three additive sources:
+
+1. explicit **voiceover** audio segments;
+2. transcript timing when a transcript exists;
+3. adaptive voice-activity analysis of mono microphone-like source tracks, which is how OpenStudio recordings normally store microphone audio separately from stereo system audio.
+
+The voice-activity detector is deliberately conservative: it estimates the low-energy noise floor, treats sustained louder activity as narration, merges short sentence gaps and discards tiny clicks. It is not a cloud speech model and does not upload audio. Stereo system/music tracks are not used as narration evidence, but an imported mono video can still be treated as narration because that is usually a talking-head/product-demo source.
+
+Ducking controls are musical rather than hidden constants:
+
+- **Ducked level** is the relative music gain during narration (`0.2` means about one fifth of the normal music level).
+- **Attack** controls how quickly music dips before/into speech.
+- **Hold** keeps the bed down through short phrase endings instead of pumping.
+- **Release** controls how smoothly music returns after narration.
+
+Overlapping attack/release envelopes are merged so closely spaced phrases do not make the music pump up and down. Ducking affects only `music` audio segments; voiceover and recording audio remain authoritative.
+
+Each music/voiceover segment also supports editable **volume points**. Use **Add volume point** at the playhead, then edit point time/gain in the inspector. Keyframe times are stored relative to the segment, so moving the segment's **Insert at** time does not detach the automation shape. Point gain multiplies the main **Volume** slider: use keyframes for shape and the slider as the overall trim. This is useful for manual fades, a quiet intro sting, or lowering a music bed in a section that automatic analysis cannot understand semantically. Automation and ducking are both persisted in `.openstudio` JSON and are honored by preview composition, MP4/HEVC/ProRes export, WebM delivery and shared batch masters.
 
 ### Smart pause and dead-time removal
 

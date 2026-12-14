@@ -60,7 +60,7 @@ Open Studio Native saves `.openstudio` packages. A package contains:
 - `metadata.json` — quick package metadata
 - `thumbnail.png` — project browser thumbnail
 
-Save overwrites the currently open package; use **File → Save Project As…** only when intentionally creating a copy. Packages are portable inside the app: media, backgrounds, LUTs and custom cursor artwork are copied into `media/` and re-resolved when the project is opened elsewhere. The format is open and documented in [project-format.md](project-format.md); it is not binary-compatible with proprietary `.screenstudio` files.
+Save overwrites the currently open package; use **File → Save Project As…** only when intentionally creating a copy. Saving is atomic — a crash or power loss mid-save cannot truncate a previously valid project. Open Studio Native deliberately does **not** silently autosave over your file: experimentation in an opened project must never destroy the last intentionally saved state. Instead the app tracks unsaved changes and confirms before closing/discarding, while interrupted recordings are protected separately by crash recovery (see §2). Packages are portable inside the app: media, backgrounds, LUTs and custom cursor artwork are copied into `media/` and re-resolved when the project is opened elsewhere. The format is open and documented in [project-format.md](project-format.md); it is not binary-compatible with proprietary `.screenstudio` files.
 
 ## 4. Timeline editing
 

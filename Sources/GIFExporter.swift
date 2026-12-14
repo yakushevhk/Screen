@@ -50,16 +50,20 @@ enum GIFExporter {
         let dither = quality == "studio" || quality == "high" ? "floyd_steinberg" : "bayer:bayer_scale=4"
         let loop = document.settings.exportGIFLoop ? "0" : "-1"
         let filter = "fps=\(fps),scale=\(width):\(height):flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=\(paletteStats)[p];[s1][p]paletteuse=dither=\(dither):diff_mode=rectangle"
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: ffmpeg)
-        process.arguments = ["-hide_banner", "-loglevel", "error", "-y", "-i", temporary.path, "-filter_complex", filter, "-loop", loop, output.path]
-        let stderr = Pipe()
-        process.standardError = stderr
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, FileManager.default.fileExists(atPath: output.path) else {
-            let message = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "FFmpeg GIF encoding failed."
-            throw StudioError.exportFailed(message.trimmingCharacters(in: .whitespacesAndNewlines))
+        do {
+            try await CancellableProcessRunner.run(
+                executable: ffmpeg,
+                arguments: ["-hide_banner", "-loglevel", "error", "-y", "-i", temporary.path, "-filter_complex", filter, "-loop", loop, output.path],
+                failure: "FFmpeg GIF encoding failed."
+            )
+        } catch {
+            if error is CancellationError {
+                try? FileManager.default.removeItem(at: output)
+            }
+            throw error
+        }
+        guard FileManager.default.fileExists(atPath: output.path) else {
+            throw StudioError.exportFailed("FFmpeg GIF encoding did not create an output file.")
         }
         progress(1)
     }
@@ -74,9 +78,10 @@ enum GIFExporter {
         let pipe = Pipe()
         process.standardOutput = pipe
         try? process.run()
+        let outputData = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { return nil }
-        let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let text = String(data: outputData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let parts = text.split(separator: "x").compactMap { Double($0) }
         guard parts.count == 2, parts[0] > 0, parts[1] > 0 else { return nil }
         return CGSize(width: parts[0], height: parts[1])

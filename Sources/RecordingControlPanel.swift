@@ -575,6 +575,22 @@ struct RecordingControlView: View {
                 ControlButton(icon: "trash", help: "Clear capture drawings", action: state.clearRecordingDrawings)
                     .disabled(state.recordingCountdownRemaining > 0)
             }
+            if !state.recordingInputWarnings.isEmpty {
+                // The editor window (and its status line) is hidden during
+                // capture, so device/permission warnings must live in the HUD
+                // or the user would never learn their mic/camera is silent.
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.yellow)
+                    Text(state.recordingInputWarnings.joined(separator: " "))
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(2)
+                        .frame(maxWidth: 320, alignment: .leading)
+                }
+                .transition(.opacity)
+            }
             if !notes.isEmpty {
                 TeleprompterText(text: notes, startedAt: state.recordingStartedAt)
                     .transition(.opacity.combined(with: .move(edge: .top)))

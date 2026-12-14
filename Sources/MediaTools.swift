@@ -25,8 +25,9 @@ enum MediaTools {
         process.standardError = FileHandle.nullDevice
         do {
             try process.run()
+            let outputData = pipe.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
-            let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            let text = String(data: outputData, encoding: .utf8) ?? ""
             return max(0, text.split(whereSeparator: \.isNewline).count)
         } catch {
             return 0
@@ -87,10 +88,13 @@ enum MediaTools {
         let stderr = Pipe()
         process.standardError = stderr
         try process.run()
+        // Keep the encoder's stderr pipe drained during long mastering passes;
+        // otherwise a verbose FFmpeg diagnostic stream can deadlock the export.
+        let stderrData = stderr.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0, FileManager.default.fileExists(atPath: temporary.path) else {
             try? FileManager.default.moveItem(at: backup, to: url)
-            let message = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "FFmpeg audio enhancement failed."
+            let message = String(data: stderrData, encoding: .utf8) ?? "FFmpeg audio enhancement failed."
             throw StudioError.exportFailed(message.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         try FileManager.default.moveItem(at: temporary, to: url)

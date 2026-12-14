@@ -823,6 +823,15 @@ def main():
         except subprocess.TimeoutExpired:
             share_server.kill()
 
+    if os.environ.get("OPENSTUDIO_SMOKE_KEEP_WORKDIR") == "1":
+        print(f"smoke workdir preserved at {work}")
+    else:
+        # Successful smoke media is reproducible and can be hundreds of
+        # megabytes. Clean it by default so repeated CI/local verification does
+        # not fill the small disk of a development machine; failures still keep
+        # their workdir for diagnosis because this line is never reached.
+        shutil.rmtree(work, ignore_errors=True)
+
     print("SMOKE TEST PASSED")
 
 

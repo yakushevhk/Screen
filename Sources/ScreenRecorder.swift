@@ -33,6 +33,10 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
     private var lastMediaPresentationTimes: [ObjectIdentifier: CMTime] = [:]
     private var pushToTalkEnabled = false
     private var pushToTalkKeyCode: Double = 61
+    /// ScreenCaptureKit can terminate a stream independently of the user (for
+    /// example when the captured display/window disappears or privacy state
+    /// changes). Surface that failure instead of silently recording nothing.
+    var onStopWithError: (@Sendable (Error) -> Void)?
 
     private func systemUptime() -> CFTimeInterval {
         var info = mach_timebase_info_data_t()
@@ -132,8 +136,14 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
         let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
         let directory = movies.appendingPathComponent("OpenStudio Native", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Millisecond precision avoids collisions when a failed/canceled take is
+        // immediately restarted within the same wall-clock second.
         let url = directory.appendingPathComponent("Capture \(Self.timestamp()).mov")
         try? FileManager.default.removeItem(at: url)
+        if let capacity = (try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage),
+           capacity < 500 * 1024 * 1024 {
+            throw StudioError.recorderFailed("Not enough disk space to start recording. Keep at least 500 MB available.")
+        }
 
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)
@@ -273,6 +283,11 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
             let detail = writer.error.map { "\($0.localizedDescription) (\($0))" } ?? "The recording writer failed."
             throw StudioError.recorderFailed(detail)
         }
+        // Keep failed/partial outputs addressable for recovery, but clear the
+        // reference after a successful finalize so a later cancel cannot delete
+        // a recording the user has already imported.
+        self.outputURL = nil
+        self.currentOutputURL = nil
         return outputURL
     }
 
@@ -304,6 +319,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
+        onStopWithError?(error)
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
@@ -529,7 +545,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
 
     private static func timestamp() -> String {
         let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss.SSS"
         return formatter.string(from: Date())
     }
 }

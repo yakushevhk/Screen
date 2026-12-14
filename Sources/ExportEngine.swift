@@ -35,12 +35,14 @@ enum ExportEngine {
         format: StudioExportFormat = .mp4,
         progress: @escaping (Double) -> Void
     ) async throws {
+        try Task.checkCancellation()
         if format == .gif {
             try await GIFExporter.export(document: document, output: output, progress: progress)
             return
         }
 
         let studioComposition = try await CompositionEngine.compose(document: document)
+        try Task.checkCancellation()
         if format == .webm || format == .apng {
             try await exportFFmpegDelivery(document: document, composition: studioComposition, output: output, format: format, progress: progress)
             return
@@ -68,6 +70,7 @@ enum ExportEngine {
         guard !uniqueFormats.isEmpty else { return [] }
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
         let composition = try await CompositionEngine.compose(document: document)
+        try Task.checkCancellation()
         var outputs: [URL] = []
         let cleanBaseName = baseName.isEmpty ? "openstudio-export" : baseName
         let usesFFmpegDelivery = uniqueFormats.contains(.webm) || uniqueFormats.contains(.apng)
@@ -85,6 +88,7 @@ enum ExportEngine {
         let formatProgressSpan = usesFFmpegDelivery ? 0.66 / Double(uniqueFormats.count) : 1.0 / Double(uniqueFormats.count)
         let formatProgressOffset = usesFFmpegDelivery ? 0.34 : 0.0
         for (index, format) in uniqueFormats.enumerated() {
+            try Task.checkCancellation()
             let output = outputDirectory.appendingPathComponent("\(cleanBaseName)-\(format.rawValue).\(format.fileExtension)")
             let offset = formatProgressOffset + Double(index) * formatProgressSpan
             let span = formatProgressSpan
@@ -141,6 +145,10 @@ enum ExportEngine {
                 progress: progress
             )
         } catch {
+            if error is CancellationError {
+                try? FileManager.default.removeItem(at: output)
+                throw error
+            }
             debugLog("export: writer pipeline failed: \(error.localizedDescription); falling back")
             // AVAssetWriter exposes concrete bitrate/keyframe/hardware controls, but codec support
             // varies by machine. AVAssetExportSession remains the compatibility fallback.
@@ -250,7 +258,14 @@ enum ExportEngine {
             ]
         }
         progress(0.8)
-        try runFFmpeg(arguments, failure: "FFmpeg \(format.rawValue) export failed")
+        do {
+            try await CancellableProcessRunner.run(executable: ffmpeg, arguments: Array(arguments.dropFirst()), failure: "FFmpeg \(format.rawValue) export failed")
+        } catch {
+            if error is CancellationError {
+                try? FileManager.default.removeItem(at: output)
+            }
+            throw error
+        }
         guard FileManager.default.fileExists(atPath: output.path) else {
             throw StudioError.exportFailed("FFmpeg did not create the \(format.rawValue.uppercased()) output file.")
         }
@@ -296,30 +311,23 @@ enum ExportEngine {
             + commonInput
             + ["-map", "0:v:0", "-c:v", "libx264", "-preset", "slow", "-b:v", "\(rates.video)", "-pix_fmt", "yuv420p", "-r", "\(fps)", "-g", "\(keyframes)", "-pass", "1", "-passlogfile", passlog, "-an", "-f", "null", "/dev/null"]
         progress(0.62)
-        try runFFmpeg(firstPass, failure: "x264 analysis pass failed")
+        try await CancellableProcessRunner.run(executable: ffmpeg, arguments: Array(firstPass.dropFirst()), failure: "x264 analysis pass failed")
         let secondPass = [ffmpeg]
             + commonInput
             + ["-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "slow", "-b:v", "\(rates.video)", "-pass", "2", "-passlogfile", passlog, "-pix_fmt", "yuv420p", "-r", "\(fps)", "-g", "\(keyframes)", "-c:a", "aac", "-b:a", "\(rates.audio)", "-movflags", "+faststart", output.path]
         progress(0.72)
-        try runFFmpeg(secondPass, failure: "x264 encoding pass failed")
+        do {
+            try await CancellableProcessRunner.run(executable: ffmpeg, arguments: Array(secondPass.dropFirst()), failure: "x264 encoding pass failed")
+        } catch {
+            if error is CancellationError {
+                try? FileManager.default.removeItem(at: output)
+            }
+            throw error
+        }
         guard FileManager.default.fileExists(atPath: output.path) else {
             throw StudioError.exportFailed("Two-pass x264 export did not create an output file.")
         }
         progress(0.96)
-    }
-
-    private static func runFFmpeg(_ arguments: [String], failure: String) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: arguments[0])
-        process.arguments = Array(arguments.dropFirst())
-        let stderr = Pipe()
-        process.standardError = stderr
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            let message = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? failure
-            throw StudioError.exportFailed(message.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
     }
 
     private static func ffmpegPath() -> String? {
@@ -447,6 +455,11 @@ enum ExportEngine {
             try await group.waitForAll()
         }
         debugLog("export: pumps finished reader=\(reader.status.rawValue) writer=\(writer.status.rawValue)")
+        if Task.isCancelled {
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: output)
+            throw CancellationError()
+        }
         if reader.status == .failed {
             throw reader.error ?? StudioError.exportFailed("The export reader failed.")
         }
@@ -604,6 +617,10 @@ private final class SampleBufferPump: @unchecked Sendable {
             let state = ResumeState()
             input.requestMediaDataWhenReady(on: queue) {
                 while input.isReadyForMoreMediaData {
+                    if Task.isCancelled {
+                        state.resume(continuation, result: .failure(CancellationError()))
+                        return
+                    }
                     guard let sample = output.copyNextSampleBuffer() else {
                         input.markAsFinished()
                         state.resume(continuation, result: .success(()))

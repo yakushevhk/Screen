@@ -105,6 +105,8 @@ struct TopBar: View {
                 Text("\(Int(state.exportProgress * 100))%")
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)
+                Button("Cancel", action: state.cancelExport)
+                    .buttonStyle(StudioButtonStyle(compact: true))
             }
             Picker("Format", selection: $state.exportFormat) {
                 ForEach(StudioExportFormat.allCases, id: \.self) { format in

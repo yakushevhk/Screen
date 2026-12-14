@@ -80,7 +80,10 @@ enum ProjectStore {
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(packaged).write(to: packageURL.appendingPathComponent("project.json"))
+        // Project JSON is the recovery-critical index for the whole package.
+        // Atomic replacement prevents a crash/power loss during save from
+        // truncating an otherwise valid project.
+        try encoder.encode(packaged).write(to: packageURL.appendingPathComponent("project.json"), options: [.atomic])
         writePackageMetadata(document: packaged, packageURL: packageURL)
     }
 
@@ -97,11 +100,11 @@ enum ProjectStore {
             "interactionEventCount": document.interactionEvents.count
         ]
         if let data = try? JSONSerialization.data(withJSONObject: metadata, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: packageURL.appendingPathComponent("metadata.json"))
+            try? data.write(to: packageURL.appendingPathComponent("metadata.json"), options: [.atomic])
         }
         if !document.interactionEvents.isEmpty,
            let data = try? JSONEncoder().encode(document.interactionEvents) {
-            try? data.write(to: packageURL.appendingPathComponent("interactions.json"))
+            try? data.write(to: packageURL.appendingPathComponent("interactions.json"), options: [.atomic])
         }
         guard let relativeMedia = document.clips.first?.mediaPath ?? document.mediaPath else { return }
         let mediaURL = relativeMedia.hasPrefix("/") ? URL(fileURLWithPath: relativeMedia) : packageURL.appendingPathComponent(relativeMedia)

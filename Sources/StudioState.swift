@@ -112,6 +112,10 @@ final class StudioState: ObservableObject {
     private var overlapGestureBaselines: [UUID: [TimelineClip]] = [:]
     private var transitionDurationGestureBaseline: [TimelineClip]?
     @Published var recoverableRecordingURL: URL?
+    /// Non-fatal capture input problems (missing device, denied permission)
+    /// surfaced inside the floating recording HUD, because the editor window
+    /// — and therefore its status line — is usually hidden while recording.
+    @Published var recordingInputWarnings: [String] = []
     @Published var lastExportedURL: URL?
     @Published var localShareLink: String?
     @Published var shareServerURL: String = UserDefaults.standard.string(forKey: "shareServerURL") ?? ""
@@ -122,12 +126,15 @@ final class StudioState: ObservableObject {
     @Published var recentProjectPaths: [String] = []
     @Published var customPresetNames: [String] = []
     @Published var exportProgress: Double = 0
+    private var exportTask: Task<Void, Never>?
     @Published var statusMessage = "Import a recording or capture your screen."
     @Published var lastError: String?
 
     private let recorder = ScreenRecorder()
     private let interactionRecorder = InteractionRecorder()
     private var cancelRecordingPreparation = false
+    private var isStoppingRecording = false
+    private var recordingSessionToken = 0
     private let voiceoverRecorder = VoiceoverRecorder()
     private var timeObserver: Any?
     private var compositionGeneration = 0
@@ -144,6 +151,7 @@ final class StudioState: ObservableObject {
         customPresetNames = ((try? PresetStore.load()) ?? [:]).keys.sorted()
         refreshShareDestinations()
         detectRecoverableRecording()
+        cleanStaleTemporaryMedia()
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main) { [weak self] time in
             Task { @MainActor in
                 self?.currentTime = time.seconds.isFinite ? time.seconds : 0
@@ -158,6 +166,23 @@ final class StudioState: ObservableObject {
             Task { @MainActor in _ = self.handleRecordingHotkey(event) }
         }
         refreshRecordingInputs()
+    }
+
+    private func cleanStaleTemporaryMedia() {
+        // Crash/interrupted exports can leave large generated click tracks and
+        // ProRes delivery masters in NSTemporaryDirectory. They are safe to
+        // reclaim once old: a running editor may still reference a fresh file,
+        // while no composition from a previous launch can survive process exit.
+        let temporary = FileManager.default.temporaryDirectory
+        let prefixes = ["openstudio-clicks-", "openstudio-delivery-", "openstudio-delivery-master-", "openstudio-batch-", "openstudio-x264-"]
+        let cutoff = Date().addingTimeInterval(-6 * 60 * 60)
+        guard let children = try? FileManager.default.contentsOfDirectory(at: temporary, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else { return }
+        for child in children where prefixes.contains(where: { child.lastPathComponent.hasPrefix($0) }) {
+            let modified = (try? child.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            if modified < cutoff {
+                try? FileManager.default.removeItem(at: child)
+            }
+        }
     }
 
     deinit {
@@ -828,6 +853,23 @@ final class StudioState: ObservableObject {
         }
     }
 
+    private func captureDevicePermissionWarning(mediaType: AVMediaType, label: String, hasDevice: Bool) async -> String? {
+        guard hasDevice else { return "\(label) device was not found; recording continues without it." }
+        switch AVCaptureDevice.authorizationStatus(for: mediaType) {
+        case .authorized:
+            return nil
+        case .notDetermined:
+            // Ask before countdown/capture so the privacy modal itself is never
+            // captured and the user makes an explicit trust decision up front.
+            let granted = await AVCaptureDevice.requestAccess(for: mediaType)
+            return granted ? nil : "\(label) permission was denied; recording continues without it."
+        case .denied, .restricted:
+            return "\(label) permission is denied; recording continues without it."
+        @unknown default:
+            return "\(label) permission is unavailable; recording continues without it."
+        }
+    }
+
     func toggleRecording() {
         Task {
             if isPreparingRecording {
@@ -835,6 +877,8 @@ final class StudioState: ObservableObject {
                 return
             }
             if isRecording {
+                guard !isStoppingRecording else { return }
+                isStoppingRecording = true
                 do {
                     let interactionStartTime = interactionRecorder.startTimestamp
                     let url = try await recorder.stop()
@@ -850,6 +894,7 @@ final class StudioState: ObservableObject {
                     isRecording = false
                     isRecordingPaused = false
                     recordingStartedAt = nil
+                    recordingInputWarnings = []
                     recordingCountdownRemaining = 0
                     stopRecordingDrawing()
                     RecordingControlPanelController.shared.hide()
@@ -857,12 +902,20 @@ final class StudioState: ObservableObject {
                     clearRecoveryMetadata()
                     statusMessage = "Recording captured."
                     showQuickExport = true
+                    isStoppingRecording = false
                     loadMedia(url, recordedInteractionEvents: normalizeRecordedInteractions(recordedEvents))
                 } catch {
+                    isStoppingRecording = false
                     isRecording = false
                     stopRecordingDrawing()
                     RecordingControlPanelController.shared.hide()
                     setDockHiddenDuringRecording(false)
+                    if let partialURL = recorder.currentOutputURL,
+                       FileManager.default.fileExists(atPath: partialURL.path),
+                       ((try? FileManager.default.attributesOfItem(atPath: partialURL.path)[.size] as? NSNumber)?.int64Value ?? 0) > 1024 {
+                        recoverableRecordingURL = partialURL
+                        statusMessage = "Recording writer failed; a partial capture is available for recovery."
+                    }
                     lastError = error.localizedDescription
                 }
             } else {
@@ -877,6 +930,16 @@ final class StudioState: ObservableObject {
                     }
                     isPreparingRecording = true
                     cancelRecordingPreparation = false
+                    var inputWarnings: [String] = []
+                    if let warning = await captureDevicePermissionWarning(mediaType: .audio, label: "Microphone", hasDevice: !availableMicrophones.isEmpty) {
+                        inputWarnings.append(warning)
+                    }
+                    if settings.cameraEnabled,
+                       let warning = await captureDevicePermissionWarning(mediaType: .video, label: "Camera", hasDevice: !availableCameras.isEmpty) {
+                        inputWarnings.append(warning)
+                    }
+                    let inputWarningSuffix = inputWarnings.isEmpty ? "" : " " + inputWarnings.joined(separator: " ")
+                    recordingInputWarnings = inputWarnings
                     if settings.recordingControlsShown || (settings.speakerNotesShown && !settings.speakerNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
                         RecordingControlPanelController.shared.show(state: self, hideEditor: settings.hideAppWhileRecording)
                     } else if settings.hideAppWhileRecording {
@@ -905,6 +968,13 @@ final class StudioState: ObservableObject {
                     let semanticCaptureAvailable = semanticCaptureRequested && AccessibilityElementInspector.isTrusted(prompt: false)
                     let interactionCaptureStarted = interactionRecorder.start(captureSemanticUIElements: semanticCaptureAvailable)
                     try? await Task.sleep(nanoseconds: 150_000_000)
+                    recorder.onStopWithError = { [weak self] error in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.isRecording else { return }
+                            self.statusMessage = "Screen capture stopped unexpectedly. Press Stop to keep the recovered partial recording."
+                            self.lastError = error.localizedDescription
+                        }
+                    }
                     do {
                         try await recorder.start(
                             recordMicrophone: settings.microphoneEnabled,
@@ -933,23 +1003,30 @@ final class StudioState: ObservableObject {
                     if let recordingURL = recorder.currentOutputURL {
                         writeRecoveryMetadata(for: recordingURL)
                     }
+                    recordingSessionToken += 1
+                    let sessionToken = recordingSessionToken
                     isRecording = true
                     isRecordingPaused = false
                     recordingStartedAt = Date()
-                    setDockHiddenDuringRecording(true)
+                    // Dock visibility follows the explicit Hide editor setting:
+                    // users who intentionally keep the editor in the recording
+                    // also keep normal Dock/Cmd-Tab access to it.
+                    setDockHiddenDuringRecording(settings.hideAppWhileRecording)
+                    let baseRecordingStatus: String
                     if interactionCaptureStarted && semanticCaptureAvailable {
-                        statusMessage = "Recording screen, interactions and accessibility UI metadata…"
+                        baseRecordingStatus = "Recording screen, interactions and accessibility UI metadata…"
                     } else if interactionCaptureStarted && semanticCaptureRequested {
-                        statusMessage = "Recording screen and interactions… Accessibility permission is needed for semantic UI metadata."
+                        baseRecordingStatus = "Recording screen and interactions… Accessibility permission is needed for semantic UI metadata."
                     } else {
-                        statusMessage = interactionCaptureStarted ? "Recording screen and interactions…" : "Recording screen… Input Monitoring permission is needed for cursor/keyboard events."
+                        baseRecordingStatus = interactionCaptureStarted ? "Recording screen and interactions…" : "Recording screen… Input Monitoring permission is needed for cursor/keyboard events."
                     }
+                    statusMessage = baseRecordingStatus + inputWarningSuffix
                     if settings.recordingDurationLimit > 0.5 {
                         let limit = settings.recordingDurationLimit
                         Task { [weak self] in
                             try? await Task.sleep(nanoseconds: UInt64(limit * 1_000_000_000))
                             await MainActor.run {
-                                guard let self, self.isRecording else { return }
+                                guard let self, self.isRecording, self.recordingSessionToken == sessionToken else { return }
                                 self.statusMessage = "Timed recording finished."
                                 self.toggleRecording()
                             }
@@ -1002,7 +1079,8 @@ final class StudioState: ObservableObject {
               let data = try? Data(contentsOf: recoveryMetadataURL),
               let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let path = payload["path"] as? String,
-              FileManager.default.fileExists(atPath: path) else { return }
+              FileManager.default.fileExists(atPath: path),
+              ((try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value ?? 0) > 1024 else { return }
         recoverableRecordingURL = URL(fileURLWithPath: path)
     }
 
@@ -1015,6 +1093,7 @@ final class StudioState: ObservableObject {
             isRecording = false
             isRecordingPaused = false
             recordingStartedAt = nil
+            recordingInputWarnings = []
             stopRecordingDrawing()
             RecordingControlPanelController.shared.hide()
             setDockHiddenDuringRecording(false)
@@ -1031,6 +1110,7 @@ final class StudioState: ObservableObject {
             isRecording = false
             isRecordingPaused = false
             recordingStartedAt = nil
+            recordingInputWarnings = []
             stopRecordingDrawing()
             RecordingControlPanelController.shared.hide()
             setDockHiddenDuringRecording(false)
@@ -2559,7 +2639,7 @@ final class StudioState: ObservableObject {
         let exportStarted = Date()
         let document = currentDocument()
         let baseName = projectURL?.deletingPathExtension().lastPathComponent ?? mediaURL?.deletingPathExtension().lastPathComponent ?? "openstudio"
-        Task {
+        exportTask = Task {
             do {
                 let outputs = try await ExportEngine.exportBatch(
                     document: document,
@@ -2570,6 +2650,7 @@ final class StudioState: ObservableObject {
                     Task { @MainActor in self?.exportProgress = progress }
                 }
                 await MainActor.run {
+                    exportTask = nil
                     isExporting = false
                     lastExportedURL = outputs.first
                     let elapsed = max(0.01, Date().timeIntervalSince(exportStarted))
@@ -2580,11 +2661,22 @@ final class StudioState: ObservableObject {
                 }
             } catch {
                 await MainActor.run {
+                    exportTask = nil
                     isExporting = false
-                    lastError = error.localizedDescription
+                    if error is CancellationError {
+                        statusMessage = "Batch export canceled."
+                    } else {
+                        lastError = error.localizedDescription
+                    }
                 }
             }
         }
+    }
+
+    func cancelExport() {
+        guard isExporting else { return }
+        exportTask?.cancel()
+        statusMessage = "Canceling export…"
     }
 
     func export() {
@@ -2607,12 +2699,13 @@ final class StudioState: ObservableObject {
         let exportStarted = Date()
         let document = currentDocument()
         let format = exportFormat
-        Task {
+        exportTask = Task {
             do {
                 try await ExportEngine.export(document: document, output: output, format: format) { [weak self] progress in
                     Task { @MainActor in self?.exportProgress = progress }
                 }
                 await MainActor.run {
+                    exportTask = nil
                     isExporting = false
                     lastExportedURL = output
                     showQuickExport = false
@@ -2623,8 +2716,14 @@ final class StudioState: ObservableObject {
                 }
             } catch {
                 await MainActor.run {
+                    exportTask = nil
                     isExporting = false
-                    lastError = error.localizedDescription
+                    if error is CancellationError {
+                        try? FileManager.default.removeItem(at: output)
+                        statusMessage = "Export canceled."
+                    } else {
+                        lastError = error.localizedDescription
+                    }
                 }
             }
         }

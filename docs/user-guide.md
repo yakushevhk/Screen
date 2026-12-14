@@ -38,6 +38,16 @@ This metadata is additive and backward compatible. If Accessibility permission i
 - **Pause/resume**: pause for setup or private actions, then continue into the same timeline.
 - **Marker**: drop markers while recording; export writes them as a portable `.chapters.txt` sidecar.
 
+### Recording reliability and recovery
+
+Recording startup performs several safety checks so a long take does not fail silently:
+
+- Microphone/camera permission is requested **before** the countdown, so the privacy modal never contaminates the recording. If permission is denied or no device exists, recording continues without that input and the floating control panel shows an explicit yellow warning row — this warning lives in the floating HUD because the editor window (and its status line) is usually hidden during capture.
+- If the target volume has under 500 MB free, recording refuses to start with a clear error instead of dying mid-take.
+- Capture files use millisecond timestamps, so a failed or canceled take restarted within the same second never collides with the previous file.
+- If ScreenCaptureKit stops the stream on its own (for example when a captured window disappears), the app surfaces the error and tells you to press Stop to keep the partial capture.
+- Recordings are written as fragmented `.mov` files. If the app crashes or the Mac loses power, the next launch detects the interrupted capture and offers **Recover interrupted recording** in the Recording inspector. Tiny truncated files (≤1 KB) are ignored because they contain no usable media.
+
 Best practice: record a 5–10 second test first, import it, export one frame, and only then record the final take. This catches permission and source-selection problems before a long capture.
 
 ## 3. Importing and project packages
@@ -260,6 +270,10 @@ The Export inspector exposes concrete output parameters:
 - chapter sidecar generation
 
 Use the estimate row before export: it shows actual composed dimensions and approximate output size. Manual bitrate zero means the encoder uses the quality-based automatic bitrate model. Choose **x264 two-pass** for final H.264 delivery when compression efficiency matters more than speed; it renders a ProRes intermediate once and then runs FFmpeg/libx264 analysis + encode passes. Use hardware encoding for rapid iteration.
+
+### Cancelling an export
+
+While an export runs, the top bar shows live progress and a **Cancel** button. Cancellation is cooperative and thorough: the AVAssetWriter pipeline stops feeding samples, external FFmpeg passes (WebM, APNG, GIF and both x264 passes) are terminated rather than left running in the background, and the partial output file is removed. Cancellation is fastest on longer jobs — short exports may complete before the click registers, which is expected for a cooperative cancel. Batch export stops at the current file and does not start the remaining formats.
 
 ### Chapter sidecars
 

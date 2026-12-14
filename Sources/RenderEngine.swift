@@ -1199,7 +1199,10 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
 
     private func activeShortcut(at time: Double, shortcuts: [ShortcutOverlay], events: [InteractionEvent], clips: [TimelineClip]) -> String? {
         if let overlay = shortcuts.filter({ time >= $0.start && time <= $0.end }).sorted(by: { $0.start < $1.start }).last {
-            return overlay.keys
+            // Whitespace-only key strings render as a meaningless empty pill;
+            // treat them as absent rather than drawing chrome with no content.
+            let trimmed = overlay.keys.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : overlay.keys
         }
         let playbackEvents = events.compactMap { event -> InteractionEvent? in
             guard let playbackTime = TimelineMapper.playbackTime(forSourceTime: event.time, in: clips) else { return nil }

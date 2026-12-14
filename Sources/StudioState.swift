@@ -157,6 +157,15 @@ final class StudioState: ObservableObject {
                 self?.currentTime = time.seconds.isFinite ? time.seconds : 0
             }
         }
+        // AVPlayer does not rate-reset at end of playback, so without this the
+        // transport button keeps showing the playing state and the next toggle
+        // goes the wrong direction.
+        NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
+            Task { @MainActor in
+                guard let self, let item = note.object as? AVPlayerItem, item === self.player.currentItem else { return }
+                self.isPlaying = false
+            }
+        }
         localHotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.handleRecordingHotkey(event) || self.handleEditingHotkey(event) else { return event }
             return nil
@@ -650,6 +659,12 @@ final class StudioState: ObservableObject {
             duration = 0
             return
         }
+        // Replacing the player item always stops the transport. Async analysis
+        // (automatic zooms, waveform, telemetry) can finish while the user is
+        // simply watching playback, so without remembering the transport state
+        // a background refresh silently freezes playback mid-watch while the UI
+        // still shows the playing state.
+        let wasPlaying = isPlaying
         analyzeWaveformIfNeeded()
         compositionGeneration += 1
         let generation = compositionGeneration
@@ -691,6 +706,10 @@ final class StudioState: ObservableObject {
                     compositionNaturalVideoSize = composition.naturalVideoSize
                     if rememberedTime > 0 {
                         seek(targetTime)
+                    }
+                    if wasPlaying {
+                        player.play()
+                        isPlaying = true
                     }
                     clearCompositionFreezeFrameWhenReady(item, generation: generation)
                 }
@@ -1380,7 +1399,10 @@ final class StudioState: ObservableObject {
     func addShortcutOverlay() {
         guard canEdit else { return }
         checkpoint()
-        shortcuts.append(ShortcutOverlay(start: currentTime, end: min(duration, currentTime + 1.2), keys: "⌘ K"))
+        // Clamp the start so the overlay never becomes a zero-duration segment
+        // when the playhead sits at (or beyond) the end of the timeline.
+        let start = min(max(0, currentTime), max(0, duration - 1.2))
+        shortcuts.append(ShortcutOverlay(start: start, end: min(duration, start + 1.2), keys: "⌘ K"))
         statusMessage = "Keyboard overlay added."
         refreshComposition()
     }
@@ -1406,6 +1428,11 @@ final class StudioState: ObservableObject {
         let start = min(max(currentTime, 0), max(duration - 0.2, 0))
         captions.append(CaptionSegment(start: start, end: min(start + 3, duration), text: "New caption"))
         captions.sort { $0.start < $1.start }
+        // Manually adding a caption is unambiguous intent to see captions;
+        // silently keeping the master toggle off makes the add look broken.
+        if !settings.captionsEnabled {
+            settings.captionsEnabled = true
+        }
         refreshComposition()
     }
 
@@ -1810,6 +1837,19 @@ final class StudioState: ObservableObject {
         titleCards.append(card)
         titleCards.sort { $0.start < $1.start }
         statusMessage = "Title card added."
+    }
+
+    func setTitleCardTemplate(_ id: UUID, _ template: TitleCardTemplate) {
+        guard let index = titleCards.firstIndex(where: { $0.id == id }) else { return }
+        let defaults: [(x: Double, y: Double)] = [(0.28, 0.78), (0.5, 0.5), (0.5, 0.72)]
+        let current = (titleCards[index].x, titleCards[index].y)
+        titleCards[index].template = template
+        // Only reposition when the card still sits on a template default; a
+        // user-dragged/custom position must survive template switching.
+        if defaults.contains(where: { abs($0.x - current.0) < 0.001 && abs($0.y - current.1) < 0.001 }) {
+            titleCards[index].x = template == .lowerThird ? 0.28 : 0.5
+            titleCards[index].y = template == .lowerThird ? 0.78 : 0.5
+        }
     }
 
     func removeTitleCard(_ id: UUID) {

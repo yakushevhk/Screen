@@ -254,6 +254,29 @@ struct RailButton: View {
     }
 }
 
+/// AVPlayerView wrapper with native chrome disabled: the app provides its own
+/// transport row, and the overlapping built-in overlay otherwise duplicates it
+/// and swallows clicks aimed at the small custom play button.
+struct PlayerView: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .none
+        view.showsFrameSteppingButtons = false
+        view.showsFullScreenToggleButton = false
+        view.showsSharingServiceButton = false
+        view.player = player
+        return view
+    }
+
+    func updateNSView(_ nsView: AVPlayerView, context: Context) {
+        if nsView.player !== player {
+            nsView.player = player
+        }
+    }
+}
+
 struct PreviewCanvas: View {
     @EnvironmentObject private var state: StudioState
 
@@ -261,7 +284,7 @@ struct PreviewCanvas: View {
         ZStack {
             RadialGradient(colors: [accent.opacity(0.15), .clear], center: .center, startRadius: 20, endRadius: 520)
             if state.canEdit {
-                VideoPlayer(player: state.player)
+                PlayerView(player: state.player)
                     .overlay {
                         if let freezeFrame = state.compositionFreezeFrame {
                             ZStack {
@@ -533,7 +556,6 @@ struct TimelineTracks: View {
                     ClipBlock(clip: range.clip, width: laneWidth(for: range.end - range.start), selected: state.selectedClipID == range.clip.id)
                         .offset(x: xPosition(range.start))
                         .zIndex(range.clip.id == state.selectedClipID ? 2 : 1)
-                        .onTapGesture { state.selectClip(range.clip.id) }
                 }
             }
             .padding(.horizontal, 6)
@@ -754,6 +776,16 @@ struct ClipBlock: View {
                 Divider()
                 Button("Delete Clip", role: .destructive) { state.deleteClip(clip.id) }
                     .disabled(state.clips.count <= 1)
+            }
+            // A plain click both selects the clip and positions the playhead at
+            // the clicked time — the standard non-linear-editing behavior users
+            // expect. Reorder drags still win because they require real movement.
+            .onTapGesture {
+                state.selectClip(clip.id)
+                if let range = TimelineMapper.ranges(for: state.clips).first(where: { $0.clip.id == clip.id }) {
+                    let length = max(0.01, range.end - range.start)
+                    state.seek(range.start + Double(hoverFraction) * length)
+                }
             }
             // Scrubbing is attached only to the timeline background, not the
             // container, so a normal gesture here can own clip-body drags while
@@ -1713,7 +1745,10 @@ struct TitleCardInspector: View {
                         InspectorItemHeader(icon: "rectangle.and.text.magnifyingglass", color: orange, title: "\(formatTime(card.start)) – \(formatTime(card.end))") {
                             state.removeTitleCard(card.id)
                         }
-                        Picker("Template", selection: $card.template) {
+                        Picker("Template", selection: Binding(
+                            get: { card.template },
+                            set: { state.setTitleCardTemplate(card.id, $0) }
+                        )) {
                             ForEach(TitleCardTemplate.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
                         TextField("Title", text: $card.title)

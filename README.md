@@ -85,6 +85,12 @@ Twelve coordinated original looks combine background, canvas, device chrome/moti
 
 Clip-edge trimming snaps to meaningful timeline alignment points — playhead, zoom boundaries and capture markers — with a visible yellow halo. The snap threshold is pixel-scaled rather than time-fixed, so it stays useful across short and long timelines.
 
+### Timeline magnification
+
+![Timeline magnification on real footage](assets/screenshots/timeline-magnification.png)
+
+The timeline header carries a compact `1.0×–8.0×` magnification control plus `⌘+` / `⌘-` shortcuts. Long projects scroll horizontally instead of compressing every clip into the window; scrubbing, trimming, reordering, snap guides and insertion feedback retain the same magnified coordinate mapping, and a trailing runway keeps the final trim edge reachable at the scroll end.
+
 ### Direct timeline reordering
 
 ![Direct clip drag reordering](assets/screenshots/timeline-drag-reorder.png)

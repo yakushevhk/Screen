@@ -413,7 +413,17 @@ struct TimelineView: View {
         VStack(alignment: .leading, spacing: 10) {
             TimelineHeader()
             GeometryReader { geometry in
-                TimelineTracks(width: geometry.size.width)
+                let endPadding: CGFloat = state.timelineMagnification > 1.01 ? 32 : 0
+                let trackWidth = max(geometry.size.width, geometry.size.width * CGFloat(state.timelineMagnification))
+                ScrollView(.horizontal, showsIndicators: true) {
+                    TimelineTracks(width: trackWidth)
+                        .frame(width: trackWidth, height: 116)
+                        // Reserve a small trailing runway while magnified so the
+                        // final clip edge and its invisible trim zone are never
+                        // flush with the clipped viewport edge.
+                        .padding(.trailing, endPadding)
+                }
+                .frame(width: geometry.size.width, height: 116)
             }
             .frame(height: 116)
         }
@@ -435,7 +445,32 @@ struct TimelineHeader: View {
             Button("Undo", action: state.undo).buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canUndo)
             Button("Redo", action: state.redo).buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canRedo)
             Button("Split", action: state.splitClipAtPlayhead).buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
-            Button("Zoom", action: state.addZoom).buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+            Button("Add zoom", action: state.addZoom).buttonStyle(StudioButtonStyle(compact: true)).disabled(!state.canEdit)
+            HStack(spacing: 3) {
+                Button {
+                    state.adjustTimelineMagnification(multiplying: 1 / 1.35)
+                } label: { Image(systemName: "minus.magnifyingglass") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Zoom timeline out")
+                Text(String(format: "%.1f×", state.timelineMagnification))
+                    .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, alignment: .trailing)
+                Slider(value: Binding(
+                    get: { state.timelineMagnification },
+                    set: { state.timelineMagnification = max(1, min(8, $0)) }
+                ), in: 1...8)
+                    .frame(width: 48)
+                    .controlSize(.mini)
+                    .help("Timeline magnification")
+                Button {
+                    state.adjustTimelineMagnification(multiplying: 1.35)
+                } label: { Image(systemName: "plus.magnifyingglass") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Zoom timeline in")
+            }
         }
     }
 }

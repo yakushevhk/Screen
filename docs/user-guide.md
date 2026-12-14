@@ -54,6 +54,10 @@ Save overwrites the currently open package; use **File → Save Project As…** 
 
 ## 4. Timeline editing
 
+![Timeline magnification on open Big Buck Bunny footage](../assets/screenshots/timeline-magnification.png)
+
+Use the timeline magnification slider/buttons or `⌘+` / `⌘-` to zoom editing coordinates from `1.0×` to `8.0×`; long projects scroll horizontally rather than becoming illegibly compressed. Scrubbing, trim handles, drag-reorder and guides all use the magnified mapping. While magnified, extra trailing runway keeps the final edge reachable instead of clipping it against the viewport.
+
 Drag the left/right edge of a clip to trim it. Edges snap within a small spatial threshold to the playhead, zoom boundaries and capture markers; a yellow alignment guide appears while the snap is active. Drag farther to move past the snap zone.
 
 The timeline is clip-based rather than destructive.

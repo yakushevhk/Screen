@@ -79,6 +79,10 @@ final class StudioState: ObservableObject {
     /// Transient direct-manipulation feedback for clip drag reordering. This
     /// is not project data and is never checkpointed or persisted.
     @Published var clipReorderIndicatorTime: Double?
+    /// View-only timeline magnification. It is intentionally editor chrome
+    /// rather than project data: changing it must never dirty or checkpoint a
+    /// project, but it persists for the lifetime of the editing session.
+    @Published var timelineMagnification: Double = 1
     @Published var canUndo = false
     @Published var canRedo = false
     private var overlapGestureBaselines: [UUID: [TimelineClip]] = [:]
@@ -174,7 +178,10 @@ final class StudioState: ObservableObject {
             seek(min(duration, currentTime + (modifiers.contains(.shift) ? 1 : 1.0 / 30.0)))
             return true
         }
-        if event.keyCode == 1, modifiers == [.command] {
+        // Key code 11 is B. Keep the fallback editor shortcut aligned with
+        // the menu command; intercepting Cmd+S here would split the clip and
+        // swallow the standard Save shortcut before the menu can handle it.
+        if event.keyCode == 11, modifiers == [.command] {
             splitClipAtPlayhead()
             return true
         }
@@ -1348,6 +1355,10 @@ final class StudioState: ObservableObject {
 
     func clearSnappingGuide() {
         snappingGuideTime = nil
+    }
+
+    func adjustTimelineMagnification(multiplying factor: Double) {
+        timelineMagnification = max(1, min(8, timelineMagnification * factor))
     }
 
     func reorderInsertionIndex(for clipID: UUID, proposedCenter: Double) -> Int? {

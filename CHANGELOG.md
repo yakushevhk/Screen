@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Timeline magnification: view-only `1.0×–8.0×` controls, `⌘+`/`⌘-` shortcuts, horizontal scrolling for long projects, consistent magnified scrub/trim/reorder coordinates and trailing runway so final trim edges remain reachable
+- Editing hotkey correctness: fallback split handling now uses `⌘B` like the menu, fixing a regression where `⌘S` could split instead of saving
 - Direct timeline drag-reordering: clip bodies follow horizontal drags with an accent insertion guide, one-undo gesture checkpointing and no accidental playhead scrubbing; timeline scrubbing is isolated to empty background, trim hit targets use comfortable invisible zones, playback-timed overlays remap with their source scene (including boundary-aligned endpoints) and MCP `clip_move` smoke coverage validates order reversal/restoration
 - Per-boundary transition polish: Clip inspector and MCP can override each edge with cut/dip/flash/blur/crossfade plus an independent duration, reset back to project inheritance, preserve custom values through unrelated edits and keep project-wide transition changes as intentional batch normalization
 - True overlapping crossfade transitions: structural per-boundary `overlapAfter` timeline semantics, reusable parallel video/audio lanes, linear two-source video dissolves, equal-power audio crossfades, overlap-aware playback/export duration, ripple remapping of playback-timed overlays, undo/redo coverage and preservation of existing cut/dip/flash/blur boundary effects

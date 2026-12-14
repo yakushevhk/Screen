@@ -34,7 +34,7 @@ stock-backgrounds ok (6 procedural styles rendered distinct frames)
 visual-presets ok (6 coordinated original looks rendered distinctly)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 2.5s render, 1280x720 h264)
+export ok (3.00s media, 2.0s render, 1280x720 h264)
 audio-ducking/automation ok (voiceover activity lowered music, keyframes persisted/rendered)
 audio-mastering ok (loudness raised measured program level, noise-reduction chain accepted)
 chapter-sidecar ok
@@ -88,6 +88,8 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Release-candidate regression | launch/open, inspector navigation, timeline split/undo/redo, automatic zoom, cursor/canvas/annotation/mask/export/share controls, save/reopen, real MP4 export and short capture manually verified; Save overwrite and automatic-zoom preservation defects found then fixed/retested |
 | Timeline snapping | trim-edge snapping to zoom boundaries/playhead, escape behavior, release clearing and undo manually verified; initial hidden-guide visual defect fixed and halo retested |
 | Direct timeline drag reordering | real Big Buck Bunny three-clip project manually verified: body drag follows clip with insertion guide, drop reordered `04-07 | 11-14 | 23-28` to `11-14 | 04-07 | 23-28`, undo/redo restored/reapplied order, no scrub during clip drags, empty-background scrub still works, center drags reorder while 24px near-edge hit zones trim; exact left/right trim mutations verified after fixing the parent-scrub and child-priority gesture conflicts; playback-timed overlays are source-scene-remapped across reorder in smoke and manual UI, including exact boundary case zoom 0–2.5 → 3.0–5.5 after moving a 2.5s clip behind a 3.0s clip |
+| Timeline magnification | real Big Buck Bunny three-clip project manually verified: header fits with numeric `1.0×` readout, `⌘+`/`⌘-` step exactly through 1.35× factors (four steps to `3.3×` and back), horizontal scrolling preserves magnified scale (30px end-edge drag trimmed 0.2366s at ≈126.8px/s versus ≈126.5px/s theoretical), trailing runway exposes the final 24px trim zone, magnified body reorder still aligns and layout fully recovers at `1.0×` |
+| Editing hotkeys | `⌘S` regression found during magnification QA was fixed by aligning the fallback split shortcut to key code `B`; manually retested on real footage so `⌘S` saves without splitting, `⌘B` splits exactly once at the playhead, saved JSON persists the exact 2.0s boundary, and magnification shortcuts continue to work |
 | Visual presets | all 12 picker entries manually inspected; Paper Docs/Neon Launch/Orbit Launch applied and reset behavior verified; smoke captures six new coordinated preset frames distinctly |
 | Visual click effects/live settings | nine picker entries manually inspected; Burst/Square/halo color now update already-open previews after the centralized settings invalidation fix; smoke renders all nine styles distinctly over controlled telemetry |
 | 0.5.0 release-candidate regression | launch/import, inspector navigation, timeline split/undo/redo/trim, preset apply/reset, title-card editing, audio persistence, save overwrite/reopen, automatic zoom and real MP4 export manually verified; stale deleted-title preview defect found then fixed/retested |

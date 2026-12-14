@@ -85,6 +85,12 @@ Twelve coordinated original looks combine background, canvas, device chrome/moti
 
 Clip-edge trimming snaps to meaningful timeline alignment points — playhead, zoom boundaries and capture markers — with a visible yellow halo. The snap threshold is pixel-scaled rather than time-fixed, so it stays useful across short and long timelines.
 
+### Direct timeline reordering
+
+![Direct clip drag reordering](assets/screenshots/timeline-drag-reorder.png)
+
+Clip bodies can be dragged directly into a new order: the dragged clip follows the pointer, an accent insertion guide marks the target boundary, playback scrubbing remains confined to empty timeline background, widened edge strips continue to trim rather than reorder, and playback-timed overlays remain attached to their source scene. The complete drag is checkpointed as one undoable edit.
+
 ### Audio mastering
 
 ![Audio mastering controls](assets/screenshots/audio-mastering-controls.png)
@@ -103,11 +109,11 @@ Title cards are editable timeline segments rather than flattened video. Intro/ou
 
 ### Clip transitions
 
-| Transition controls | True overlapping crossfade | Flash at split boundary |
+| Per-boundary transition controls | True overlapping crossfade | Flash at split boundary |
 | --- | --- | --- |
-| ![Clip transition controls](assets/screenshots/clip-transition-controls.png) | ![Overlapping crossfade on real footage](assets/screenshots/clip-transition-crossfade.png) | ![Flash clip transition](assets/screenshots/clip-transition-flash.png) |
+| ![Per-boundary transition controls](assets/screenshots/clip-transition-boundary-controls.png) | ![Overlapping crossfade on real footage](assets/screenshots/clip-transition-crossfade.png) | ![Flash clip transition](assets/screenshots/clip-transition-flash.png) |
 
-**Crossfade overlap** is a real timeline overlap rather than a color flash pasted over a hard cut: adjacent clips are decoded on parallel lanes, video is linearly dissolved, audio uses equal-power gain ramps, and overlap-aware timing is shared by preview, export, captions, cursor telemetry and MCP automation; individual boundaries can then be refined with the Clip inspector overlap control. Cut, dip-to-black, flash and blur remain available as lightweight project-wide boundary effects.
+**Crossfade overlap** is a real timeline overlap rather than a color flash pasted over a hard cut: adjacent clips are decoded on parallel lanes, video is linearly dissolved, audio uses equal-power gain ramps, and overlap-aware timing is shared by preview, export, captions, cursor telemetry and MCP automation. Each boundary can override the project default with its own cut/dip/flash/blur/crossfade type and duration in the Clip inspector; project-wide transition edits remain an intentional batch normalization.
 
 ### Capture-time drawing controls
 

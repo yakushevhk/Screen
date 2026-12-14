@@ -19,7 +19,7 @@ semantic-hover ok (control-shaped component, center/confidence metadata)
 project-package ok
 automatic-zoom-planner ok
 annotations/cursor-style-library ok
-timeline-mutations ok
+timeline-mutations ok (split, reorder, interior/boundary overlay attachment, undo/redo)
 smart-pause-tightening ok (2 silences removed into conservative padded cuts, captions remapped)
 ocr-search ok (3 matches)
 playback-frame ok
@@ -27,14 +27,14 @@ title-cards ok (lower-third persisted and rendered)
 cursor-spotlight ok (corner dimming verified)
 visual-click-effects ok (9 styles rendered distinctly)
 clip-transition ok (dip-to-black boundary dimming verified)
-overlapping-crossfade ok (two-lane midpoint blend, 2.4s overlap-aware export, equal-power audio, overlay ripple-sync, undo/redo, per-boundary override, legacy reset)
+overlapping-crossfade/per-edge transitions ok (two-lane blend, equal-power audio, ripple-sync, undo/redo, custom overlap, per-edge flash/inherit, batch reset)
 device-frame-motion ok (orbit transform changed composed frame)
 perspective-device-frame ok (macBook, rotation/yaw/pitch)
 stock-backgrounds ok (6 procedural styles rendered distinct frames)
 visual-presets ok (6 coordinated original looks rendered distinctly)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 2.6s render, 1280x720 h264)
+export ok (3.00s media, 2.5s render, 1280x720 h264)
 audio-ducking/automation ok (voiceover activity lowered music, keyframes persisted/rendered)
 audio-mastering ok (loudness raised measured program level, noise-reduction chain accepted)
 chapter-sidecar ok
@@ -84,8 +84,10 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Clip transitions | Cut/Dip/Flash/Blur controls and visible Flash boundary rendering manually verified; dip-to-black dimming smoke-verified |
 | True overlapping crossfade | real Big Buck Bunny two-clip project manually verified through picker/slider persistence, shortened timeline, visible midpoint blend in preview/export, continuous audio, undo/redo, legacy Dip reset and overlap-aware export duration; smoke validates red/blue midpoint blending, equal-power audio levels, overlay ripple-sync, undo/redo, custom per-boundary persistence and export duration |
 | Per-boundary overlap editing | Clip inspector **Overlap next** manually verified on real footage: custom values survive unrelated edits, project-wide duration normalization is intentional, project-wide/per-boundary drags are undo/redoable as single structural gestures, and a zoom shifted by exactly the measured overlap delta (0.601293s) at gesture end |
+| Per-boundary transition types | Clip inspector **Transition next** manually verified on real Big Buck Bunny footage: independent crossfade drag 0.50→1.12s shortened 0:12→0:11→0:10 and undo/redoed as one gesture; Flash cleared overlap/restored 0:12, survived unrelated padding edit, did not rewrite project-wide Cut default, and **Use project transition** removed override keys; MCP smoke validates per-edge flash/inherit persistence and batch reset |
 | Release-candidate regression | launch/open, inspector navigation, timeline split/undo/redo, automatic zoom, cursor/canvas/annotation/mask/export/share controls, save/reopen, real MP4 export and short capture manually verified; Save overwrite and automatic-zoom preservation defects found then fixed/retested |
 | Timeline snapping | trim-edge snapping to zoom boundaries/playhead, escape behavior, release clearing and undo manually verified; initial hidden-guide visual defect fixed and halo retested |
+| Direct timeline drag reordering | real Big Buck Bunny three-clip project manually verified: body drag follows clip with insertion guide, drop reordered `04-07 | 11-14 | 23-28` to `11-14 | 04-07 | 23-28`, undo/redo restored/reapplied order, no scrub during clip drags, empty-background scrub still works, center drags reorder while 24px near-edge hit zones trim; exact left/right trim mutations verified after fixing the parent-scrub and child-priority gesture conflicts; playback-timed overlays are source-scene-remapped across reorder in smoke and manual UI, including exact boundary case zoom 0–2.5 → 3.0–5.5 after moving a 2.5s clip behind a 3.0s clip |
 | Visual presets | all 12 picker entries manually inspected; Paper Docs/Neon Launch/Orbit Launch applied and reset behavior verified; smoke captures six new coordinated preset frames distinctly |
 | Visual click effects/live settings | nine picker entries manually inspected; Burst/Square/halo color now update already-open previews after the centralized settings invalidation fix; smoke renders all nine styles distinctly over controlled telemetry |
 | 0.5.0 release-candidate regression | launch/import, inspector navigation, timeline split/undo/redo/trim, preset apply/reset, title-card editing, audio persistence, save overwrite/reopen, automatic zoom and real MP4 export manually verified; stale deleted-title preview defect found then fixed/retested |

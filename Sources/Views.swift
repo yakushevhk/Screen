@@ -446,20 +446,23 @@ struct TimelineTracks: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 12).fill(panel2).overlay(RoundedRectangle(cornerRadius: 12).stroke(stroke))
+            RoundedRectangle(cornerRadius: 12)
+                .fill(panel2)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(stroke))
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                    guard state.duration > 0 else { return }
+                    let ratio = max(0, min(1, value.location.x / max(width, 1)))
+                    state.seek(Double(ratio) * state.duration)
+                })
             if state.duration > 0 {
                 clipLane
                 overlayLane
                 snapGuide
+                reorderGuide
                 playhead
             }
         }
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-            guard state.duration > 0 else { return }
-            let ratio = max(0, min(1, value.location.x / max(width, 1)))
-            state.seek(Double(ratio) * state.duration)
-        })
     }
 
     private var clipLane: some View {
@@ -511,6 +514,18 @@ struct TimelineTracks: View {
                     .frame(width: 5, height: 104)
                     .shadow(color: .yellow, radius: 5)
                     .offset(x: xPosition(guideTime) - 2.5, y: 0)
+            }
+        }
+    }
+
+    private var reorderGuide: some View {
+        Group {
+            if let indicatorTime = state.clipReorderIndicatorTime {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(accent.opacity(0.86))
+                    .frame(width: 4, height: 48)
+                    .shadow(color: accent, radius: 7)
+                    .offset(x: xPosition(indicatorTime) - 2, y: -29)
             }
         }
     }
@@ -593,6 +608,8 @@ struct ClipBlock: View {
     @State private var leftDragInitial: TimelineClip?
     @State private var rightDragInitial: TimelineClip?
     @State private var dragWidth: CGFloat = 1
+    @State private var reorderBegan = false
+    @State private var reorderOffset: CGFloat = 0
 
     var body: some View {
         RoundedRectangle(cornerRadius: 7)
@@ -614,15 +631,60 @@ struct ClipBlock: View {
             .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? .white.opacity(0.75) : .white.opacity(0.12), lineWidth: selected ? 1.5 : 0.5))
             .overlay(alignment: .leading) { trimHandle(isLeft: true) }
             .overlay(alignment: .trailing) { trimHandle(isLeft: false) }
+            .offset(x: reorderOffset)
+            .opacity(reorderBegan ? 0.84 : 1)
+            .shadow(color: accent.opacity(reorderBegan ? 0.5 : 0), radius: reorderBegan ? 9 : 0, y: 3)
+            // Scrubbing is attached only to the timeline background, not the
+            // container, so a normal gesture here can own clip-body drags while
+            // the smaller edge-handle gestures continue to own trimming.
+            .gesture(DragGesture(minimumDistance: 8).onChanged { value in
+                if !reorderBegan {
+                    state.beginTimelineEdit()
+                    state.selectClip(clip.id)
+                    reorderBegan = true
+                }
+                reorderOffset = value.translation.width
+                updateReorderFeedback(translationX: value.translation.width)
+            }.onEnded { value in
+                guard reorderBegan else { return }
+                updateReorderFeedback(translationX: value.translation.width)
+                if let center = proposedReorderCenter(translationX: value.translation.width),
+                   let insertion = state.reorderInsertionIndex(for: clip.id, proposedCenter: center) {
+                    state.moveClip(clip.id, toReorderInsertionIndex: insertion)
+                }
+                reorderBegan = false
+                reorderOffset = 0
+                state.clipReorderIndicatorTime = nil
+            })
+    }
+
+    private func proposedReorderCenter(translationX: CGFloat) -> Double? {
+        guard let range = TimelineMapper.ranges(for: state.clips).first(where: { $0.clip.id == clip.id }) else { return nil }
+        let playbackDuration = max(0.01, range.end - range.start)
+        let deltaTime = Double(translationX / max(1, width)) * playbackDuration
+        return (range.start + range.end) / 2 + deltaTime
+    }
+
+    private func updateReorderFeedback(translationX: CGFloat) {
+        guard let center = proposedReorderCenter(translationX: translationX),
+              let insertion = state.reorderInsertionIndex(for: clip.id, proposedCenter: center) else { return }
+        state.clipReorderIndicatorTime = state.reorderIndicatorTime(for: clip.id, insertion: insertion)
     }
 
     private func trimHandle(isLeft: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 4)
-            .fill(.white.opacity(selected ? 0.42 : 0.16))
-            .frame(width: 7, height: 34)
-            .padding(.horizontal, 1)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 1).onChanged { value in
+        ZStack(alignment: isLeft ? .leading : .trailing) {
+            Color.clear
+            RoundedRectangle(cornerRadius: 4)
+                .fill(.white.opacity(selected ? 0.42 : 0.16))
+                .frame(width: 8, height: 34)
+        }
+        // Keep the visible strip subtle while giving it a commercially
+        // comfortable invisible hit target. Direct body dragging makes this
+        // separation essential: near-edge presses must trim rather than move
+        // the whole clip.
+        .frame(width: 24, height: 40)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 1).onChanged { value in
                 if isLeft {
                     if leftDragInitial == nil {
                         state.beginTimelineEdit()
@@ -1002,33 +1064,36 @@ struct ClipInspector: View {
                     set: { newValue in state.updateClip(id) { clip in clip.fadeOut = newValue } }
                 ), range: 0...3)
                 if index + 1 < state.clips.count {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Overlap next").foregroundStyle(.secondary)
-                            Spacer()
-                            Text(String(format: "%.2f", state.clips[index].overlapAfter))
-                                .font(.system(size: 9, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Slider(value: Binding(
-                            get: { state.clips[index].overlapAfter },
-                            set: { newValue in
-                                state.updateClip(id) { clip in clip.overlapAfter = newValue }
-                                if newValue > 0.001, !["crossfade", "overlap"].contains(state.settings.clipTransitionStyle.lowercased()) {
-                                    state.settings.clipTransitionStyle = "crossfade"
-                                }
-                            }
-                        ), in: 0...1.5, onEditingChanged: { editing in
+                    let boundaryStyle = state.boundaryTransitionStyle(at: index)
+                    Picker("Transition next", selection: Binding(
+                        get: { boundaryStyle },
+                        set: { state.setClipBoundaryTransitionStyle(clipID: id, style: $0) }
+                    )) {
+                        Text("Cut").tag("cut")
+                        Text("Dip").tag("fade")
+                        Text("Flash").tag("flash")
+                        Text("Blur").tag("blur")
+                        Text("Crossfade overlap").tag("crossfade")
+                    }
+                    .pickerStyle(.menu)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    if state.clips[index].transitionAfter != nil || state.clips[index].transitionDurationAfter != nil {
+                        Button("Use project transition") { state.resetClipBoundaryTransition(clipID: id) }
+                            .buttonStyle(StudioButtonStyle(compact: true))
+                    }
+                    if boundaryStyle != "cut" {
+                        let isCrossfade = boundaryStyle == "crossfade" || boundaryStyle == "overlap"
+                        SliderRow(title: isCrossfade ? "Overlap next" : "Transition next seconds", value: Binding(
+                            get: { state.boundaryTransitionDuration(at: index) },
+                            set: { state.setClipBoundaryTransitionDuration(clipID: id, value: $0) }
+                        ), range: 0.12...1.5, onEditingChanged: { editing in
                             if editing {
                                 state.beginClipOverlapGesture(clipID: id)
                             } else {
                                 state.endClipOverlapGesture(clipID: id)
                             }
                         })
-                    }
-                    if state.clips[index].overlapAfter > 0.001 {
-                        Text("Structural overlap renders as a true two-lane crossfade and shortens the timeline.")
+                        Text(isCrossfade ? "This boundary uses structural overlap: both clips decode simultaneously and the timeline shortens." : "This boundary overrides the project-wide transition while leaving adjacent edges untouched.")
                             .font(.system(size: 9.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(2...4)

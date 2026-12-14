@@ -119,7 +119,15 @@ Important permission boundary: `accessibility_probe` runs in the MCP/helper proc
 
 ### Clip transitions
 
-`project_config_update` accepts project-wide transition fields `clipTransitionStyle` (`cut`, `crossfade`, `fade`, `flash`, `blur`) and `clipTransitionDuration` (`0.12…1.5` seconds). `crossfade` materializes structural per-boundary `overlapAfter` values, places adjacent clips on parallel composition lanes, linearly dissolves simultaneous video and equal-power-crossfades audio; total timeline duration is overlap-aware and decreases by each overlap. Playback-timed overlays are ripple-remapped through overlap changes, preferring the incoming scene inside ambiguous overlap regions. Switching to another transition style clears overlaps. Advanced automation can also set `overlapAfter` directly through `clip_update` for boundary-specific customization (seconds, clamped to the adjacent clip durations); direct per-boundary values are not rewritten by unrelated clip edits, positive values mark the project as crossfade/overlap-based, and explicitly applying/changing the project-wide transition batch intentionally normalizes them. Example:
+`project_config_update` accepts project-wide default transition fields `clipTransitionStyle` (`cut`, `crossfade`, `fade`, `flash`, `blur`) and `clipTransitionDuration` (`0.12…1.5` seconds). `crossfade` materializes structural per-boundary `overlapAfter` values, places adjacent clips on parallel composition lanes, linearly dissolves simultaneous video and equal-power-crossfades audio; total timeline duration is overlap-aware and decreases by each overlap. Playback-timed overlays are ripple-remapped through overlap changes, preferring the incoming scene inside ambiguous overlap regions. Switching project-wide style/duration is an intentional batch operation: it normalizes boundaries and clears per-edge overrides.
+
+`clip_update` accepts per-boundary `transitionAfter` (`cut`, `fade`, `flash`, `blur`, `crossfade`, or `inherit`) and `transitionDurationAfter` (`0.12…1.5`). A crossfade override stores the same duration structurally in `overlapAfter`; a legacy override clears overlap and does not shorten the timeline. Direct `overlapAfter` remains supported for advanced automation and now creates a per-edge crossfade override rather than rewriting the project-wide default. Unrelated clip/settings edits preserve custom boundary values. Example:
+
+```json
+{"index": 0, "transitionAfter": "flash", "transitionDurationAfter": 0.35}
+```
+
+Use `{"index": 0, "transitionAfter": "inherit"}` to restore project-default inheritance. Project-wide batch example:
 
 ```json
 {"clipTransitionStyle": "crossfade", "clipTransitionDuration": 0.45}

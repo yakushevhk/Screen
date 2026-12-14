@@ -59,7 +59,7 @@ Drag the left/right edge of a clip to trim it. Edges snap within a small spatial
 The timeline is clip-based rather than destructive.
 
 - Trim clip edges to remove dead time.
-- Split at the playhead, delete mistakes, reorder segments and heal adjacent compatible segments.
+- Split at the playhead, delete mistakes, reorder segments and heal adjacent compatible segments. Drag the body of a clip horizontally to reorder it directly: the clip follows the pointer, an accent insertion guide marks the target edge, and the whole gesture is one undoable edit. Zooms/captions/callouts are remapped with their source scene so they do not land on the wrong footage after reordering. Empty timeline background still scrubs the playhead; edge strips remain reserved for trimming.
 - Change speed for slow-motion or fast-forward sections.
 - Set clip volume plus fade in/out.
 - Use undo/redo freely; project mutations are checkpointed.
@@ -160,12 +160,14 @@ Multi-clip projects can use project-wide transitions from the Canvas inspector: 
 - The custom renderer linearly dissolves simultaneous video frames; audio uses equal-power ramps so loudness does not swell or collapse in the middle.
 - The overlapped time is shared by both clips, so the total program becomes shorter by the overlap at each boundary.
 - Values are clamped to the adjacent clip durations, and preview/export/MCP all use the same `TimelineMapper` arithmetic.
-- After the project-wide crossfade is applied, the Clip inspector exposes **Overlap next** for boundary-specific adjustment. Unrelated edits preserve that custom value; applying or changing the project-wide transition batch intentionally normalizes all boundaries again.
+- The Clip inspector exposes **Transition next** plus a boundary duration control. A boundary can inherit the project default or use its own cut/dip/flash/blur/crossfade type and duration. Crossfade duration is stored structurally as `overlapAfter`; legacy dip/flash/blur durations remain non-structural boundary treatments. Unrelated edits preserve custom values; applying or changing the project-wide transition batch intentionally normalizes all boundaries again.
 - Playback-time overlays are ripple-remapped when a project-wide or per-boundary overlap gesture finishes, so zooms/captions/cards remain attached to the following scene as well as possible. Inside an overlap two source times legitimately exist at once; overlay remapping prefers the incoming scene, while direct clip editing chooses the visually dominant side.
 - Switching back to cut/dip/flash/blur clears the structural overlaps and restores the non-overlapped timeline.
-- A drag of Transition seconds or Overlap next is undoable as one structural gesture rather than hundreds of slider ticks.
+- A drag of project Transition seconds or a boundary duration is undoable as one structural gesture rather than hundreds of slider ticks. Use **Use project transition** to remove a boundary override.
 
 For the most predictable result, arrange clips first, apply crossfade, then make final frame-accurate overlay adjustments inside the transition region.
+
+![Per-boundary transition controls on open Big Buck Bunny footage](../assets/screenshots/clip-transition-boundary-controls.png)
 
 ![True overlapping crossfade on open Big Buck Bunny footage](../assets/screenshots/clip-transition-crossfade.png)
 

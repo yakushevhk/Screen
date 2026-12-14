@@ -404,6 +404,10 @@ enum MCPServer {
                     "sourceStart": range.clip.sourceStart,
                     "sourceEnd": range.clip.sourceEnd,
                     "speed": range.clip.speed,
+                    "overlapAfter": range.clip.overlapAfter,
+                    "transitionAfter": range.clip.transitionAfter ?? "inherit",
+                    "effectiveTransitionAfter": TimelineMapper.transitionStyle(after: index, in: document.clips, settings: document.settings),
+                    "transitionDurationAfter": TimelineMapper.transitionDuration(after: index, in: document.clips, settings: document.settings),
                     "distanceToNext": index + 1 < ranges.count ? ranges[index + 1].start - range.end : 0
                 ] as [String: Any]
             }
@@ -493,10 +497,45 @@ enum MCPServer {
                 if let value = boolValue(arguments["muted"]) { document.clips[index].muted = value }
                 if let value = numberValue(arguments["fadeIn"]) { document.clips[index].fadeIn = max(0, value) }
                 if let value = numberValue(arguments["fadeOut"]) { document.clips[index].fadeOut = max(0, value) }
+                if let raw = arguments["transitionAfter"] as? String {
+                    let normalized = raw.lowercased()
+                    if ["inherit", "default", "reset", "project"].contains(normalized) {
+                        document.clips[index].transitionAfter = nil
+                        document.clips[index].transitionDurationAfter = nil
+                        if document.settings.clipTransitionStyle.lowercased() == "crossfade" || document.settings.clipTransitionStyle.lowercased() == "overlap" {
+                            document.clips[index].overlapAfter = index + 1 < document.clips.count ? max(0.12, min(1.5, document.settings.clipTransitionDuration)) : 0
+                        } else {
+                            document.clips[index].overlapAfter = 0
+                        }
+                    } else {
+                        guard ["cut", "none", "off", "fade", "dip", "flash", "white", "blur", "crossfade", "overlap"].contains(normalized) else {
+                            throw MCPError.failed("transitionAfter must be cut, fade, flash, blur, crossfade or inherit")
+                        }
+                        let inheritedDuration = document.clips[index].overlapAfter > 0.001 ? document.clips[index].overlapAfter : document.settings.clipTransitionDuration
+                        let duration = max(0.12, min(1.5, numberValue(arguments["transitionDurationAfter"]) ?? document.clips[index].transitionDurationAfter ?? inheritedDuration))
+                        document.clips[index].transitionAfter = normalized
+                        document.clips[index].transitionDurationAfter = duration
+                        document.clips[index].overlapAfter = ["crossfade", "overlap"].contains(normalized) ? duration : 0
+                    }
+                }
+                if let value = numberValue(arguments["transitionDurationAfter"]) {
+                    let duration = max(0.12, min(1.5, value))
+                    document.clips[index].transitionDurationAfter = duration
+                    let effective = TimelineMapper.transitionStyle(after: index, in: document.clips, settings: document.settings)
+                    if effective == "crossfade" || effective == "overlap" {
+                        document.clips[index].overlapAfter = duration
+                    }
+                }
                 if let value = numberValue(arguments["overlapAfter"]) {
-                    document.clips[index].overlapAfter = max(0, min(10, value))
-                    if value > 0.001, !["crossfade", "overlap"].contains(document.settings.clipTransitionStyle.lowercased()) {
-                        document.settings.clipTransitionStyle = "crossfade"
+                    let overlap = max(0, min(10, value))
+                    document.clips[index].overlapAfter = overlap
+                    if overlap > 0.001 {
+                        // Direct structural overlap is a per-edge crossfade override now;
+                        // it must not silently rewrite the project-wide default style.
+                        document.clips[index].transitionAfter = "crossfade"
+                        document.clips[index].transitionDurationAfter = overlap
+                    } else if document.clips[index].transitionAfter == nil || ["crossfade", "overlap"].contains(document.clips[index].transitionAfter?.lowercased() ?? "") {
+                        document.clips[index].transitionAfter = "cut"
                     }
                 }
                 return "Clip updated"
@@ -1518,11 +1557,19 @@ enum MCPServer {
         let duration = max(0.12, min(1.5, document.settings.clipTransitionDuration))
         for index in document.clips.indices {
             document.clips[index].overlapAfter = index + 1 < document.clips.count ? duration : 0
+            // Project-level transition operations intentionally normalize every
+            // edge; unrelated clip/settings edits never touch these overrides.
+            document.clips[index].transitionAfter = nil
+            document.clips[index].transitionDurationAfter = nil
         }
     }
 
     private static func clearClipOverlaps(_ document: inout ProjectDocument) {
-        for index in document.clips.indices { document.clips[index].overlapAfter = 0 }
+        for index in document.clips.indices {
+            document.clips[index].overlapAfter = 0
+            document.clips[index].transitionAfter = nil
+            document.clips[index].transitionDurationAfter = nil
+        }
     }
 
     private static func nameContainsTransitionStyleReset(_ arguments: [String: Any]) -> Bool {

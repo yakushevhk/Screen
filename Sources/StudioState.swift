@@ -76,6 +76,9 @@ final class StudioState: ObservableObject {
     @Published var availableDisplays: [CapturableDisplayInfo] = []
     @Published var waveformSamples: [Float] = []
     @Published var snappingGuideTime: Double?
+    /// Transient direct-manipulation feedback for clip drag reordering. This
+    /// is not project data and is never checkpointed or persisted.
+    @Published var clipReorderIndicatorTime: Double?
     @Published var canUndo = false
     @Published var canRedo = false
     private var overlapGestureBaselines: [UUID: [TimelineClip]] = [:]
@@ -415,11 +418,15 @@ final class StudioState: ObservableObject {
         settings.clipTransitionStyle = style
         if style.lowercased() == "crossfade" || style.lowercased() == "overlap" {
             synchronizeCrossfadeOverlaps()
-            remapPlaybackTimedElementsForOverlapChange(from: oldClips)
+            remapPlaybackTimedElementsForClipTimingChange(from: oldClips)
             statusMessage = "Crossfade overlap applied to clip boundaries"
         } else {
-            for index in clips.indices { clips[index].overlapAfter = 0 }
-            remapPlaybackTimedElementsForOverlapChange(from: oldClips)
+            for index in clips.indices {
+                clips[index].overlapAfter = 0
+                clips[index].transitionAfter = nil
+                clips[index].transitionDurationAfter = nil
+            }
+            remapPlaybackTimedElementsForClipTimingChange(from: oldClips)
             statusMessage = "Clip transition style updated"
         }
         refreshComposition()
@@ -430,7 +437,7 @@ final class StudioState: ObservableObject {
         settings.clipTransitionDuration = value
         if settings.clipTransitionStyle.lowercased() == "crossfade" || settings.clipTransitionStyle.lowercased() == "overlap" {
             if synchronizeCrossfadeOverlaps(), transitionDurationGestureBaseline == nil {
-                remapPlaybackTimedElementsForOverlapChange(from: oldClips)
+                remapPlaybackTimedElementsForClipTimingChange(from: oldClips)
             }
         }
     }
@@ -447,11 +454,68 @@ final class StudioState: ObservableObject {
     func endClipTransitionDurationGesture() {
         guard let baseline = transitionDurationGestureBaseline else { return }
         transitionDurationGestureBaseline = nil
-        remapPlaybackTimedElementsForOverlapChange(from: baseline)
+        remapPlaybackTimedElementsForClipTimingChange(from: baseline)
         refreshComposition(preserveTime: true)
     }
 
-    private func remapPlaybackTimedElementsForOverlapChange(from oldClips: [TimelineClip]) {
+    func boundaryTransitionStyle(at index: Int) -> String {
+        TimelineMapper.transitionStyle(after: index, in: clips, settings: settings)
+    }
+
+    func boundaryTransitionDuration(at index: Int) -> Double {
+        TimelineMapper.transitionDuration(after: index, in: clips, settings: settings)
+    }
+
+    /// Applies a concrete transition override to one edge. Unlike the Canvas
+    /// project-wide picker (an intentional batch operation), this leaves every
+    /// other boundary untouched. Choosing crossfade materializes structural
+    /// overlap immediately; choosing any legacy style removes that overlap.
+    func setClipBoundaryTransitionStyle(clipID: UUID, style: String) {
+        guard let index = clips.firstIndex(where: { $0.id == clipID }), index + 1 < clips.count else { return }
+        let normalized = style.lowercased()
+        checkpoint()
+        let oldClips = clips
+        let duration = max(0.12, min(1.5, clips[index].transitionDurationAfter ?? (clips[index].overlapAfter > 0.001 ? clips[index].overlapAfter : settings.clipTransitionDuration)))
+        clips[index].transitionAfter = normalized
+        clips[index].transitionDurationAfter = duration
+        if normalized == "crossfade" || normalized == "overlap" {
+            clips[index].overlapAfter = duration
+        } else {
+            clips[index].overlapAfter = 0
+        }
+        remapPlaybackTimedElementsForClipTimingChange(from: oldClips)
+        statusMessage = "Boundary transition updated"
+        refreshComposition()
+    }
+
+    func setClipBoundaryTransitionDuration(clipID: UUID, value: Double) {
+        guard let index = clips.firstIndex(where: { $0.id == clipID }), index + 1 < clips.count else { return }
+        let duration = max(0.12, min(1.5, value))
+        clips[index].transitionDurationAfter = duration
+        if boundaryTransitionStyle(at: index) == "crossfade" || boundaryTransitionStyle(at: index) == "overlap" {
+            clips[index].overlapAfter = duration
+        }
+        refreshComposition()
+    }
+
+    func resetClipBoundaryTransition(clipID: UUID) {
+        guard let index = clips.firstIndex(where: { $0.id == clipID }), index + 1 < clips.count else { return }
+        guard clips[index].transitionAfter != nil || clips[index].transitionDurationAfter != nil else { return }
+        checkpoint()
+        let oldClips = clips
+        clips[index].transitionAfter = nil
+        clips[index].transitionDurationAfter = nil
+        if settings.clipTransitionStyle.lowercased() == "crossfade" || settings.clipTransitionStyle.lowercased() == "overlap" {
+            clips[index].overlapAfter = max(0.12, min(1.5, settings.clipTransitionDuration))
+        } else {
+            clips[index].overlapAfter = 0
+        }
+        remapPlaybackTimedElementsForClipTimingChange(from: oldClips)
+        statusMessage = "Boundary transition reset to project default"
+        refreshComposition()
+    }
+
+    private func remapPlaybackTimedElementsForClipTimingChange(from oldClips: [TimelineClip]) {
         guard oldClips != clips else { return }
         var document = currentDocument()
         document.remapPlaybackTimedElements(from: oldClips)
@@ -469,8 +533,10 @@ final class StudioState: ObservableObject {
     @discardableResult
     private func synchronizeCrossfadeOverlaps() -> Bool {
         guard clips.count > 1 else {
-            if clips.indices.contains(0), clips[0].overlapAfter != 0 {
+            if clips.indices.contains(0), clips[0].overlapAfter != 0 || clips[0].transitionAfter != nil || clips[0].transitionDurationAfter != nil {
                 clips[0].overlapAfter = 0
+                clips[0].transitionAfter = nil
+                clips[0].transitionDurationAfter = nil
                 return true
             }
             return false
@@ -481,6 +547,13 @@ final class StudioState: ObservableObject {
             let target = index + 1 < clips.count ? duration : 0
             if abs(clips[index].overlapAfter - target) > 0.001 {
                 clips[index].overlapAfter = target
+                changed = true
+            }
+            // A project-wide transition edit is deliberately a batch normalize:
+            // per-edge customizations are reset so the picker means what it says.
+            if clips[index].transitionAfter != nil || clips[index].transitionDurationAfter != nil {
+                clips[index].transitionAfter = nil
+                clips[index].transitionDurationAfter = nil
                 changed = true
             }
         }
@@ -1053,7 +1126,7 @@ final class StudioState: ObservableObject {
 
     func endClipOverlapGesture(clipID: UUID) {
         guard let baseline = overlapGestureBaselines.removeValue(forKey: clipID) else { return }
-        remapPlaybackTimedElementsForOverlapChange(from: baseline)
+        remapPlaybackTimedElementsForClipTimingChange(from: baseline)
         refreshComposition(preserveTime: true)
     }
 
@@ -1277,13 +1350,55 @@ final class StudioState: ObservableObject {
         snappingGuideTime = nil
     }
 
+    func reorderInsertionIndex(for clipID: UUID, proposedCenter: Double) -> Int? {
+        guard let draggingIndex = clips.firstIndex(where: { $0.id == clipID }) else { return nil }
+        let ranges = TimelineMapper.ranges(for: clips)
+        var insertion = 0
+        for (index, range) in ranges.enumerated() where index != draggingIndex {
+            if proposedCenter > (range.start + range.end) / 2 {
+                insertion += 1
+            }
+        }
+        return insertion
+    }
+
+    func reorderIndicatorTime(for clipID: UUID, insertion: Int) -> Double? {
+        guard let draggingIndex = clips.firstIndex(where: { $0.id == clipID }) else { return nil }
+        let stationary = TimelineMapper.ranges(for: clips).enumerated().compactMap { index, range in
+            index == draggingIndex ? nil : range
+        }
+        guard !stationary.isEmpty else { return nil }
+        if insertion <= 0 { return stationary.first?.start }
+        if insertion >= stationary.count { return stationary.last?.end }
+        return ((stationary[insertion - 1].end) + (stationary[insertion].start)) / 2
+    }
+
+    /// Moves a clip after a direct timeline drag. The insertion index is
+    /// expressed in the array after removing the dragged clip, which keeps the
+    /// calculation independent of direction. Undo checkpointing happens once
+    /// when the drag begins rather than on every gesture tick.
+    func moveClip(_ clipID: UUID, toReorderInsertionIndex insertion: Int) {
+        guard let index = clips.firstIndex(where: { $0.id == clipID }) else { return }
+        let destination = max(0, min(insertion, clips.count - 1))
+        guard destination != index else { return }
+        let oldClips = clips
+        let clip = clips.remove(at: index)
+        clips.insert(clip, at: min(destination, clips.count))
+        remapPlaybackTimedElementsForClipTimingChange(from: oldClips)
+        selectedClipID = clipID
+        statusMessage = "Clip reordered"
+        refreshComposition()
+    }
+
     func moveSelectedClip(by offset: Int) {
         guard let selectedClipID,
               let index = clips.firstIndex(where: { $0.id == selectedClipID }) else { return }
         let destination = index + offset
         guard clips.indices.contains(destination) else { return }
         checkpoint()
+        let oldClips = clips
         clips.swapAt(index, destination)
+        remapPlaybackTimedElementsForClipTimingChange(from: oldClips)
         statusMessage = "Clip moved"
         refreshComposition()
     }
@@ -1881,7 +1996,7 @@ final class StudioState: ObservableObject {
         } else {
             for index in clips.indices { clips[index].overlapAfter = 0 }
         }
-        remapPlaybackTimedElementsForOverlapChange(from: oldClips)
+        remapPlaybackTimedElementsForClipTimingChange(from: oldClips)
         statusMessage = "Visual preset applied."
         refreshComposition()
     }

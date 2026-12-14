@@ -365,32 +365,36 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
     }
 
     private func applyClipTransition(to input: CIImage, at time: Double, model: StudioRenderModel, outputRect: CGRect) -> CIImage {
-        let style = model.settings.clipTransitionStyle.lowercased()
-        guard style != "cut", style != "none", style != "off", style != "crossfade", style != "overlap" else { return input }
-        let duration = max(0.12, min(1.5, model.settings.clipTransitionDuration))
         let ranges = TimelineMapper.ranges(for: model.clips)
         guard ranges.count > 1 else { return input }
-        var strongest: Double = 0
-        for range in ranges.dropLast() {
+        var output = input
+        // Legacy dip/flash/blur treatments are boundary-local overlays. Each
+        // edge can override the project-wide default; structural crossfade
+        // edges are already blended from two lanes and intentionally skip this
+        // post-processed layer.
+        for (index, range) in ranges.dropLast().enumerated() {
+            let style = TimelineMapper.transitionStyle(after: index, in: model.clips, settings: model.settings)
+            guard style != "cut", style != "none", style != "off", style != "crossfade", style != "overlap" else { continue }
+            let duration = TimelineMapper.transitionDuration(after: index, in: model.clips, settings: model.settings)
             let distance = abs(time - range.end)
             let half = duration / 2
             guard distance < half else { continue }
             let linear = 1 - distance / half
-            let eased = linear * linear * (3 - 2 * linear)
-            strongest = max(strongest, eased)
+            let strongest = linear * linear * (3 - 2 * linear)
+            guard strongest > 0.001 else { continue }
+            if style == "blur" {
+                let blurred = output.applyingGaussianBlur(sigma: 18 * strongest).cropped(to: outputRect)
+                let shade = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0.18 * strongest)).cropped(to: outputRect)
+                output = shade.composited(over: blurred).cropped(to: outputRect)
+            } else if style == "flash" || style == "white" {
+                let flash = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 0.82 * strongest)).cropped(to: outputRect)
+                output = flash.composited(over: output).cropped(to: outputRect)
+            } else {
+                let fade = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0.88 * strongest)).cropped(to: outputRect)
+                output = fade.composited(over: output).cropped(to: outputRect)
+            }
         }
-        guard strongest > 0.001 else { return input }
-        if style == "blur" {
-            let blurred = input.applyingGaussianBlur(sigma: 18 * strongest).cropped(to: outputRect)
-            let shade = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0.18 * strongest)).cropped(to: outputRect)
-            return shade.composited(over: blurred).cropped(to: outputRect)
-        }
-        if style == "flash" || style == "white" {
-            let flash = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: 0.82 * strongest)).cropped(to: outputRect)
-            return flash.composited(over: input).cropped(to: outputRect)
-        }
-        let fade = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0.88 * strongest)).cropped(to: outputRect)
-        return fade.composited(over: input).cropped(to: outputRect)
+        return output
     }
 
     private func presentationRotated(_ image: CIImage, outputRect: CGRect, settings: ProjectSettings, time: Double) -> CIImage {

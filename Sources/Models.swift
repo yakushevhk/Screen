@@ -18,15 +18,21 @@ struct TimelineClip: Identifiable, Codable, Hashable {
     /// data, so playback, captions, cursor telemetry and export all share the
     /// same shortened overlap-aware timing through `TimelineMapper`.
     var overlapAfter: Double = 0
+    /// Optional per-boundary override. Nil means the project-wide transition
+    /// picker remains authoritative; a concrete value customizes only the edge
+    /// after this clip. Crossfade overrides are structural and therefore also
+    /// keep their duration in `overlapAfter`.
+    var transitionAfter: String? = nil
+    var transitionDurationAfter: Double? = nil
 
     var sourceDuration: Double { max(0, sourceEnd - sourceStart) }
     var playbackDuration: Double { speed > 0 ? sourceDuration / speed : sourceDuration }
 
     enum CodingKeys: String, CodingKey {
-        case id, mediaPath, sourceStart, sourceEnd, speed, volume, muted, fadeIn, fadeOut, overlapAfter
+        case id, mediaPath, sourceStart, sourceEnd, speed, volume, muted, fadeIn, fadeOut, overlapAfter, transitionAfter, transitionDurationAfter
     }
 
-    init(id: UUID = UUID(), mediaPath: String, sourceStart: Double, sourceEnd: Double, speed: Double = 1, volume: Double = 1, muted: Bool = false, fadeIn: Double = 0, fadeOut: Double = 0, overlapAfter: Double = 0) {
+    init(id: UUID = UUID(), mediaPath: String, sourceStart: Double, sourceEnd: Double, speed: Double = 1, volume: Double = 1, muted: Bool = false, fadeIn: Double = 0, fadeOut: Double = 0, overlapAfter: Double = 0, transitionAfter: String? = nil, transitionDurationAfter: Double? = nil) {
         self.id = id
         self.mediaPath = mediaPath
         self.sourceStart = sourceStart
@@ -37,6 +43,8 @@ struct TimelineClip: Identifiable, Codable, Hashable {
         self.fadeIn = fadeIn
         self.fadeOut = fadeOut
         self.overlapAfter = overlapAfter
+        self.transitionAfter = transitionAfter
+        self.transitionDurationAfter = transitionDurationAfter
     }
 
     init(from decoder: Decoder) throws {
@@ -51,6 +59,8 @@ struct TimelineClip: Identifiable, Codable, Hashable {
         fadeIn = try container.decodeIfPresent(Double.self, forKey: .fadeIn) ?? 0
         fadeOut = try container.decodeIfPresent(Double.self, forKey: .fadeOut) ?? 0
         overlapAfter = try container.decodeIfPresent(Double.self, forKey: .overlapAfter) ?? 0
+        transitionAfter = try container.decodeIfPresent(String.self, forKey: .transitionAfter)
+        transitionDurationAfter = try container.decodeIfPresent(Double.self, forKey: .transitionDurationAfter)
     }
 }
 
@@ -1183,18 +1193,29 @@ struct ProjectDocument: Codable {
     /// user data and would otherwise drift whenever a ripple-style crossfade
     /// shortened or lengthened the program.
     mutating func remapPlaybackTimedElements(from oldClips: [TimelineClip]) {
+        // Reordering is a valid timing edit too: clip identity is stable even
+        // though positions in the array change. Compare identity as a multiset
+        // and then compare ranges by clip ID rather than positional zip so
+        // zooms/captions/callouts remain attached to their source scene.
         guard oldClips.count == clips.count,
-              zip(oldClips, clips).allSatisfy({ $0.id == $1.id }) else { return }
+              Set(oldClips.map(\.id)) == Set(clips.map(\.id)) else { return }
         let newClips = clips
         let oldDuration = max(0.001, TimelineMapper.duration(for: oldClips))
         let newDuration = max(0.001, TimelineMapper.duration(for: newClips))
         let oldRanges = TimelineMapper.ranges(for: oldClips)
         let newRanges = TimelineMapper.ranges(for: newClips)
-        let timingChanged = zip(oldRanges, newRanges).contains { abs($0.start - $1.start) > 0.001 || abs($0.end - $1.end) > 0.001 }
+        let newRangesByID = Dictionary(uniqueKeysWithValues: newRanges.map { ($0.clip.id, $0) })
+        let timingChanged = oldRanges.contains { oldRange in
+            guard let newRange = newRangesByID[oldRange.clip.id] else { return true }
+            return abs(oldRange.start - newRange.start) > 0.001 || abs(oldRange.end - newRange.end) > 0.001
+        }
         guard timingChanged else { return }
 
-        func mappedTime(_ time: Double) -> Double {
-            guard time.isFinite, time > 0 else { return max(0, time) }
+        func mapNormally(_ time: Double) -> Double {
+            guard time.isFinite, time >= 0 else { return max(0, time) }
+            // Zero is meaningful timeline content too: when the first clip is
+            // reordered, overlays beginning at zero must travel with that clip
+            // rather than being pinned to the new program start.
             // Overlaps are inherently ambiguous: two source clips are visible at
             // once. For overlay ripple-mapping we deliberately prefer the later/
             // incoming clip throughout the overlap. That keeps callouts authored
@@ -1213,9 +1234,31 @@ struct ProjectDocument: Codable {
             }
             return max(0, time + (newDuration - oldDuration))
         }
+
+        func mappedTime(_ time: Double, preferPrecedingClip: Bool = false) -> Double {
+            // Half-open hard-cut ownership is correct for playback, but an
+            // overlay endpoint exactly on a cut is usually the *end* of content
+            // belonging to the outgoing scene. Probe just before that boundary
+            // and compensate for the probe distance so a clip-covering overlay
+            // keeps its duration after reorder instead of collapsing to zero.
+            if preferPrecedingClip, time > 0 {
+                let boundaryStates = TimelineMapper.transitionStates(at: time, in: oldClips)
+                if boundaryStates.count == 1,
+                   let boundaryState = boundaryStates.first,
+                   abs(boundaryState.start - time) < 0.000001 {
+                    let epsilon = min(0.001, max(0.00001, boundaryState.clip.playbackDuration / 1000))
+                    let probeTime = max(0, time - epsilon)
+                    if let probeSource = TimelineMapper.sourceTime(at: probeTime, in: oldClips) {
+                        return max(0, mapNormally(probeTime) + epsilon / max(0.01, probeSource.clip.speed))
+                    }
+                }
+            }
+            return mapNormally(time)
+        }
+
         func mappedRange(_ start: Double, _ end: Double) -> (start: Double, end: Double) {
             let first = mappedTime(start)
-            let second = mappedTime(end)
+            let second = mappedTime(end, preferPrecedingClip: end > start)
             return (min(first, second), max(first, second))
         }
 
@@ -1316,6 +1359,23 @@ enum TimelineMapper {
         let requested = max(0, clips[index].overlapAfter)
         guard requested > 0.001 else { return 0 }
         return min(requested, max(0, clips[index].playbackDuration), max(0, clips[index + 1].playbackDuration))
+    }
+
+    /// Effective transition style at the edge after a clip. Structural overlap
+    /// always wins because simultaneous frames are already a true crossfade;
+    /// otherwise an optional per-edge override beats the project-wide default.
+    static func transitionStyle(after index: Int, in clips: [TimelineClip], settings: ProjectSettings) -> String {
+        guard clips.indices.contains(index), index + 1 < clips.count else { return "cut" }
+        if overlap(after: index, in: clips) > 0.001 { return "crossfade" }
+        return (clips[index].transitionAfter ?? settings.clipTransitionStyle).lowercased()
+    }
+
+    static func transitionDuration(after index: Int, in clips: [TimelineClip], settings: ProjectSettings) -> Double {
+        guard clips.indices.contains(index) else { return settings.clipTransitionDuration }
+        if transitionStyle(after: index, in: clips, settings: settings) == "crossfade" {
+            return overlap(after: index, in: clips)
+        }
+        return max(0.12, min(1.5, clips[index].transitionDurationAfter ?? settings.clipTransitionDuration))
     }
 
     static func ranges(for clips: [TimelineClip]) -> [ClipPlaybackRange] {

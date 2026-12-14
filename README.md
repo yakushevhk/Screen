@@ -281,6 +281,7 @@ This is a broad functional reconstruction, not a byte-for-byte clone of a mature
 - Accessibility-semantic control capture requires the separate Accessibility permission and accessible applications; the pixel-analysis fallback remains approximate for inaccessible/custom-drawn UI.
 - Electron-specific QA operations exist for MCP compatibility but intentionally report unsupported in native mode.
 - Stock visual assets, animation depth and inspector micro-interactions are simpler than the commercial product.
+- Captures are variable-frame-rate by design: ScreenCaptureKit only delivers frames when screen content changes, so low-motion recordings legitimately contain sparse frames (with inflated nominal fps metadata). Timestamps remain correct and exports resample to the chosen constant frame rate.
 
 ## License
 

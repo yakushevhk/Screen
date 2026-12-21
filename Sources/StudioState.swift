@@ -230,6 +230,9 @@ final class StudioState: ObservableObject {
         var payload: [String: Any] = [
             "canEdit": canEdit,
             "isPlaying": isPlaying,
+            "playerRate": Double(player.rate),
+            "playerItemStatus": player.currentItem?.status.rawValue ?? -1,
+            "applicationActive": NSApplication.shared.isActive,
             "isExporting": isExporting,
             "isTranscribing": isTranscribing,
             "previewFocusMode": previewFocusMode,

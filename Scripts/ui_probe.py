@@ -63,6 +63,15 @@ class UIProbe:
         self.width = 1440
         self.height = 900
         run(["swiftc", "-O", str(HELPER_SOURCE), "-o", str(self.helper)], 60)
+        self.screen_width = None
+        self.screen_height = None
+        try:
+            screens = json.loads(run([str(self.helper), "screens"], 10).stdout.strip() or "[]")
+            if screens:
+                self.screen_width = float(screens[0].get("width", 0)) or None
+                self.screen_height = float(screens[0].get("height", 0)) or None
+        except Exception:
+            pass
         self.configure_event_permission_route()
 
     def helper_cmd(self, *args, timeout=10):
@@ -174,8 +183,31 @@ class UIProbe:
     def point(self, x, y):
         return self.content_left + x, self.content_top + y
 
+    def move_window_x(self, x):
+        if not self.process or self.process.poll() is not None or not self.window:
+            return False
+        output = self.helper_cmd("axmove", self.process.pid, x, self.window.get("y", 0))
+        self.log.append({"action": "axmove", "x": round(float(x), 1), "output": output})
+        time.sleep(0.25)
+        self.refresh_window()
+        return output == "true"
+
+    def ensure_local_x_visible(self, local_x):
+        if not self.screen_width or self.width <= self.screen_width - 2:
+            return False
+        global_x = self.content_left + local_x
+        if 6 <= global_x <= self.screen_width - 6:
+            return False
+        target_window_x = 0 if local_x < self.width / 2 else self.screen_width - self.width
+        if abs(target_window_x - self.content_left) < 2:
+            return False
+        moved = self.move_window_x(target_window_x)
+        self.geometry()
+        return moved
+
     def click(self, x, y, label):
         self.geometry()
+        self.ensure_local_x_visible(x)
         gx, gy = self.point(x, y)
         output = self.helper_cmd("click", gx, gy)
         self.log.append({"action": "click", "label": label, "x": round(gx, 1), "y": round(gy, 1), "output": output})
@@ -183,6 +215,7 @@ class UIProbe:
 
     def drag(self, x1, y1, x2, y2, label):
         self.geometry()
+        self.ensure_local_x_visible((x1 + x2) / 2)
         gx1, gy1 = self.point(x1, y1)
         gx2, gy2 = self.point(x2, y2)
         output = self.helper_cmd("drag", gx1, gy1, gx2, gy2, timeout=15)
@@ -196,7 +229,9 @@ class UIProbe:
 
     def scroll_rail(self, amount):
         self.geometry()
-        x, y = self.point(100 if self.width >= 1120 else 39, min(self.height - 80, 700))
+        rail_x = 100 if self.width >= 1120 else 39
+        self.ensure_local_x_visible(rail_x)
+        x, y = self.point(rail_x, min(self.height - 80, 700))
         output = self.helper_cmd("scroll", x, y, amount)
         self.log.append({"action": "scroll", "amount": amount, "output": output})
         time.sleep(0.25)
@@ -223,7 +258,7 @@ class UIProbe:
         candidates = controls or candidates
         return min(candidates, key=lambda m: m.get("width", 9999) * m.get("height", 9999))
 
-    def click_target(self, query, fallback_x, fallback_y, label):
+    def click_target(self, query, fallback_x, fallback_y, label, depth=0):
         self.geometry()
         queries = [query]
         if query.startswith("rail."):
@@ -249,6 +284,8 @@ class UIProbe:
             # geometry only when the target is actually inside the editor window;
             # otherwise the deterministic coordinate fallback remains honest.
             if 0 <= local_x < self.width and 0 <= local_y < self.height:
+                if depth == 0 and self.ensure_local_x_visible(local_x):
+                    return self.click_target(query, fallback_x, fallback_y, label, depth=1)
                 output = self.helper_cmd("click", gx, gy)
                 self.log.append({"action": "click", "label": label, "query": query, "x": round(gx, 1), "y": round(gy, 1), "accessibility": element, "output": output})
                 time.sleep(0.45)
@@ -542,11 +579,11 @@ class UIProbe:
         timeline_right = self.width - (304 if self.width >= 1240 else 264) - 14
         zoom_in_x = timeline_right - 7
         zoom_out_x = zoom_in_x - 104
-        self.assert_change("timelineMagnification", before, lambda: self.click_target("timeline.zoom-in", zoom_in_x, self.height - 174, "timeline zoom in"), "timeline-zoom-in click", ax_query="timeline.zoom-in")
+        self.assert_change("timelineMagnification", before, lambda: self.click_target("timeline.zoom-in", zoom_in_x, self.height - 166, "timeline zoom in"), "timeline-zoom-in click", ax_query="timeline.zoom-in")
         enlarged = self.report(required=True)
         if enlarged.get("timelineMagnification", 1) <= before.get("timelineMagnification", 1):
             raise AssertionError("timeline zoom-in did not increase magnification")
-        self.assert_change("timelineMagnification", enlarged, lambda: self.click_target("timeline.zoom-out", zoom_out_x, self.height - 174, "timeline zoom out"), "timeline-zoom-out click", ax_query="timeline.zoom-out")
+        self.assert_change("timelineMagnification", enlarged, lambda: self.click_target("timeline.zoom-out", zoom_out_x, self.height - 166, "timeline zoom out"), "timeline-zoom-out click", ax_query="timeline.zoom-out")
 
         # Keyboard coverage: split uses Cmd+B and undo/redo use the native menu
         # equivalents, while remaining safe outside text fields.

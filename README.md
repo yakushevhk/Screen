@@ -14,12 +14,12 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 
 ## Highlights
 
-- Native Swift/SwiftUI editor with a dark studio interface
+- Native Swift/SwiftUI editor with a flat total-black Amulet interface, rounded white controls and high-visibility previews
 - Display, window and area recording through ScreenCaptureKit
 - Pause/resume/restart/cancel, countdown, markers and crash-resilient fragmented capture files
 - Floating recording controls with speaker notes/teleprompter
 - Cursor, click, scroll, keyboard and marker capture through a CGEvent tap, re-rendered with smoothing, scaling, tilt, idle hiding, 40 built-in vector styles, custom PNG artwork/hotspots, 9 visual click effects, cursor halo/spotlight emphasis and soft/tick/pop/wood or custom click sounds
-- Multi-clip timeline with trim/split/remove/merge/heal/reorder, speed, volume, fades, true overlapping crossfades and snap-to-playhead/zoom/marker alignment guides
+- Multi-clip timeline with trim/split/duplicate/remove/merge/heal/reorder (`⌘D` duplicates a selected clip), speed, volume, fades, true overlapping crossfades and snap-to-playhead/zoom/marker alignment guides
 - Shot-planner automatic zooms from clicks, typing, dwell, scroll, accessibility-semantic control metadata and pixel-hover fallback analysis
 - Camera overlay/fullscreen/split/hidden/person-cutout layouts
 - Vision face-aware camera framing and person segmentation
@@ -39,11 +39,17 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 
 ## Screenshots
 
-Documentation preview media uses frames from [Big Buck Bunny](https://peach.blender.org/) © Blender Foundation, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Screenshots were recaptured against real open footage rather than synthetic color-bar test media; see [asset attribution](assets/ATTRIBUTION.md).
+Documentation preview media uses frames from [Big Buck Bunny](https://peach.blender.org/) © Blender Foundation, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The captures use real application layouts and open footage rather than synthetic color-bar test media, then receive a repeatable Amulet-black color pass from `Scripts/recolor_documentation_screenshots.py`; see [asset attribution](assets/ATTRIBUTION.md).
 
 | Empty editor | Window capture | Composition render |
 | --- | --- | --- |
 | ![Empty editor](assets/screenshots/editor-empty.png) | ![Window capture](assets/screenshots/window-capture-frame.png) | ![Composition render](assets/renders/composition-frame.png) |
+
+### Floating capture controls
+
+![Floating recording and drawing controls](assets/screenshots/recording-draw-controls.png)
+
+The capture HUD stays compact and monochrome over the recording: pause, finish, restart, cancel, marker, pen/rectangle/arrow/text, privacy blur, spotlight, undo and clear remain available without opening the editor.
 
 | Camera overlay | Split camera | LUT grading |
 | --- | --- | --- |
@@ -83,7 +89,7 @@ Twelve coordinated original looks combine background, canvas, device chrome/moti
 
 ![Timeline snap guide](assets/screenshots/timeline-snap-guide.png)
 
-Clip-edge trimming snaps to meaningful timeline alignment points — playhead, zoom boundaries and capture markers — with a visible yellow halo. The snap threshold is pixel-scaled rather than time-fixed, so it stays useful across short and long timelines.
+Clip-edge trimming snaps to meaningful timeline alignment points — playhead, zoom boundaries and capture markers — with a visible white guide. The snap threshold is pixel-scaled rather than time-fixed, so it stays useful across short and long timelines.
 
 ### Timeline magnification
 
@@ -101,7 +107,7 @@ Right-click a clip for direct editing actions: select, split at the exact pointe
 
 ![Editable overlay lanes and snap guide on real footage](assets/screenshots/timeline-overlay-lanes.png)
 
-Zoom, camera-layout, privacy-mask, caption and cursor ranges are editable pills in dedicated timeline lanes. Drag a pill body to move the whole range without changing its duration, drag either end to resize it, and use the same spatial snapping/yellow alignment guide as clip trimming. Clicking a pill scrolls the inspector to the matching editing section; the complete gesture is one undoable edit, timing changes refresh the visible composition live, and dense five-lane projects remain inside a correctly sized timeline instead of clipping the bottom rows.
+Zoom, camera-layout, privacy-mask, caption and cursor ranges are editable pills in dedicated timeline lanes. Drag a pill body to move the whole range without changing its duration, drag either end to resize it, and use the same spatial snapping/white alignment guide as clip trimming. Clicking a pill scrolls the inspector to the matching editing section; the complete gesture is one undoable edit, timing changes refresh the visible composition live, and dense five-lane projects remain inside a correctly sized timeline instead of clipping the bottom rows.
 
 ### Direct timeline reordering
 

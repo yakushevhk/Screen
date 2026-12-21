@@ -47,6 +47,9 @@ The resolution tier preserves the selected aspect ratio: for landscape output it
 6. Hardware VideoToolbox encoding is requested by default; if the codec/machine combination is unsupported, export falls back to the compatibility `AVAssetExportSession` path. Audio finishing is an additional FFmpeg remux/filter pass after the video encode; use speech cleanup/normalization for final delivery, but expect a small additional wall-time cost. Intermediate delivery masters bypass finishing so x264/WebM/APNG pipelines do not apply noise reduction or loudness normalization twice.
 7. Smart vertical reframing uses the same affine content transform for pixels, cursor, masks, zooms and annotations. It does not render a separate intermediate canvas, but it does crop/scale more pixels than a letterboxed fit.
 8. Resolution scale, output resolution and frame rate are the largest practical render-time levers. ProRes is fast to encode but large; GIF palette generation is CPU-heavy and should be reserved for short clips.
+9. Preview composition rebuilds are debounced, cancellable and skipped when the project/media revision hash is unchanged. Source `AVAsset` objects are reused through a modification-aware cache, so timeline edits do not repeatedly pay media metadata loading costs.
+10. Timeline filmstrip thumbnails are keyed by stable media file revisions rather than transient trim gestures and are stored in an `NSCache`, preventing decode storms while dragging, trimming or reordering clips.
+11. Voice-activity intervals used by music ducking are cached by media file modification revision, avoiding repeated full-audio analysis during unrelated composition refreshes.
 
 ## Measured verification results
 

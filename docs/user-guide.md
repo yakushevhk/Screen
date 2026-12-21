@@ -68,7 +68,7 @@ Save overwrites the currently open package; use **File → Save Project As…** 
 
 Use the timeline magnification slider/buttons or `⌘+` / `⌘-` to zoom editing coordinates from `1.0×` to `8.0×`; long projects scroll horizontally rather than becoming illegibly compressed. Scrubbing, trim handles, drag-reorder and guides all use the magnified mapping. While magnified, extra trailing runway keeps the final edge reachable instead of clipping it against the viewport.
 
-Drag the left/right edge of a clip to trim it. Edges snap within a small spatial threshold to the playhead, zoom boundaries and capture markers; a yellow alignment guide appears while the snap is active. Drag farther to move past the snap zone.
+Drag the left/right edge of a clip to trim it. Edges snap within a small spatial threshold to the playhead, zoom boundaries and capture markers; a white alignment guide appears while the snap is active. Drag farther to move past the snap zone.
 
 The timeline is clip-based rather than destructive.
 
@@ -94,7 +94,7 @@ Overlay timing is directly editable in the timeline lanes:
 - **Zoom**, **camera**, **mask**, **caption** and **cursor** pills each occupy their own compact row.
 - Drag the body to move the complete range while preserving duration; drag either edge to resize it with a minimum-duration clamp.
 - Body and edge drags use stable global pointer coordinates, so movement tracks the pointer one-to-one even while the pill itself moves. Timeline magnification therefore improves overlay precision exactly as it does for clips.
-- Edges and moving ranges snap spatially to the playhead, clip boundaries and other overlay/title/annotation/shortcut/marker times; the yellow guide is visible while the mouse is held and disappears after the drop.
+- Edges and moving ranges snap spatially to the playhead, clip boundaries and other overlay/title/annotation/shortcut/marker times; the white guide is visible while the mouse is held and disappears after the drop.
 - A complete drag is one undo checkpoint rather than a stream of tiny undo states. Releasing the mouse refreshes the finished composition immediately while drag updates remain debounced enough to stay fluid.
 - Click a pill to scroll the inspector to its editing section. Timing edits made in either place stay synchronized because both UI paths mutate the same project model.
 - Overlay edits now refresh the live composition without requiring a separate Apply click. Opening a saved project does not count those live-update hooks as user edits, so a freshly opened project does not produce a false unsaved-changes prompt.

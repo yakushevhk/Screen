@@ -395,6 +395,14 @@ def main():
         client.tool("title_card_update", {"projectPath": str(project), "index": 0, "subtitle": "Branded lower third"}, 10)
         print("title-cards ok (lower-third persisted and rendered)")
 
+        # The Amulet default canvas is intentionally pure black. Dimming black
+        # by another 50% is still mathematically black, so the corner probe
+        # needs a temporary visible canvas color to measure the effect.
+        client.tool("project_config_update", {
+            "projectPath": str(project),
+            "backgroundHex": "#384256", "backgroundGradientHex": "#384256", "backgroundStyle": "solid",
+        }, 10)
+        client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.6, "outputPath": str(frame_path)}, 20)
         client.tool("project_config_update", {
             "projectPath": str(project), "cursorEmphasis": "spotlight",
             "cursorEmphasisRadius": 0.12, "cursorEmphasisDim": 0.5,

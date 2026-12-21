@@ -111,6 +111,7 @@ final class StudioState: ObservableObject {
     @Published var canUndo = false
     @Published var canRedo = false
     private var overlapGestureBaselines: [UUID: [TimelineClip]] = [:]
+    private var clipTimingGestureBaselines: [UUID: [TimelineClip]] = [:]
     private var transitionDurationGestureBaseline: [TimelineClip]?
     @Published var recoverableRecordingURL: URL?
     /// Non-fatal capture input problems (missing device, denied permission)
@@ -1388,11 +1389,23 @@ final class StudioState: ObservableObject {
         statusMessage = "Redone."
     }
 
-    /// Continuous structural overlap edits checkpoint once at gesture start and
-    /// remap timeline-timed overlays once at gesture end. Remapping every live
-    /// slider tick would make captions/cards chase the thumb nonlinearly; using
-    /// the original baseline preserves predictable ripple synchronization while
-    /// undo still returns exactly to the pre-gesture document.
+    /// Continuous structural clip/overlap edits checkpoint once at gesture
+    /// start and remap timeline-timed overlays once at gesture end. Remapping
+    /// every live slider tick would make captions/cards chase the thumb
+    /// nonlinearly; using the original baseline preserves predictable ripple
+    /// synchronization while undo still returns exactly to the pre-gesture document.
+    func beginClipTimingGesture(clipID: UUID) {
+        guard clipTimingGestureBaselines[clipID] == nil else { return }
+        checkpoint()
+        clipTimingGestureBaselines[clipID] = clips
+    }
+
+    func endClipTimingGesture(clipID: UUID) {
+        guard let baseline = clipTimingGestureBaselines.removeValue(forKey: clipID) else { return }
+        remapPlaybackTimedElementsForClipTimingChange(from: baseline)
+        refreshComposition(preserveTime: true)
+    }
+
     func beginClipOverlapGesture(clipID: UUID) {
         checkpoint()
         overlapGestureBaselines[clipID] = clips
@@ -1808,7 +1821,10 @@ final class StudioState: ObservableObject {
         clips[index].sourceStart = max(0, clips[index].sourceStart)
         clips[index].sourceEnd = max(clips[index].sourceStart + 0.05, clips[index].sourceEnd)
         clips[index].speed = max(0.1, min(8, clips[index].speed))
-        refreshComposition()
+        // Trim and speed controls emit continuous values. Debouncing structural
+        // rebuilds prevents a cancelled composition build per mouse-move event;
+        // the final settled value still refreshes automatically.
+        scheduleCompositionRefresh()
     }
 
     /// Snap a dragged source-time clip edge to meaningful timeline alignments.

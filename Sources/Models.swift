@@ -759,7 +759,7 @@ struct ProjectSettings: Codable, Hashable {
     var hideAppWhileRecording: Bool = true
     var cursorEnabled: Bool = true
     var cursorSmoothing: Bool = true
-    var cursorScale: Double = 1.5
+    var cursorScale: Double = 1.35
     var cursorSmoothingAmount: Double = 0.7
     var cursorHideWhenIdle: Bool = true
     var cursorIdleDelay: Double = 2.5
@@ -770,7 +770,7 @@ struct ProjectSettings: Codable, Hashable {
     var cursorEmphasis: String = "none"
     var cursorEmphasisRadius: Double = 0.11
     var cursorEmphasisDim: Double = 0.38
-    var cursorEmphasisColorHex: String = "#FFD166"
+    var cursorEmphasisColorHex: String = "#FFFFFF"
     var clickEffects: Bool = true
     var clickEffectStyle: String = "ripple"
     var clickEffectColorHex: String = "#FFFFFF"
@@ -873,7 +873,7 @@ struct ProjectSettings: Codable, Hashable {
         hideAppWhileRecording = try container.decodeIfPresent(Bool.self, forKey: .hideAppWhileRecording) ?? true
         cursorEnabled = try container.decodeIfPresent(Bool.self, forKey: .cursorEnabled) ?? true
         cursorSmoothing = try container.decodeIfPresent(Bool.self, forKey: .cursorSmoothing) ?? true
-        cursorScale = try container.decodeIfPresent(Double.self, forKey: .cursorScale) ?? 1.5
+        cursorScale = try container.decodeIfPresent(Double.self, forKey: .cursorScale) ?? 1.35
         cursorSmoothingAmount = try container.decodeIfPresent(Double.self, forKey: .cursorSmoothingAmount) ?? 0.7
         cursorHideWhenIdle = try container.decodeIfPresent(Bool.self, forKey: .cursorHideWhenIdle) ?? true
         cursorIdleDelay = try container.decodeIfPresent(Double.self, forKey: .cursorIdleDelay) ?? 2.5
@@ -884,7 +884,7 @@ struct ProjectSettings: Codable, Hashable {
         cursorEmphasis = try container.decodeIfPresent(String.self, forKey: .cursorEmphasis) ?? "none"
         cursorEmphasisRadius = try container.decodeIfPresent(Double.self, forKey: .cursorEmphasisRadius) ?? 0.11
         cursorEmphasisDim = try container.decodeIfPresent(Double.self, forKey: .cursorEmphasisDim) ?? 0.38
-        cursorEmphasisColorHex = try container.decodeIfPresent(String.self, forKey: .cursorEmphasisColorHex) ?? "#FFD166"
+        cursorEmphasisColorHex = try container.decodeIfPresent(String.self, forKey: .cursorEmphasisColorHex) ?? "#FFFFFF"
         clickEffects = try container.decodeIfPresent(Bool.self, forKey: .clickEffects) ?? true
         clickEffectStyle = try container.decodeIfPresent(String.self, forKey: .clickEffectStyle) ?? "ripple"
         clickEffectColorHex = try container.decodeIfPresent(String.self, forKey: .clickEffectColorHex) ?? "#FFFFFF"
@@ -953,7 +953,7 @@ extension ProjectSettings {
         cursorEmphasis = "none"
         cursorEmphasisRadius = 0.11
         cursorEmphasisDim = 0.38
-        cursorEmphasisColorHex = "#FFD166"
+        cursorEmphasisColorHex = "#FFFFFF"
         clickEffectStyle = "ripple"
         clickEffectColorHex = "#FFFFFF"
         clickSoundsEnabled = false

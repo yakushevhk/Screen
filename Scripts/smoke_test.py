@@ -265,6 +265,13 @@ def main():
         contents = json.loads(client.tool("project_get_contents", {"projectPath": str(project)}))
         require(contents["clips"], "project has no clips")
         require(len(contents.get("interactionEvents", [])) == 1, "recording interaction sidecar was not imported")
+        default_settings = contents.get("settings", {})
+        require(default_settings.get("backgroundHex", "").upper() == "#000000", "Amulet default background is not black")
+        require(default_settings.get("backgroundGradientHex", "").upper() == "#000000", "Amulet default gradient is not black")
+        require(abs(default_settings.get("cornerRadius", -1) - 42) < 0.001, "Amulet default canvas radius changed")
+        require(abs(default_settings.get("shadow", -1)) < 0.001, "Amulet default canvas is not flat")
+        require(default_settings.get("clickEffectColorHex", "").upper() == "#FFFFFF", "Amulet default click accent is not white")
+        print("amulet-defaults ok (black flat canvas, rounded radius, white accents)")
 
         # Synthetic telemetry makes the automatic shot planner deterministic in CI:
         # two nearby clicks, a typing burst, and continuous pointer movement.

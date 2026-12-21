@@ -673,30 +673,30 @@ struct ClipThumbnailStrip: View {
     }
 
     private nonisolated static func load(clip: TimelineClip) async -> [NSImage] {
-        await Task.detached(priority: .utility) {
-            let key = cacheKey(for: clip) as NSString
-            if let cached = ThumbnailCache.shared.object(forKey: key) {
-                return cached as? [NSImage] ?? []
+        // A nonisolated async helper already runs away from the view actor, so
+        // media decoding does not need another detached task or an NSImage hop.
+        let key = cacheKey(for: clip) as NSString
+        if let cached = ThumbnailCache.shared.object(forKey: key) {
+            return cached as? [NSImage] ?? []
+        }
+        let asset = AVURLAsset(url: URL(fileURLWithPath: clip.mediaPath))
+        let duration = (try? await asset.load(.duration).seconds) ?? max(clip.sourceEnd, 0.1)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 240, height: 120)
+        generator.requestedTimeToleranceBefore = CMTime(seconds: 0.08, preferredTimescale: 600)
+        generator.requestedTimeToleranceAfter = CMTime(seconds: 0.08, preferredTimescale: 600)
+        var output: [NSImage] = []
+        for fraction in [0.08, 0.5, 0.92] {
+            let time = max(0, duration * fraction)
+            if let cgImage = try? generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil) {
+                output.append(NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height)))
             }
-            let asset = AVURLAsset(url: URL(fileURLWithPath: clip.mediaPath))
-            let duration = (try? await asset.load(.duration).seconds) ?? max(clip.sourceEnd, 0.1)
-            let generator = AVAssetImageGenerator(asset: asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 240, height: 120)
-            generator.requestedTimeToleranceBefore = CMTime(seconds: 0.08, preferredTimescale: 600)
-            generator.requestedTimeToleranceAfter = CMTime(seconds: 0.08, preferredTimescale: 600)
-            var output: [NSImage] = []
-            for fraction in [0.08, 0.5, 0.92] {
-                let time = max(0, duration * fraction)
-                if let cgImage = try? generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil) {
-                    output.append(NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height)))
-                }
-            }
-            if !output.isEmpty {
-                ThumbnailCache.shared.setObject(output as NSArray, forKey: key)
-            }
-            return output
-        }.value
+        }
+        if !output.isEmpty {
+            ThumbnailCache.shared.setObject(output as NSArray, forKey: key)
+        }
+        return output
     }
 }
 
@@ -918,7 +918,7 @@ struct ClipBlock: View {
         .gesture(DragGesture(minimumDistance: 1).onChanged { value in
                 if isLeft {
                     if leftDragInitial == nil {
-                        state.beginTimelineEdit()
+                        state.beginClipTimingGesture(clipID: clip.id)
                         leftDragInitial = clip
                         dragWidth = max(1, width)
                     }
@@ -933,7 +933,7 @@ struct ClipBlock: View {
                     }
                 } else {
                     if rightDragInitial == nil {
-                        state.beginTimelineEdit()
+                        state.beginClipTimingGesture(clipID: clip.id)
                         rightDragInitial = clip
                         dragWidth = max(1, width)
                     }
@@ -950,6 +950,7 @@ struct ClipBlock: View {
             }.onEnded { _ in
                 leftDragInitial = nil
                 rightDragInitial = nil
+                state.endClipTimingGesture(clipID: clip.id)
                 state.clearSnappingGuide()
             })
     }
@@ -1423,31 +1424,46 @@ struct ClipInspector: View {
                 SliderRow(title: "Source start", value: Binding(
                     get: { state.clips[index].sourceStart },
                     set: { newValue in state.updateClip(id) { clip in clip.sourceStart = newValue } }
-                ), range: 0...max(state.sourceDuration, 0.01))
+                ), range: 0...max(state.sourceDuration, 0.01), onEditingChanged: { editing in
+                    if editing { state.beginClipTimingGesture(clipID: id) } else { state.endClipTimingGesture(clipID: id) }
+                })
                 SliderRow(title: "Source end", value: Binding(
                     get: { state.clips[index].sourceEnd },
                     set: { newValue in state.updateClip(id) { clip in clip.sourceEnd = newValue } }
-                ), range: 0...max(state.sourceDuration, 0.01))
+                ), range: 0...max(state.sourceDuration, 0.01), onEditingChanged: { editing in
+                    if editing { state.beginClipTimingGesture(clipID: id) } else { state.endClipTimingGesture(clipID: id) }
+                })
                 SliderRow(title: "Speed", value: Binding(
                     get: { state.clips[index].speed },
                     set: { newValue in state.updateClip(id) { clip in clip.speed = newValue } }
-                ), range: 0.25...4)
+                ), range: 0.25...4, onEditingChanged: { editing in
+                    if editing { state.beginClipTimingGesture(clipID: id) } else { state.endClipTimingGesture(clipID: id) }
+                })
                 Toggle("Muted", isOn: Binding(
                     get: { state.clips[index].muted },
-                    set: { newValue in state.updateClip(id) { clip in clip.muted = newValue } }
+                    set: { newValue in
+                        state.beginTimelineEdit()
+                        state.updateClip(id) { clip in clip.muted = newValue }
+                    }
                 ))
                 SliderRow(title: "Volume", value: Binding(
                     get: { state.clips[index].volume },
                     set: { newValue in state.updateClip(id) { clip in clip.volume = newValue } }
-                ), range: 0...2)
+                ), range: 0...2, onEditingChanged: { editing in
+                    if editing { state.beginTimelineEdit() }
+                })
                 SliderRow(title: "Fade in", value: Binding(
                     get: { state.clips[index].fadeIn },
                     set: { newValue in state.updateClip(id) { clip in clip.fadeIn = newValue } }
-                ), range: 0...3)
+                ), range: 0...3, onEditingChanged: { editing in
+                    if editing { state.beginTimelineEdit() }
+                })
                 SliderRow(title: "Fade out", value: Binding(
                     get: { state.clips[index].fadeOut },
                     set: { newValue in state.updateClip(id) { clip in clip.fadeOut = newValue } }
-                ), range: 0...3)
+                ), range: 0...3, onEditingChanged: { editing in
+                    if editing { state.beginTimelineEdit() }
+                })
                 if index + 1 < state.clips.count {
                     let boundaryStyle = state.boundaryTransitionStyle(at: index)
                     Picker("Transition next", selection: Binding(

@@ -101,7 +101,7 @@ The timeline header carries a compact `1.0×–8.0×` magnification control plus
 
 ![Timeline context menu on real footage](assets/screenshots/timeline-context-menu.png)
 
-Right-click a clip for direct editing actions: select, split at the exact pointer position, split at the playhead when it is inside that clip, move/heal/delete and choose the transition after that boundary. The dedicated **Timeline** menu exposes playback, split, clip movement and magnification commands; selected clips can also move with `⌘⌥←` / `⌘⌥→`, while frame stepping, Delete and Space remain text-field-safe through the editor hotkey layer.
+Right-click a clip for direct editing actions: select, split at the exact pointer position, split at the playhead when it is inside that clip, duplicate (`⌘D`), move/heal/delete and choose the transition after that boundary. The dedicated **Timeline** menu exposes playback, split, clip movement and magnification commands; selected clips can also move with `⌘⌥←` / `⌘⌥→`, while frame stepping, Delete and Space remain text-field-safe through the editor hotkey layer.
 
 ### Direct overlay lane editing
 
@@ -113,7 +113,7 @@ Zoom, camera-layout, privacy-mask, caption and cursor ranges are editable pills 
 
 ![Direct clip drag reordering](assets/screenshots/timeline-drag-reorder.png)
 
-Clip bodies can be dragged directly into a new order: the dragged clip follows the pointer, an accent insertion guide marks the target boundary, playback scrubbing remains confined to empty timeline background, widened edge strips continue to trim rather than reorder, and playback-timed overlays remain attached to their source scene. The complete drag is checkpointed as one undoable edit.
+Clip bodies can be dragged directly into a new order: the dragged clip follows the pointer, a white insertion guide marks the target boundary, playback scrubbing remains confined to empty timeline background, widened edge strips continue to trim rather than reorder, and playback-timed overlays remain attached to their source scene. The complete drag is checkpointed as one undoable edit.
 
 ### Audio mastering
 

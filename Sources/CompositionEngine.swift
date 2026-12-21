@@ -18,6 +18,8 @@ private final class CompositionAssetCache: @unchecked Sendable {
         let key = "\(path)#\(modified)#\(size)"
         lock.lock()
         if let cached = assets[key] {
+            insertionOrder.removeAll { $0 == key }
+            insertionOrder.append(key)
             lock.unlock()
             return cached
         }

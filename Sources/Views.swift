@@ -1277,13 +1277,40 @@ private func openPrivacySettings(pane: String) {
     NSWorkspace.shared.open(url)
 }
 
+
+private struct RecordingModePicker: View {
+    @Binding var selection: RecordingCaptureMode
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(RecordingCaptureMode.allCases, id: \.self) { mode in
+                Button {
+                    selection = mode
+                } label: {
+                    Text(mode.rawValue)
+                        .font(.system(size: 10.5, weight: .bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(selection == mode ? accent : Color.white.opacity(0.055))
+                        )
+                        .foregroundStyle(selection == mode ? Color.black : Color.white)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("recording.mode.\(mode.rawValue)")
+            }
+        }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.035)))
+    }
+}
+
 struct RecordingInspector: View {
     @EnvironmentObject private var state: StudioState
     var body: some View {
         InspectorBox(title: "Recording") {
-            Picker("Mode", selection: $state.settings.recordingMode) {
-                ForEach(RecordingCaptureMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented)
+            RecordingModePicker(selection: $state.settings.recordingMode)
             if state.settings.recordingMode != .window, !state.availableDisplays.isEmpty {
                 Picker("Display", selection: $state.settings.recordingDisplayID) {
                     ForEach(state.availableDisplays) { display in

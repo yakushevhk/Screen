@@ -4,17 +4,26 @@ import AppKit
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
-private func renderCompositionFreezeFrame(asset: AVAsset?, videoComposition: AVVideoComposition?, time: CMTime) -> NSImage? {
+private struct SendableNSImageBox: @unchecked Sendable {
+    let image: NSImage?
+}
+
+private func renderCompositionFreezeFrame(asset: AVAsset?, videoComposition: AVVideoComposition?, time: CMTime) async -> NSImage? {
     guard let asset, time.seconds.isFinite else { return nil }
-    return autoreleasepool {
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.videoComposition = videoComposition
-        generator.maximumSize = CGSize(width: 1440, height: 1440)
-        generator.requestedTimeToleranceBefore = CMTime(seconds: 0.06, preferredTimescale: 600)
-        generator.requestedTimeToleranceAfter = CMTime(seconds: 0.06, preferredTimescale: 600)
-        guard let image = try? generator.copyCGImage(at: time, actualTime: nil) else { return nil }
-        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+    let generator = AVAssetImageGenerator(asset: asset)
+    generator.appliesPreferredTrackTransform = true
+    generator.videoComposition = videoComposition
+    generator.maximumSize = CGSize(width: 1440, height: 1440)
+    generator.requestedTimeToleranceBefore = CMTime(seconds: 0.06, preferredTimescale: 600)
+    generator.requestedTimeToleranceAfter = CMTime(seconds: 0.06, preferredTimescale: 600)
+    return await withCheckedContinuation { continuation in
+        generator.generateCGImageAsynchronouslyForTime(time) { image, _, _, _ in
+            if let image {
+                continuation.resume(returning: NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)))
+            } else {
+                continuation.resume(returning: nil)
+            }
+        }
     }
 }
 
@@ -269,6 +278,12 @@ final class StudioState: ObservableObject {
             "backgroundHex": settings.backgroundHex
         ]
         if let window = NSApplication.shared.windows.first(where: { $0.isVisible }) {
+            payload["windowKey"] = window.isKeyWindow
+            if let responder = window.firstResponder {
+                payload["firstResponderType"] = String(describing: type(of: responder))
+            } else {
+                payload["firstResponderType"] = "none"
+            }
             payload["windowWidth"] = Double(window.frame.width)
             payload["windowHeight"] = Double(window.frame.height)
             payload["contentWidth"] = Double(window.contentView?.frame.width ?? 0)
@@ -456,14 +471,18 @@ final class StudioState: ObservableObject {
         statusMessage = "Adding \(urls.count) clip\(urls.count == 1 ? "" : "s")…"
         Task {
             var additions: [TimelineClip] = []
+            var loadedDurations: [String: Double] = [:]
             for url in urls {
                 let asset = AVURLAsset(url: url)
                 let seconds = (try? await asset.load(.duration).seconds) ?? 0
                 guard seconds.isFinite, seconds > 0 else { continue }
                 additions.append(TimelineClip(mediaPath: url.path, sourceStart: 0, sourceEnd: seconds))
-                mediaSourceDurations[url.path] = seconds
+                loadedDurations[url.path] = seconds
             }
             await MainActor.run {
+                for (path, seconds) in loadedDurations {
+                    mediaSourceDurations[path] = seconds
+                }
                 clips.append(contentsOf: additions)
                 selectedClipID = additions.first?.id ?? selectedClipID
                 sourceDuration = max(sourceDuration, additions.map(\.sourceEnd).max() ?? 0)
@@ -477,14 +496,18 @@ final class StudioState: ObservableObject {
         statusMessage = "Loading \(urls.count) clips…"
         Task {
             var newClips: [TimelineClip] = []
+            var loadedDurations: [String: Double] = [:]
             for url in urls {
                 let asset = AVURLAsset(url: url)
                 let seconds = (try? await asset.load(.duration).seconds) ?? 0
                 guard seconds.isFinite, seconds > 0 else { continue }
                 newClips.append(TimelineClip(mediaPath: url.path, sourceStart: 0, sourceEnd: seconds))
-                mediaSourceDurations[url.path] = seconds
+                loadedDurations[url.path] = seconds
             }
             await MainActor.run {
+                for (path, seconds) in loadedDurations {
+                    mediaSourceDurations[path] = seconds
+                }
                 guard let first = urls.first, !newClips.isEmpty else {
                     lastError = "No readable video clips selected."
                     return
@@ -826,13 +849,16 @@ final class StudioState: ObservableObject {
                 // keeps playing normally; once the swap happens the short-lived
                 // cover already shows correct post-edit content rather than a
                 // stale pre-edit frame.
+                // The image is immutable after creation; the small box makes that
+                // intentional transfer explicit instead of relying on non-sendable
+                // Task result plumbing that becomes an error in Swift 6 mode.
                 let freezeFrameImage = await Task.detached(priority: .userInitiated) {
-                    renderCompositionFreezeFrame(
+                    SendableNSImageBox(image: await renderCompositionFreezeFrame(
                         asset: composition.asset,
                         videoComposition: composition.videoComposition,
                         time: CMTime(seconds: targetSeconds, preferredTimescale: 600)
-                    )
-                }.value
+                    ))
+                }.value.image
                 await MainActor.run {
                     guard generation == compositionGeneration else { return }
                     compositionRefreshInFlight = false
@@ -845,7 +871,7 @@ final class StudioState: ObservableObject {
                         // at time zero and seeking afterward can otherwise show a
                         // one-frame black/startup flash after structural edits such
                         // as healing or reordering clips.
-                        item.seek(to: CMTime(seconds: targetTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                        item.seek(to: CMTime(seconds: targetTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
                     }
                     lastCompositionCacheKey = cacheKey
                     compositionFreezeFrame = freezeFrameImage
@@ -1052,7 +1078,7 @@ final class StudioState: ObservableObject {
     }
 
     private func fetchCaptureDevices() -> (microphones: [CapturableDeviceInfo], cameras: [CapturableDeviceInfo]) {
-        let audioSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInMicrophone, .externalUnknown], mediaType: .audio, position: .unspecified)
+        let audioSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .externalUnknown], mediaType: .audio, position: .unspecified)
         let videoSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .continuityCamera, .externalUnknown], mediaType: .video, position: .unspecified)
         return (
             audioSession.devices.map { CapturableDeviceInfo(id: $0.uniqueID, name: $0.localizedName, mediaType: "audio") },

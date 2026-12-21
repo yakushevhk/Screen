@@ -50,6 +50,24 @@ def download_media(path):
         raise RuntimeError("downloaded Big Buck Bunny fixture is unexpectedly small")
 
 
+
+def verify_external_video_pixels(path):
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise AssertionError("Pillow is required to validate captured preview pixels") from exc
+    image = Image.open(path).convert("RGB")
+    width, height = image.size
+    crop = image.crop((int(width * 0.34), int(height * 0.20), int(width * 0.64), int(height * 0.52)))
+    pixels = list(crop.getdata())
+    if not pixels:
+        raise AssertionError("external preview capture crop was empty")
+    colored = sum(1 for red, green, blue in pixels if max(red, green, blue) - min(red, green, blue) > 18)
+    average_luma = sum((r + g + b) / 3 for r, g, b in pixels) / len(pixels)
+    ratio = colored / len(pixels)
+    if average_luma < 12 or ratio < 0.015:
+        raise AssertionError(f"external preview capture appears blank/colorless: luma={average_luma:.2f}, coloredRatio={ratio:.4f}")
+
 class UIProbe:
     def __init__(self, work):
         self.work = Path(work)
@@ -408,12 +426,41 @@ class UIProbe:
             action = lambda: self.click(x, y, label)
         return self.assert_change(key, before, action, label, ax_query=query or None)
 
+
+    def seek_with_playback_slider(self, seconds):
+        self.geometry()
+        matches = self.axfind("playback.position")
+        element = self.choose_ax_element(matches, "playback.position")
+        if not element:
+            # Fallback to the timeline ruler, which also scrubs on mouse drag.
+            x = self.timeline_x(seconds)
+            _, _, clip_y, _ = self.timeline_geometry()
+            self.drag(self.timeline_x(float(self.report(required=True).get("currentTime", 0))), clip_y - 28, x, clip_y - 28, "timeline ruler seek")
+        else:
+            duration = max(0.01, float(self.report(required=True).get("duration", 1)))
+            current = max(0, min(1, float(self.report(required=True).get("currentTime", 0)) / duration))
+            target = max(0, min(1, seconds / duration))
+            x = float(element["x"])
+            y = float(element["y"]) + float(element["height"]) / 2
+            width = float(element["width"])
+            output = self.helper_cmd("drag", x + width * current, y, x + width * target, y, timeout=15)
+            self.log.append({"action": "drag", "label": "playback slider seek", "target": seconds, "output": output})
+            time.sleep(0.55)
+        deadline = time.time() + 4
+        while time.time() < deadline:
+            current_time = float(self.report(required=True).get("currentTime", -1))
+            if abs(current_time - seconds) < 0.45:
+                return
+            time.sleep(0.2)
+        raise AssertionError(f"playback slider seek did not reach {seconds}: {self.report(required=True)}")
+
     def probe_editor(self):
         report = self.report(required=True)
         self.geometry()
         report = self.wait_for_editable()
         self.write_accessibility_diagnostics()
         self.screenshot("probe-main.png")
+        verify_external_video_pixels(str(self.artifact_dir / "probe-main-external.png"))
 
         # The first synthetic mouse-down may only activate a backgrounded Mac
         # window. Spend it on the inert preview canvas so transport/layer clicks
@@ -448,10 +495,10 @@ class UIProbe:
         hotkey_focused = self.report(required=True)
         self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(35, "command", "option", label="command-option-p leave focus preview"), "leave-focus-preview hotkey")
 
-        # Move the playhead into media, split through the rail, then heal the
-        # boundary through the adjacent rail command.
-        for _ in range(3):
-            self.key(124, "shift", label="step one second forward")
+        # Move the playhead deterministically into the first clip, split through
+        # the rail, then heal the boundary through the adjacent rail command.
+        # A direct slider scrub avoids depending on accumulated playback time.
+        self.seek_with_playback_slider(2.8)
         rail_x = 99
         self.click_and_assert_count("clipCount", rail_x, self.rail_y("split"), "rail split")
         self.click_and_assert_count("clipCount", rail_x, self.rail_y("heal"), "rail heal")
@@ -588,9 +635,9 @@ class UIProbe:
         # click. Window mode remains safe because no recording starts.
         inspector_left = self.width - (304 if self.width >= 1240 else 264)
         mode_y = 183
-        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("window", inspector_left + 158, mode_y, "inspector window mode"), "inspector-window-mode click", ax_query="window")
-        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("area", inspector_left + 229, mode_y, "inspector area mode"), "inspector-area-mode click", ax_query="area")
-        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("display", inspector_left + 74, mode_y, "inspector display mode"), "inspector-display-mode click", ax_query="display")
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.window", inspector_left + 158, mode_y, "inspector window mode"), "inspector-window-mode click", ax_query="recording.mode.window")
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.area", inspector_left + 229, mode_y, "inspector area mode"), "inspector-area-mode click", ax_query="recording.mode.area")
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.display", inspector_left + 74, mode_y, "inspector display mode"), "inspector-display-mode click", ax_query="recording.mode.display")
 
         # Timeline magnification controls are compact icon buttons; use both and
         # require the model value to move in the correct direction.
@@ -647,6 +694,10 @@ class UIProbe:
         final = self.report(required=True)
         if final.get("lastError"):
             raise AssertionError(f"UI probe surfaced application error: {final['lastError']}")
+        fallbacks = [entry for entry in self.log if entry.get("accessibilityFallback")]
+        if fallbacks:
+            labels = ", ".join(str(entry.get("assertion", "unknown")) for entry in fallbacks)
+            raise AssertionError(f"synthetic clicks were swallowed and required AXPress fallback: {labels}")
         return final
 
     def rail_positions(self):
@@ -755,6 +806,10 @@ def main():
         probe.screenshot("probe-empty.png")
         probe.stop()
 
+        fallbacks = [entry for entry in probe.log if entry.get("accessibilityFallback")]
+        if fallbacks:
+            labels = ", ".join(str(entry.get("assertion", "unknown")) for entry in fallbacks)
+            raise AssertionError(f"synthetic clicks were swallowed and required AXPress fallback: {labels}")
         probe.write_summary(work / "ui-probe-summary.json", {**final, "compact": compact})
         print("native-ui-probe ok")
     except Exception as error:

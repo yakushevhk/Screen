@@ -493,7 +493,11 @@ class UIProbe:
         self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=1.2, ax_query="playback.toggle")
         time.sleep(0.7)
         playing = self.report(required=True)
-        self.assert_change("isPlaying", playing, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=1.2, ax_query="playback.toggle")
+        # Do not rerun the expensive AX lookup while the player is live: on
+        # slower runners that lookup can consume most of the fixture before the
+        # pause event is even posted. The transport does not move between the
+        # two clicks, so reuse the same real target coordinate.
+        self.assert_change("isPlaying", playing, lambda: self.click(self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=1.2, ax_query="playback.toggle")
         paused = self.report(required=True)
         if float(paused.get("currentTime", 0)) >= float(paused.get("duration", 1)) - 0.4:
             raise AssertionError(f"pause click allowed playback to run to the end: {paused}")

@@ -60,7 +60,7 @@ func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false)
         down.setIntegerValueField(.mouseEventClickState, value: 1)
         post(down)
     }
-    usleep(110_000)
+    usleep(55_000)
     if let up = CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseUp : .leftMouseUp, mouseCursorPosition: point, mouseButton: button) {
         up.setIntegerValueField(.mouseEventClickState, value: 1)
         post(up)

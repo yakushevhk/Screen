@@ -482,6 +482,45 @@ class UIProbe:
             time.sleep(0.2)
         raise AssertionError(f"playback slider seek did not reach {seconds}: {self.report(required=True)}")
 
+
+    def probe_recording_roundtrip(self):
+        # Exercise the real ScreenCaptureKit path through the same toolbar a
+        # user clicks. The fixture disables countdown so this remains a bounded
+        # CI test; pause/resume and marker capture are part of the round trip.
+        self.click_target("top.record", self.width - 130, 61, "toolbar record")
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            current = self.report(required=True)
+            if current.get("isRecording"):
+                break
+            if current.get("lastError"):
+                raise AssertionError(f"toolbar recording failed to start: {current['lastError']}")
+            time.sleep(0.3)
+        else:
+            raise AssertionError(f"toolbar recording did not start: {current}")
+
+        time.sleep(1.2)
+        recording = self.report(required=True)
+        self.assert_change("isRecordingPaused", recording, lambda: self.click_target("top.recording-pause", self.width - 270, 61, "recording pause"), "recording-pause click", ax_query="top.recording-pause")
+        paused = self.report(required=True)
+        self.assert_change("isRecordingPaused", paused, lambda: self.click_target("top.recording-pause", self.width - 270, 61, "recording resume"), "recording-resume click", ax_query="top.recording-pause")
+        self.click_target("top.recording-marker", self.width - 205, 61, "recording marker")
+        time.sleep(0.5)
+        self.click_target("top.record", self.width - 130, 61, "toolbar stop recording")
+        deadline = time.time() + 35
+        while time.time() < deadline:
+            current = self.report(required=True)
+            if not current.get("isRecording") and current.get("canEdit") and float(current.get("duration", 0)) > 0.2:
+                break
+            if current.get("lastError"):
+                raise AssertionError(f"recorded media failed to open: {current['lastError']}")
+            time.sleep(0.4)
+        else:
+            raise AssertionError(f"recorded media did not open in the editor: {current}")
+        if int(current.get("recordingMarkerCount", 0)) < 1:
+            raise AssertionError(f"recording marker was not captured into interaction events: {current}")
+        self.screenshot("probe-recording-roundtrip.png")
+
     def probe_editor(self):
         report = self.report(required=True)
         self.geometry()
@@ -546,8 +585,22 @@ class UIProbe:
         # A direct slider scrub avoids depending on accumulated playback time.
         self.seek_with_playback_slider(2.8)
         rail_x = 99
+        structure_before_split = self.report(required=True)
+        starts_before_split = [float(v) for v in structure_before_split.get("clipSourceStarts", [])]
+        ends_before_split = [float(v) for v in structure_before_split.get("clipSourceEnds", [])]
         self.click_and_assert_count("clipCount", rail_x, self.rail_y("split"), "rail split")
+        # Splitting selects the right-hand piece (useful for deleting a tail).
+        # Select the left piece before Heal so the test proves that the exact
+        # newly-created cut is healed rather than merely restoring the clip count
+        # by merging the right-hand piece into the following original clip.
+        _, _, split_clip_y, _ = self.timeline_geometry()
+        self.click(self.timeline_x(1.0), split_clip_y, "select left split piece")
         self.click_and_assert_count("clipCount", rail_x, self.rail_y("heal"), "rail heal")
+        healed = self.report(required=True)
+        starts_after_heal = [float(v) for v in healed.get("clipSourceStarts", [])]
+        ends_after_heal = [float(v) for v in healed.get("clipSourceEnds", [])]
+        if len(starts_after_heal) != len(starts_before_split) or len(ends_after_heal) != len(ends_before_split) or any(abs(a - b) > 0.05 for a, b in zip(starts_before_split, starts_after_heal)) or any(abs(a - b) > 0.05 for a, b in zip(ends_before_split, ends_after_heal)):
+            raise AssertionError(f"heal did not restore the exact pre-split clip structure: {(starts_before_split, ends_before_split)} -> {(starts_after_heal, ends_after_heal)}")
 
         # Direct timeline manipulation: body click seeks/selects, right-edge drag
         # trims as one undoable gesture, and a body drag reorders the two clips.
@@ -813,6 +866,8 @@ class UIProbe:
         if not exported_path or not Path(exported_path).exists() or Path(exported_path).stat().st_size < 20_000:
             raise AssertionError(f"toolbar export did not produce a media file: {exported_path!r}")
         self.screenshot("probe-export-complete.png")
+
+        self.probe_recording_roundtrip()
 
         final = self.report(required=True)
         if final.get("lastError"):

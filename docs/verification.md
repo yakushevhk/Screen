@@ -12,7 +12,7 @@ Current validation coverage:
 capture-drawing-converter ok
 click-sound-styles ok (8 synthesized styles non-silent/distinct)
 narration-activity-detection ok (active burst found, silence rejected)
-mcp-surface ok (122 tools, 0 missing of 78)
+mcp-surface ok (123 tools, 0 missing of 78)
 camera-sync ok (audiovisual-transient, offset 0.292s)
 accessibility-probe ok (trusted=True, graceful metadata fallback)
 semantic-hover ok (control-shaped component, center/confidence metadata)
@@ -34,7 +34,7 @@ stock-backgrounds ok (6 procedural styles rendered distinct frames)
 visual-presets ok (6 coordinated original looks rendered distinctly)
 smart-vertical-reframe ok (720x1280, cursor-follow crop)
 export-settings/estimate ok
-export ok (3.00s media, 2.2s render, 1280x720 h264)
+export ok (3.00s media, 5.3s render, 1280x720 h264)
 audio-ducking/automation ok (voiceover activity lowered music, keyframes persisted/rendered)
 audio-mastering ok (loudness raised measured program level, noise-reduction chain accepted)
 chapter-sidecar ok
@@ -145,7 +145,7 @@ GitHub Actions runs the same build + smoke test on pushes and pull requests.
 | Capture-time drawing/privacy | pen/rectangle/arrow/privacy/spotlight controls implemented as editable telemetry; pure converter runtime-tested; live capture manually verified after normal macOS Screen Recording permission grant; capture-time text input/commit/Escape-cancel/tool-switch lifecycle, editable conversion and export rendering manually verified after first-mouse/focus fixes |
 | Smart vertical reframing | implemented; 720×1280 smoke frame and left/right action-focus crops visually verified |
 | Direct-share destinations | user-level multipart webhooks, Keychain token storage and executable upload plugins implemented; multipart payload/header/response parsing and plugin copy verified in smoke test |
-| MCP exact-name surface | 78/78 represented; 122 total tools |
+| MCP exact-name surface | 78/78 represented; 123 total tools |
 
 ## Honest limitations
 

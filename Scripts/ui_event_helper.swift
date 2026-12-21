@@ -124,36 +124,12 @@ func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
     if command { flags.insert(.maskCommand) }
     if shift { flags.insert(.maskShift) }
     if option { flags.insert(.maskAlternate) }
-    // Post the modifier keys themselves rather than relying only on per-event
-    // flags. macOS menu/key-equivalent matching tracks current keyboard state,
-    // and synthetic flag-only combinations are intermittently ignored.
-    if command {
-        postKey(55, down: true, flags: flags, source: source)
-        usleep(18_000)
-    }
-    if option {
-        postKey(58, down: true, flags: flags, source: source)
-        usleep(18_000)
-    }
-    if shift {
-        postKey(56, down: true, flags: flags, source: source)
-        usleep(18_000)
-    }
+    // Menu/key-equivalent delivery follows the flags attached to the key event.
+    // Posting separate physical modifier key events makes the HID keyboard state
+    // inconsistent on CI and can prevent the letter key from reaching the app at all.
     postKey(keyCode, down: true, flags: flags, source: source)
     usleep(35_000)
     postKey(keyCode, down: false, flags: flags, source: source)
-    if shift {
-        usleep(12_000)
-        postKey(56, down: false, flags: flags, source: source)
-    }
-    if option {
-        usleep(12_000)
-        postKey(58, down: false, flags: flags, source: source)
-    }
-    if command {
-        usleep(12_000)
-        postKey(55, down: false, flags: flags, source: source)
-    }
     print("key \(keyCode)")
 }
 

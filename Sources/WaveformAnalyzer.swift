@@ -28,7 +28,7 @@ enum WaveformAnalyzer {
         var channels = 2
         let formatDescriptions = try await track.load(.formatDescriptions)
         if let rawDescription = formatDescriptions.first,
-           let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(rawDescription as! CMFormatDescription) {
+           let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(rawDescription) {
             sampleRate = streamDescription.pointee.mSampleRate
             channels = max(1, Int(streamDescription.pointee.mChannelsPerFrame))
         }

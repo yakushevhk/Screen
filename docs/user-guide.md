@@ -386,7 +386,7 @@ client.tool("export_batch", {
 client.close()
 ```
 
-The server exposes 122 tools. See [mcp.md](mcp.md) and [Scripts/mcp_client.py](../Scripts/mcp_client.py).
+The server exposes 123 tools. See [mcp.md](mcp.md) and [Scripts/mcp_client.py](../Scripts/mcp_client.py).
 
 ## 15. Verification workflow
 

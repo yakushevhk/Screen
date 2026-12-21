@@ -114,6 +114,100 @@ func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
     print("key \(keyCode)")
 }
 
+
+func axAttribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
+    return value
+}
+
+func axPoint(_ element: AXUIElement) -> CGPoint {
+    guard let raw = axAttribute(element, "AXPosition"), CFGetTypeID(raw) == AXValueGetTypeID() else { return .zero }
+    var point = CGPoint.zero
+    AXValueGetValue((raw as! AXValue), .cgPoint, &point)
+    return point
+}
+
+func axSize(_ element: AXUIElement) -> CGSize {
+    guard let raw = axAttribute(element, "AXSize"), CFGetTypeID(raw) == AXValueGetTypeID() else { return .zero }
+    var size = CGSize.zero
+    AXValueGetValue((raw as! AXValue), .cgSize, &size)
+    return size
+}
+
+func axChildren(_ element: AXUIElement) -> [AXUIElement] {
+    guard let raw = axAttribute(element, "AXChildren") else { return [] }
+    return (raw as? [AXUIElement]) ?? []
+}
+
+func axTextAttributes(_ element: AXUIElement) -> [String: String] {
+    var values: [String: String] = [:]
+    for key in ["AXIdentifier", "AXRole", "AXRoleDescription", "AXTitle", "AXDescription", "AXHelp", "AXValue"] {
+        if let value = axAttribute(element, key) {
+            if let string = value as? String {
+                values[key] = string
+            } else if let number = value as? NSNumber {
+                values[key] = number.stringValue
+            }
+        }
+    }
+    return values
+}
+
+func axCollect(root: AXUIElement, query: String?, depth: Int = 0, results: inout [[String: Any]]) {
+    guard depth <= 13, results.count < 2500 else { return }
+    let texts = axTextAttributes(root)
+    let point = axPoint(root)
+    let size = axSize(root)
+    let searchable = texts.values.joined(separator: " ").lowercased()
+    if query == nil || searchable.contains(query!.lowercased()) {
+        var item: [String: Any] = [
+            "x": point.x,
+            "y": point.y,
+            "width": size.width,
+            "height": size.height,
+            "depth": depth
+        ]
+        for (key, value) in texts { item[key] = value }
+        var enabled: CFTypeRef?
+        if AXUIElementCopyAttributeValue(root, "AXEnabled" as CFString, &enabled) == .success, let boolValue = enabled as? Bool {
+            item["enabled"] = boolValue
+        }
+        results.append(item)
+    }
+    for child in axChildren(root) {
+        axCollect(root: child, query: query, depth: depth + 1, results: &results)
+    }
+}
+
+func axFind(pid: pid_t, query: String?) {
+    let root = AXUIElementCreateApplication(pid)
+    var results: [[String: Any]] = []
+    axCollect(root: root, query: query, results: &results)
+    print(jsonString(results))
+}
+
+func axPressElement(_ element: AXUIElement, query: String, depth: Int = 0) -> Bool {
+    guard depth <= 13 else { return false }
+    let texts = axTextAttributes(element)
+    if texts.values.joined(separator: " ").lowercased().contains(query.lowercased()) {
+        var enabled: CFTypeRef?
+        let isEnabled = AXUIElementCopyAttributeValue(element, "AXEnabled" as CFString, &enabled) != .success || ((enabled as? Bool) ?? true)
+        if isEnabled && AXUIElementPerformAction(element, kAXPressAction as CFString) == .success {
+            return true
+        }
+    }
+    for child in axChildren(element) {
+        if axPressElement(child, query: query, depth: depth + 1) { return true }
+    }
+    return false
+}
+
+func axPress(pid: pid_t, query: String) {
+    let root = AXUIElementCreateApplication(pid)
+    print(axPressElement(root, query: query))
+}
+
 let arguments = CommandLine.arguments
 guard arguments.count >= 2 else { fail("usage: ui-event-helper windows|activate|click|double-click|drag|scroll|key ...") }
 switch arguments[1] {
@@ -132,6 +226,17 @@ case "drag":
 case "scroll":
     guard arguments.count >= 5, let x = Double(arguments[2]), let y = Double(arguments[3]), let delta = Int32(arguments[4]) else { fail("scroll requires x y delta") }
     scroll(x: x, y: y, delta: delta)
+case "axtrusted":
+    print(AXIsProcessTrusted())
+case "axdump":
+    guard arguments.count >= 3, let pid = pid_t(arguments[2]) else { fail("axdump requires pid") }
+    axFind(pid: pid, query: nil)
+case "axfind":
+    guard arguments.count >= 4, let pid = pid_t(arguments[2]) else { fail("axfind requires pid query") }
+    axFind(pid: pid, query: arguments[3])
+case "axpress":
+    guard arguments.count >= 4, let pid = pid_t(arguments[2]) else { fail("axpress requires pid query") }
+    axPress(pid: pid, query: arguments[3])
 case "key":
     guard arguments.count >= 3, let keyCode = UInt16(arguments[2]) else { fail("key requires keyCode") }
     key(

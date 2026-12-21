@@ -171,6 +171,64 @@ class UIProbe:
         self.log.append({"action": "scroll", "amount": amount, "output": output})
         time.sleep(0.25)
 
+    def axfind(self, query):
+        if not self.process or self.process.poll() is not None:
+            return []
+        try:
+            output = self.helper_cmd("axfind", self.process.pid, query, timeout=20)
+            return json.loads(output or "[]")
+        except Exception as error:
+            self.log.append({"action": "axfind", "query": query, "error": str(error)})
+            return []
+
+    def choose_ax_element(self, matches):
+        candidates = [m for m in matches if m.get("width", 0) > 3 and m.get("height", 0) > 3 and m.get("enabled", True)]
+        if not candidates:
+            return None
+        buttons = [m for m in candidates if m.get("AXRole") == "AXButton"]
+        candidates = buttons or candidates
+        return min(candidates, key=lambda m: m.get("width", 9999) * m.get("height", 9999))
+
+    def click_target(self, query, fallback_x, fallback_y, label):
+        self.geometry()
+        element = self.choose_ax_element(self.axfind(query))
+        if element:
+            gx = float(element["x"]) + float(element["width"]) / 2
+            gy = float(element["y"]) + float(element["height"]) / 2
+            local_x = gx - self.content_left
+            local_y = gy - self.content_top
+            # Accessibility trees can retain offscreen scroll children. Use AX
+            # geometry only when the target is actually inside the editor window;
+            # otherwise the deterministic coordinate fallback remains honest.
+            if 0 <= local_x < self.width and 0 <= local_y < self.height:
+                output = self.helper_cmd("click", gx, gy)
+                self.log.append({"action": "click", "label": label, "query": query, "x": round(gx, 1), "y": round(gy, 1), "accessibility": element, "output": output})
+                time.sleep(0.45)
+                return
+        self.click(fallback_x, fallback_y, label)
+
+    def write_accessibility_diagnostics(self):
+        if not self.process or self.process.poll() is not None:
+            return
+        try:
+            (self.work / "accessibility-trusted.txt").write_text(self.helper_cmd("axtrusted") + "\n")
+            tree = self.helper_cmd("axdump", self.process.pid, timeout=30)
+            (self.work / "accessibility-tree.json").write_text(tree)
+        except Exception as error:
+            (self.work / "accessibility-error.txt").write_text(str(error))
+
+    def wait_for_editable(self, timeout=45):
+        deadline = time.time() + timeout
+        last = {}
+        while time.time() < deadline:
+            last = self.report(required=True)
+            if last.get("canEdit") and last.get("duration", 0) > 0:
+                return last
+            if last.get("lastError"):
+                raise AssertionError(f"project composition failed while opening: {last['lastError']}")
+            time.sleep(0.35)
+        raise AssertionError(f"fixture project did not become editable within {timeout}s: {last}")
+
     def screenshot(self, name):
         output = self.work / name
         # Prefer the app's permission-free self-capture fallback. It is requested
@@ -208,22 +266,38 @@ class UIProbe:
 
     def click_and_assert_count(self, key, x, y, label):
         before = self.report(required=True)
-        return self.assert_change(key, before, lambda: self.click(x, y, label), label)
+        query = {
+            "rail split": "rail.split",
+            "rail heal": "rail.heal",
+            "rail add zoom": "rail.zoom",
+            "rail camera": "rail.camera",
+            "rail mask": "rail.mask",
+            "rail cursor": "rail.cursor",
+            "rail caption": "rail.caption",
+            "rail shortcut keys": "rail.keys",
+            "rail title": "rail.title",
+            "rail callout": "rail.callout",
+        }.get(label, "")
+        if query:
+            action = lambda: self.click_target(query, x, y, label)
+        else:
+            action = lambda: self.click(x, y, label)
+        return self.assert_change(key, before, action, label)
 
     def probe_editor(self):
         report = self.report(required=True)
         self.geometry()
-        if not report.get("canEdit"):
-            raise AssertionError(f"fixture project did not become editable: {report}")
+        report = self.wait_for_editable()
+        self.write_accessibility_diagnostics()
         self.screenshot("probe-main.png")
 
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.
-        self.assert_change("isPlaying", report, lambda: self.click(self.playback_button_x(), self.height - 216, "play"), "play click")
+        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 216, "play"), "play click")
         time.sleep(0.7)
         playing = self.report(required=True)
-        self.assert_change("isPlaying", playing, lambda: self.click(self.playback_button_x(), self.height - 216, "pause"), "pause click")
+        self.assert_change("isPlaying", playing, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 216, "pause"), "pause click")
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 
@@ -231,18 +305,18 @@ class UIProbe:
         # layout-state test.
         before = self.report(required=True)
         focus_x = self.width - 235
-        self.assert_change("previewFocusMode", before, lambda: self.click(focus_x, 29, "focus preview"), "focus-preview click")
+        self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 29, "focus preview"), "focus-preview click")
         self.screenshot("probe-focus.png")
         focused = self.report(required=True)
-        self.assert_change("previewFocusMode", focused, lambda: self.click(focus_x, 29, "leave focus preview"), "leave-focus-preview click")
+        self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 29, "leave focus preview"), "leave-focus-preview click")
 
         # Move the playhead into media, split through the rail, then heal the
         # boundary through the adjacent rail command.
         for _ in range(3):
             self.key(124, "shift", label="step one second forward")
         rail_x = 99
-        self.click_and_assert_count("clipCount", rail_x, 486, "rail split")
-        self.click_and_assert_count("clipCount", rail_x, 548, "rail heal")
+        self.click_and_assert_count("clipCount", rail_x, 466, "rail split")
+        self.click_and_assert_count("clipCount", rail_x, 528, "rail heal")
 
         # Direct timeline manipulation: body click seeks/selects, right-edge drag
         # trims as one undoable gesture, and a body drag reorders the two clips.
@@ -316,30 +390,32 @@ class UIProbe:
         # Upper layer controls are visible without scrolling in the deterministic
         # 1440×900 probe window. Fixture already contains one item of several of
         # these kinds, so count increments prove the actual button action ran.
-        self.click_and_assert_count("zoomCount", rail_x, 610, "rail add zoom")
+        self.click_and_assert_count("zoomCount", rail_x, 590, "rail add zoom")
 
         # Save-overwrite is safe in this fixture because --open supplied a real
         # package URL. After the zoom insertion it must clear the dirty state
         # without presenting a save panel.
         before = self.report(required=True)
-        self.click(99, 322, "rail save")
+        self.click_target("rail.save", rail_x, 312, "rail save")
         deadline = time.time() + 4
         while time.time() < deadline and self.report(required=True).get("hasUnsavedChanges", True):
             time.sleep(0.2)
         if self.report(required=True).get("hasUnsavedChanges", True):
             raise AssertionError("rail save click did not clear the dirty project state")
 
-        self.click(rail_x, 672, "rail automatic zoom")
-        self.click_and_assert_count("cameraLayoutCount", rail_x, 768, "rail camera")
-        self.click_and_assert_count("maskCount", rail_x, 830, "rail mask")
-        self.click_and_assert_count("cursorSegmentCount", rail_x, 892, "rail cursor")
-
+        self.click_target("rail.auto-zoom", rail_x, 652, "rail automatic zoom")
         # Reveal the lower rail and click the remaining creation controls. The
         # exact scroll amount is deliberately generous: at the end stop SwiftUI
         # clamps the scroll position, making the bottom layout deterministic.
         for _ in range(14):
             self.scroll_rail(-8)
         bottom = self.height
+        # At the scroll end the upper layer controls are still part of the same
+        # rail content; accessibility geometry is preferred, while these fallback
+        # rows remain close on both the constrained GitHub runner and larger Macs.
+        self.click_and_assert_count("cameraLayoutCount", rail_x, bottom - 448, "rail camera")
+        self.click_and_assert_count("maskCount", rail_x, bottom - 386, "rail mask")
+        self.click_and_assert_count("cursorSegmentCount", rail_x, bottom - 324, "rail cursor")
         lower_positions = {
             "captionCount": (bottom - 510, "rail caption"),
             "shortcutCount": (bottom - 448, "rail shortcut keys"),
@@ -351,8 +427,8 @@ class UIProbe:
         # Arrow and spotlight share annotationCount; assert only that the count
         # increases across the pair because either one can consume the first hit.
         before_annotations = self.report(required=True).get("annotationCount", 0)
-        self.click(rail_x, bottom - 262, "rail arrow")
-        self.click(rail_x, bottom - 200, "rail spotlight")
+        self.click_target("rail.arrow", rail_x, bottom - 262, "rail arrow")
+        self.click_target("rail.spotlight", rail_x, bottom - 200, "rail spotlight")
         if self.report(required=True).get("annotationCount", 0) < before_annotations + 2:
             raise AssertionError("arrow/spotlight rail clicks did not add both annotations")
 
@@ -371,11 +447,11 @@ class UIProbe:
         timeline_right = self.width - (304 if self.width >= 1240 else 264) - 14
         zoom_in_x = timeline_right - 7
         zoom_out_x = zoom_in_x - 104
-        self.assert_change("timelineMagnification", before, lambda: self.click(zoom_in_x, self.height - 174, "timeline zoom in"), "timeline-zoom-in click")
+        self.assert_change("timelineMagnification", before, lambda: self.click_target("timeline.zoom-in", zoom_in_x, self.height - 174, "timeline zoom in"), "timeline-zoom-in click")
         enlarged = self.report(required=True)
         if enlarged.get("timelineMagnification", 1) <= before.get("timelineMagnification", 1):
             raise AssertionError("timeline zoom-in did not increase magnification")
-        self.assert_change("timelineMagnification", enlarged, lambda: self.click(zoom_out_x, self.height - 174, "timeline zoom out"), "timeline-zoom-out click")
+        self.assert_change("timelineMagnification", enlarged, lambda: self.click_target("timeline.zoom-out", zoom_out_x, self.height - 174, "timeline zoom out"), "timeline-zoom-out click")
 
         # Keyboard coverage: split uses Cmd+B and undo/redo use the native menu
         # equivalents, while remaining safe outside text fields.
@@ -391,7 +467,7 @@ class UIProbe:
         # End-to-end export through the real toolbar and save panel. The panel
         # already defaults beside the fixture package; Enter accepts that output.
         export_x = self.width - 60
-        self.click(export_x, 29, "toolbar export")
+        self.click_target("top.export", export_x, 29, "toolbar export")
         time.sleep(1.0)
         self.key(36, label="accept export save panel")
         deadline = time.time() + 75
@@ -465,14 +541,14 @@ def main():
         # Independent launches verify the adaptive breakpoints in the real AppKit
         # layout rather than relying on static width calculations.
         probe.launch(project=project, width=980, height=640)
-        time.sleep(1.0)
+        probe.wait_for_editable(timeout=30)
         probe.geometry()
         probe.screenshot("probe-compact.png")
         compact = probe.report(required=True)
         probe.stop()
 
         probe.launch(project=project, width=1240, height=760)
-        time.sleep(1.0)
+        probe.wait_for_editable(timeout=30)
         probe.geometry()
         probe.screenshot("probe-medium.png")
         probe.stop()
@@ -485,6 +561,12 @@ def main():
 
         probe.write_summary(work / "ui-probe-summary.json", {**final, "compact": compact})
         print("native-ui-probe ok")
+    except Exception as error:
+        try:
+            probe.write_summary(work / "ui-probe-summary.json", {"error": str(error), "report": probe.report()})
+        except Exception:
+            pass
+        raise
     finally:
         probe.stop()
 

@@ -428,6 +428,10 @@ class UIProbe:
         time.sleep(0.7)
         playing = self.report(required=True)
         self.assert_change("isPlaying", playing, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "pause"), "pause click", ax_query="playback.toggle")
+        paused = self.report(required=True)
+        self.assert_change("isPlaying", paused, lambda: self.key(49, label="space play"), "space-play hotkey")
+        space_playing = self.report(required=True)
+        self.assert_change("isPlaying", space_playing, lambda: self.key(49, label="space pause"), "space-pause hotkey")
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 
@@ -439,6 +443,10 @@ class UIProbe:
         self.screenshot("probe-focus.png")
         focused = self.report(required=True)
         self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
+        unfocused = self.report(required=True)
+        self.assert_change("previewFocusMode", unfocused, lambda: self.key(35, "command", "option", label="command-option-p focus preview"), "focus-preview hotkey")
+        hotkey_focused = self.report(required=True)
+        self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(35, "command", "option", label="command-option-p leave focus preview"), "leave-focus-preview hotkey")
 
         # Move the playhead into media, split through the rail, then heal the
         # boundary through the adjacent rail command.
@@ -509,6 +517,8 @@ class UIProbe:
             time.sleep(0.2)
         else:
             raise AssertionError("timeline clip body drag did not reorder clips")
+        reordered = self.report(required=True)
+        self.assert_change("clipOrder", reordered, lambda: self.key(123, "command", "option", label="command-option-left reorder clip back"), "command-option-left clip reorder")
 
         # Duplicate/delete shortcuts operate on the selected clip and are safe
         # here because duplication itself selects the disposable copy.
@@ -725,6 +735,11 @@ def main():
         probe.wait_for_editable(timeout=30)
         probe.geometry()
         probe.screenshot("probe-compact.png")
+        compact_before = probe.report(required=True)
+        probe.assert_change("previewFocusMode", compact_before, lambda: probe.click_target("preview.focus", 980 - 235, 61, "compact focus preview"), "compact-focus-preview click", ax_query="preview.focus")
+        probe.screenshot("probe-compact-focus.png")
+        compact_focused = probe.report(required=True)
+        probe.assert_change("previewFocusMode", compact_focused, lambda: probe.click_target("preview.focus", 980 - 235, 61, "compact leave focus preview"), "compact-leave-focus-preview click", ax_query="preview.focus")
         compact = probe.report(required=True)
         probe.stop()
 

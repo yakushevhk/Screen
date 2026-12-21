@@ -262,6 +262,20 @@ def main():
         require((project / "metadata.json").exists(), "project metadata was not created")
         print("project-package ok")
 
+        # Recovered/hand-authored projects may contain a trim tail beyond the
+        # real media duration. Composition must clamp that range instead of
+        # rejecting the whole project.
+        corrupt_project = work / "out-of-range-trim.openstudio"
+        shutil.copytree(project, corrupt_project)
+        corrupt_json = corrupt_project / "project.json"
+        corrupt_document = json.loads(corrupt_json.read_text())
+        corrupt_document["clips"][0]["sourceEnd"] = float(corrupt_document["clips"][0]["sourceEnd"]) + 30
+        corrupt_json.write_text(json.dumps(corrupt_document))
+        corrupt_frame = work / "out-of-range-frame.png"
+        client.tool("playback_capture_frame", {"projectPath": str(corrupt_project), "time": 0.6, "outputPath": str(corrupt_frame)}, 20)
+        require(corrupt_frame.exists() and corrupt_frame.stat().st_size > 1000, "out-of-range trim project did not compose")
+        print("out-of-range-trim clamping ok")
+
         contents = json.loads(client.tool("project_get_contents", {"projectPath": str(project)}))
         require(contents["clips"], "project has no clips")
         require(len(contents.get("interactionEvents", [])) == 1, "recording interaction sidecar was not imported")

@@ -487,6 +487,13 @@ class UIProbe:
         # Exercise the real ScreenCaptureKit path through the same toolbar a
         # user clicks. The fixture disables countdown so this remains a bounded
         # CI test; pause/resume and marker capture are part of the round trip.
+        try:
+            screen_access = self.helper_cmd("screenaccess") == "true"
+        except Exception:
+            screen_access = False
+        if not screen_access:
+            self.log.append({"action": "recording-roundtrip", "skipped": "macOS Screen Recording permission is unavailable in this runner"})
+            return
         self.click_target("top.record", self.width - 130, 61, "toolbar record")
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -510,7 +517,7 @@ class UIProbe:
         deadline = time.time() + 35
         while time.time() < deadline:
             current = self.report(required=True)
-            if not current.get("isRecording") and current.get("canEdit") and float(current.get("duration", 0)) > 0.2:
+            if not current.get("isRecording") and "Capture " in str(current.get("mediaPath", "")) and current.get("canEdit") and float(current.get("duration", 0)) > 0.2:
                 break
             if current.get("lastError"):
                 raise AssertionError(f"recorded media failed to open: {current['lastError']}")
@@ -546,6 +553,7 @@ class UIProbe:
         self.log.append({"action": "activation-state", "windowKey": activation_state.get("windowKey"), "applicationActive": activation_state.get("applicationActive"), "firstResponderType": activation_state.get("firstResponderType")})
         self.click(self.central_x(), 150, "activate editor window")
         self.helper_cmd("activate", self.process.pid)
+        time.sleep(0.8)
 
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
@@ -777,6 +785,13 @@ class UIProbe:
         self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.window", inspector_left + 158, mode_y, "inspector window mode"), "inspector-window-mode click", ax_query="recording.mode.window")
         self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.area", inspector_left + 229, mode_y, "inspector area mode"), "inspector-area-mode click", ax_query="recording.mode.area")
         self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.display", inspector_left + 74, mode_y, "inspector display mode"), "inspector-display-mode click", ax_query="recording.mode.display")
+
+        # Native checkbox chrome is replaced by the monochrome Amulet control;
+        # toggle it in both directions so custom drawing is also proven clickable.
+        notes_checkbox = self.report(required=True)
+        self.assert_change("speakerNotesShown", notes_checkbox, lambda: self.click_target("Speaker notes visible", inspector_left + 78, 660, "speaker-notes visibility checkbox"), "speaker-notes-checkbox off", ax_query="Speaker notes visible")
+        notes_checkbox_off = self.report(required=True)
+        self.assert_change("speakerNotesShown", notes_checkbox_off, lambda: self.click_target("Speaker notes visible", inspector_left + 78, 660, "speaker-notes visibility checkbox on"), "speaker-notes-checkbox on", ax_query="Speaker notes visible")
 
         # Editable inspector text must receive real key input. Besides proving
         # the control itself, the trailing space verifies that editor-wide

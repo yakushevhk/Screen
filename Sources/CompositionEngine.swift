@@ -132,7 +132,7 @@ enum CompositionEngine {
             } else {
                 throw StudioError.exportFailed("Could not create the screen composition track.")
             }
-            try insertScaled(
+            try await insertScaled(
                 sourceTrack: sourceScreenTrack,
                 into: screenDestination,
                 sourceStart: clip.sourceStart,
@@ -168,7 +168,7 @@ enum CompositionEngine {
                     cameraDestination = sharedCameraTrack
                 }
                 if let cameraDestination {
-                    try? insertScaled(
+                    try? await insertScaled(
                         sourceTrack: videoTracks[1],
                         into: cameraDestination,
                         sourceStart: clip.sourceStart + max(0, cameraDelay),
@@ -211,7 +211,7 @@ enum CompositionEngine {
                     destination = sharedAudioTracks[key]
                 }
                 if let destination {
-                    try? insertScaled(
+                    try? await insertScaled(
                         sourceTrack: sourceAudioTrack,
                         into: destination,
                         sourceStart: clip.sourceStart,
@@ -267,7 +267,7 @@ enum CompositionEngine {
             guard let sourceAudioTrack = try await asset.loadTracks(withMediaType: .audio).first,
                   let destination = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
             let duration = max(0.05, (segment.sourceEnd - segment.sourceStart) / max(0.1, segment.speed))
-            try? insertScaled(
+            try? await insertScaled(
                 sourceTrack: sourceAudioTrack,
                 into: destination,
                 sourceStart: segment.sourceStart,
@@ -312,7 +312,7 @@ enum CompositionEngine {
                     let clickAsset = AVURLAsset(url: clickURL)
                     if let sourceClickTrack = try await clickAsset.loadTracks(withMediaType: .audio).first,
                        let destination = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
-                        try? insertScaled(
+                        try? await insertScaled(
                             sourceTrack: sourceClickTrack,
                             into: destination,
                             sourceStart: 0,
@@ -760,12 +760,12 @@ enum CompositionEngine {
         sourceEnd: Double,
         insertion: Double,
         playbackDuration: Double
-    ) throws {
+    ) async throws {
         // Project packages are user-editable JSON and recovered sessions can be
         // interrupted before their trim metadata is repaired. Intersect the
         // requested source range with the real asset track instead of letting
         // one out-of-range tail invalidate the entire composition.
-        let trackRange = sourceTrack.timeRange
+        let trackRange = try await sourceTrack.load(.timeRange)
         let trackStart = trackRange.start.seconds
         let trackEnd = trackRange.end.seconds
         let requestedSourceDuration = max(0.05, sourceEnd - sourceStart)

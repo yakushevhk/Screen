@@ -806,6 +806,10 @@ def main():
         probe.screenshot("probe-empty.png")
         probe.stop()
 
+        fallbacks = [entry for entry in probe.log if entry.get("accessibilityFallback")]
+        if fallbacks:
+            labels = ", ".join(str(entry.get("assertion", "unknown")) for entry in fallbacks)
+            raise AssertionError(f"synthetic clicks were swallowed and required AXPress fallback: {labels}")
         probe.write_summary(work / "ui-probe-summary.json", {**final, "compact": compact})
         print("native-ui-probe ok")
     except Exception as error:

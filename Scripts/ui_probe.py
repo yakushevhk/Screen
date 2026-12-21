@@ -459,7 +459,10 @@ class UIProbe:
             x = float(element["x"])
             y = float(element["y"]) + float(element["height"]) / 2
             width = float(element["width"])
-            output = self.helper_cmd("drag", x + width * current, y, x + width * target, y, timeout=15)
+            # Keep the synthetic drag inside the knob's hit area at the endpoints;
+            # macOS sliders do not necessarily capture a mouse-down exactly on the
+            # final fractional track pixel.
+            output = self.helper_cmd("drag", x + 5 + (width - 10) * current, y, x + 5 + (width - 10) * target, y, timeout=15)
             self.log.append({"action": "drag", "label": "playback slider seek", "target": seconds, "output": output})
             time.sleep(0.55)
         deadline = time.time() + 4
@@ -487,14 +490,16 @@ class UIProbe:
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.
-        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", ax_query="playback.toggle")
+        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=1.2, ax_query="playback.toggle")
         time.sleep(0.7)
         playing = self.report(required=True)
-        self.assert_change("isPlaying", playing, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "pause"), "pause click", ax_query="playback.toggle")
+        self.assert_change("isPlaying", playing, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=1.2, ax_query="playback.toggle")
         paused = self.report(required=True)
-        self.assert_change("isPlaying", paused, lambda: self.key(49, label="space play"), "space-play hotkey")
+        if float(paused.get("currentTime", 0)) >= float(paused.get("duration", 1)) - 0.4:
+            raise AssertionError(f"pause click allowed playback to run to the end: {paused}")
+        self.assert_change("isPlaying", paused, lambda: self.key(49, label="space play"), "space-play hotkey", timeout=1.2)
         space_playing = self.report(required=True)
-        self.assert_change("isPlaying", space_playing, lambda: self.key(49, label="space pause"), "space-pause hotkey")
+        self.assert_change("isPlaying", space_playing, lambda: self.key(49, label="space pause"), "space-pause hotkey", timeout=1.2)
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 

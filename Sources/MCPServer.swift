@@ -1469,7 +1469,7 @@ enum MCPServer {
         }
         generator.requestedTimeToleranceBefore = CMTime(seconds: 0.2, preferredTimescale: 600)
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.2, preferredTimescale: 600)
-        let image = try generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil)
+        let image = try runAsync { try await generator.cgImage(at: CMTime(seconds: time, preferredTimescale: 600)) }
         let ciImage = CIImage(cgImage: image)
         let output = URL(fileURLWithPath: outputPath)
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)

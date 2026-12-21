@@ -34,12 +34,11 @@ enum IntelligenceEngine {
         generator.maximumSize = CGSize(width: 1600, height: 1600)
         var detections: [SensitiveDetection] = []
         // Reusing one generator avoids repeated media-pipeline setup for every
-        // sample. The autoreleasepool still bounds decoded frame memory during
-        // long scans.
+        // sample while the serial await order keeps memory bounded to one frame.
         for sampleIndex in 0..<sampleCount {
+            let time = Double(sampleIndex) * sampleInterval
+            guard let image = try? await generator.cgImage(at: CMTime(seconds: time, preferredTimescale: 600)) else { continue }
             autoreleasepool {
-                let time = Double(sampleIndex) * sampleInterval
-                guard let image = try? generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil) else { return }
                 detections.append(contentsOf: scan(image: image, at: time, customPhrases: customPhrases, includeFaces: includeFaces))
             }
         }
@@ -58,9 +57,9 @@ enum IntelligenceEngine {
         generator.maximumSize = CGSize(width: 1400, height: 1400)
         var matches: [ScreenTextMatch] = []
         for sampleIndex in 0..<sampleCount {
+            let time = Double(sampleIndex) * sampleInterval
+            guard let image = try? await generator.cgImage(at: CMTime(seconds: time, preferredTimescale: 600)) else { continue }
             autoreleasepool {
-                let time = Double(sampleIndex) * sampleInterval
-                guard let image = try? generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil) else { return }
                 matches.append(contentsOf: textObservations(in: image, at: time).compactMap { observation, text in
                     guard text.localizedCaseInsensitiveContains(trimmed) else { return nil }
                     return ScreenTextMatch(
@@ -89,7 +88,7 @@ enum IntelligenceEngine {
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = CMTime(seconds: 0.2, preferredTimescale: 600)
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.2, preferredTimescale: 600)
-        let image = try generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil)
+        let image = try await generator.cgImage(at: CMTime(seconds: time, preferredTimescale: 600))
         return textObservations(in: image, at: time).map { observation, text in
             ScreenTextMatch(
                 time: time,

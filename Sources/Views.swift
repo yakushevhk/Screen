@@ -794,7 +794,7 @@ struct ClipThumbnailStrip: View {
         var output: [NSImage] = []
         for fraction in [0.08, 0.5, 0.92] {
             let time = max(0, duration * fraction)
-            if let cgImage = try? generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil) {
+            if let cgImage = try? await generator.cgImage(at: CMTime(seconds: time, preferredTimescale: 600)) {
                 output.append(NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height)))
             }
         }

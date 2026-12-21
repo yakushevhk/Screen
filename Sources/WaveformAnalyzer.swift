@@ -3,14 +3,15 @@ import AVFoundation
 enum WaveformAnalyzer {
     static func analyze(url: URL, bucketCount: Int = 320) async throws -> [Float] {
         try await Task.detached(priority: .userInitiated) {
-            try analyzeSynchronously(url: url, bucketCount: bucketCount)
+            try await analyzeSynchronously(url: url, bucketCount: bucketCount)
         }.value
     }
 
-    private static func analyzeSynchronously(url: URL, bucketCount: Int) throws -> [Float] {
+    private static func analyzeSynchronously(url: URL, bucketCount: Int) async throws -> [Float] {
         let asset = AVURLAsset(url: url)
-        guard let track = asset.tracks(withMediaType: .audio).first else { return [] }
-        let duration = max(0.05, CMTimeGetSeconds(asset.duration))
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        guard let track = audioTracks.first else { return [] }
+        let duration = max(0.05, try await asset.load(.duration).seconds)
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
@@ -25,7 +26,8 @@ enum WaveformAnalyzer {
 
         var sampleRate = 48_000.0
         var channels = 2
-        if let rawDescription = track.formatDescriptions.first,
+        let formatDescriptions = try await track.load(.formatDescriptions)
+        if let rawDescription = formatDescriptions.first,
            let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(rawDescription as! CMFormatDescription) {
             sampleRate = streamDescription.pointee.mSampleRate
             channels = max(1, Int(streamDescription.pointee.mChannelsPerFrame))

@@ -16,11 +16,11 @@ struct HoverChange: Codable, Hashable {
 enum CursorHoverAnalyzer {
     static func detectHoverChanges(url: URL, duration: Double, sampleInterval: Double? = nil, maximumSamples: Int = 180) async throws -> [HoverChange] {
         try await Task.detached(priority: .userInitiated) {
-            try detectSynchronously(url: url, duration: duration, sampleInterval: sampleInterval, maximumSamples: maximumSamples)
+            try await detectSynchronously(url: url, duration: duration, sampleInterval: sampleInterval, maximumSamples: maximumSamples)
         }.value
     }
 
-    private static func detectSynchronously(url: URL, duration: Double, sampleInterval: Double?, maximumSamples: Int) throws -> [HoverChange] {
+    private static func detectSynchronously(url: URL, duration: Double, sampleInterval: Double?, maximumSamples: Int) async throws -> [HoverChange] {
         guard duration > 0.35 else { return [] }
         let interval = max(sampleInterval ?? max(0.22, duration / Double(maximumSamples)), 0.12)
         let asset = AVURLAsset(url: url)
@@ -35,25 +35,19 @@ enum CursorHoverAnalyzer {
         var time = 0.0
         var lastEmittedTime = -1.0
         while time <= duration {
-            autoreleasepool {
-                if let image = try? generator.copyCGImage(at: CMTime(seconds: min(time, max(0, duration - 0.03)), preferredTimescale: 600), actualTime: nil),
-                   let frame = PixelFrame(image: image) {
-                    if let previous,
-                       let change = diff(previous, frame, time: time),
-                       time - lastEmittedTime > 0.45 {
-                        output.append(change)
-                        lastEmittedTime = time
-                    }
-                    selfStorePrevious(frame, into: &previous)
+            if let image = try? await generator.cgImage(at: CMTime(seconds: min(time, max(0, duration - 0.03)), preferredTimescale: 600)),
+               let frame = PixelFrame(image: image) {
+                if let previous,
+                   let change = diff(previous, frame, time: time),
+                   time - lastEmittedTime > 0.45 {
+                    output.append(change)
+                    lastEmittedTime = time
                 }
+                previous = frame
             }
             time += interval
         }
         return output
-    }
-
-    private static func selfStorePrevious(_ frame: PixelFrame, into previous: inout PixelFrame?) {
-        previous = frame
     }
 
     private struct DiffComponent {

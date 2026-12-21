@@ -451,7 +451,7 @@ enum CompositionEngine {
             let asset = CompositionAssetCache.shared.asset(forMediaPath: mediaPath)
             guard let audioTracks = try? await asset.loadTracks(withMediaType: .audio), !audioTracks.isEmpty else { continue }
             for track in audioTracks {
-                let channels = NarrationActivityAnalyzer.channelCount(for: track)
+                let channels = await NarrationActivityAnalyzer.channelCount(for: track)
                 let microphoneLike = channels == 1 || (audioTracks.count == 1 && document.settings.microphoneEnabled && !document.settings.systemAudioEnabled)
                 guard microphoneLike else { continue }
                 let detected = await NarrationActivityAnalyzer.activeIntervals(url: URL(fileURLWithPath: mediaPath), trackID: track.trackID)

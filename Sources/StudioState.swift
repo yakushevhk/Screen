@@ -226,6 +226,7 @@ final class StudioState: ObservableObject {
     }
 
     private func writeUIProbeReport(path: String) {
+        processUIProbeScreenshotRequest(reportPath: path)
         var payload: [String: Any] = [
             "canEdit": canEdit,
             "isPlaying": isPlaying,
@@ -261,6 +262,32 @@ final class StudioState: ObservableObject {
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
         try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try? data.write(to: URL(fileURLWithPath: path), options: [.atomic])
+    }
+
+    /// The CI probe cannot rely on Screen Recording permission being granted to
+    /// an ephemeral runner process. A tiny file-based request therefore lets the
+    /// application capture its own window as a fallback while keeping all such
+    /// instrumentation strictly opt-in.
+    private func processUIProbeScreenshotRequest(reportPath: String) {
+        let directory = (reportPath as NSString).deletingLastPathComponent
+        let requestPath = (directory as NSString).appendingPathComponent("screenshot-request.txt")
+        guard let rawName = try? String(contentsOfFile: requestPath, encoding: .utf8) else { return }
+        try? FileManager.default.removeItem(atPath: requestPath)
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let allowed = trimmed.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "." }
+        guard !allowed.isEmpty else { return }
+        let outputPath = (directory as NSString).appendingPathComponent(allowed)
+        captureUIProbeWindow(to: outputPath)
+    }
+
+    private func captureUIProbeWindow(to outputPath: String) {
+        guard let window = NSApplication.shared.windows.first(where: { $0.isVisible }),
+              let view = window.contentView else { return }
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        guard let data = bitmap.representation(using: .png, properties: [:]) else { return }
+        try? FileManager.default.createDirectory(atPath: (outputPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try? data.write(to: URL(fileURLWithPath: outputPath), options: [.atomic])
     }
 
     private func handleEditingHotkey(_ event: NSEvent) -> Bool {

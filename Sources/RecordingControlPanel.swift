@@ -558,6 +558,7 @@ struct RecordingControlView: View {
                 }
                 .buttonStyle(.plain)
                 .help(state.recordingCountdownRemaining > 0 ? "Cancel countdown" : "Stop")
+                .accessibilityLabel(Text(state.recordingCountdownRemaining > 0 ? "Cancel countdown" : "Stop recording"))
             }
             HStack(spacing: 8) {
                 Text("Draw")

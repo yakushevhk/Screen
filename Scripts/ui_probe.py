@@ -8,6 +8,7 @@ report, and captures the resulting windows for visual/adaptive review.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "OpenStudioNative.app" / "Contents" / "MacOS" / "OpenStudioNative"
 HELPER_SOURCE = ROOT / "Scripts" / "ui_event_helper.swift"
-MEDIA_URL = "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4"
+MEDIA_URL = "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_2MB.mp4"
 
 
 def run(command, timeout=30, check=True):
@@ -29,10 +30,21 @@ def run(command, timeout=30, check=True):
 
 
 def download_media(path):
+    bundled = ROOT / "assets" / "media" / "big-buck-bunny-720-10s.mp4"
+    if bundled.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(bundled, path)
+        return
     if path.exists() and path.stat().st_size > 100_000:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    urllib.request.urlretrieve(MEDIA_URL, path)
+    request = urllib.request.Request(MEDIA_URL, headers={"User-Agent": "Mozilla/5.0 OpenStudioNative-UI-Probe"})
+    with urllib.request.urlopen(request, timeout=30) as response, path.open("wb") as output:
+        while True:
+            chunk = response.read(1024 * 256)
+            if not chunk:
+                break
+            output.write(chunk)
     if path.stat().st_size < 100_000:
         raise RuntimeError("downloaded Big Buck Bunny fixture is unexpectedly small")
 
@@ -153,6 +165,18 @@ class UIProbe:
 
     def screenshot(self, name):
         output = self.work / name
+        # Prefer the app's permission-free self-capture fallback. It is requested
+        # through a tiny file consumed by the probe-report timer.
+        try:
+            output.unlink()
+        except FileNotFoundError:
+            pass
+        (self.work / "screenshot-request.txt").write_text(name)
+        deadline = time.time() + 3.5
+        while time.time() < deadline and (not output.exists() or output.stat().st_size == 0):
+            time.sleep(0.15)
+        if output.exists() and output.stat().st_size > 5_000:
+            return output
         window_id = int(self.window.get("id", 0))
         result = run(["/usr/sbin/screencapture", "-x", f"-l{window_id}", str(output)], 20, check=False)
         if result.returncode != 0 or not output.exists() or output.stat().st_size < 5_000:

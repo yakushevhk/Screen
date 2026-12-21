@@ -8,3 +8,6 @@ OpenStudioNative.app/
 *.zip
 __pycache__/
 .pytest_cache/
+
+# Vendored open-footage verification excerpt
+!assets/media/*.mp4

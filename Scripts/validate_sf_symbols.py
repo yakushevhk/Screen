@@ -47,6 +47,7 @@ def main():
         raise SystemExit("no SF Symbol literals found; extractor is broken")
     literal = ",\n        ".join(chr(34) + symbol + chr(34) for symbol in symbols)
     swift = """import AppKit
+import Foundation
 
 let symbols: [String] = [
         __SYMBOLS__

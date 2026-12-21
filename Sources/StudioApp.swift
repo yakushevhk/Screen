@@ -16,7 +16,7 @@ struct OpenStudioNativeApp: App {
         WindowGroup("OpenStudio Native") {
             StudioRootView()
                 .environmentObject(state)
-                .frame(minWidth: 1160, minHeight: 720)
+                .frame(minWidth: 980, minHeight: 640)
                 .preferredColorScheme(.dark)
         }
         .windowStyle(.hiddenTitleBar)

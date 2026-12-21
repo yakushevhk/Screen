@@ -646,6 +646,7 @@ private struct DrawingToolButton: View {
         }
         .buttonStyle(.plain)
         .help(tool.label)
+        .accessibilityLabel(Text(tool.label))
     }
 }
 
@@ -664,5 +665,6 @@ private struct ControlButton: View {
         }
         .buttonStyle(.plain)
         .help(help)
+        .accessibilityLabel(Text(help))
     }
 }

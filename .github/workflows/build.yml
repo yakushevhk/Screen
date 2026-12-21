@@ -16,6 +16,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install media tools
         run: brew install ffmpeg
+      - name: Validate SF Symbols
+        run: python3 Scripts/validate_sf_symbols.py
       - name: Build app
         run: ./build.sh
       - name: Smoke test

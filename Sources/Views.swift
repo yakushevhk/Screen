@@ -15,45 +15,58 @@ private let timelineTotalHeight: CGFloat = 162
 
 struct StudioRootView: View {
     @EnvironmentObject private var state: StudioState
+    @State private var didOpenLaunchProject = false
 
     var body: some View {
-        ZStack {
-            StudioTheme.background.ignoresSafeArea()
-            VStack(spacing: 0) {
-                TopBar()
-                HStack(spacing: 0) {
-                    if !state.previewFocusMode {
-                        LeftRail()
-                        Divider().overlay(stroke)
-                    }
-                    VStack(spacing: 0) {
-                        PreviewCanvas()
-                        TimelineView()
-                    }
-                    if !state.previewFocusMode {
-                        Divider().overlay(stroke)
-                        InspectorView()
+        GeometryReader { geometry in
+            let compactNavigation = geometry.size.width < 1120
+            let compactInspector = geometry.size.width < 1240
+            ZStack {
+                StudioTheme.background.ignoresSafeArea()
+                VStack(spacing: 0) {
+                    TopBar(compact: geometry.size.width < 1120)
+                    HStack(spacing: 0) {
+                        if !state.previewFocusMode {
+                            LeftRail(compact: compactNavigation)
+                            Divider().overlay(stroke)
+                        }
+                        VStack(spacing: 0) {
+                            PreviewCanvas()
+                            TimelineView()
+                        }
+                        if !state.previewFocusMode {
+                            Divider().overlay(stroke)
+                            InspectorView(compact: compactInspector)
+                        }
                     }
                 }
             }
-        }
-        .overlay(alignment: .bottom) {
-            if state.showQuickExport && state.canEdit {
-                QuickExportBanner()
-                    .padding(.bottom, 18)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            .overlay(alignment: .bottom) {
+                if state.showQuickExport && state.canEdit {
+                    QuickExportBanner()
+                        .padding(.bottom, 18)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
-        }
-        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: state.showQuickExport)
-        .animation(.easeInOut(duration: 0.22), value: state.previewFocusMode)
-        .tint(accent)
-        .alert("OpenStudio Native", isPresented: Binding(
-            get: { state.lastError != nil },
-            set: { if !$0 { state.lastError = nil } }
-        )) {
-            Button("OK") { state.lastError = nil }
-        } message: {
-            Text(state.lastError ?? "")
+            .animation(.spring(response: 0.35, dampingFraction: 0.86), value: state.showQuickExport)
+            .animation(.easeInOut(duration: 0.22), value: state.previewFocusMode)
+            .tint(accent)
+            .onAppear {
+                guard !didOpenLaunchProject else { return }
+                didOpenLaunchProject = true
+                guard let flagIndex = CommandLine.arguments.firstIndex(of: "--open"),
+                      CommandLine.arguments.indices.contains(flagIndex + 1) else { return }
+                let path = (CommandLine.arguments[flagIndex + 1] as NSString).expandingTildeInPath
+                state.openProject(at: URL(fileURLWithPath: path))
+            }
+            .alert("OpenStudio Native", isPresented: Binding(
+                get: { state.lastError != nil },
+                set: { if !$0 { state.lastError = nil } }
+            )) {
+                Button("OK") { state.lastError = nil }
+            } message: {
+                Text(state.lastError ?? "")
+            }
         }
     }
 }
@@ -82,6 +95,7 @@ struct QuickExportBanner: View {
             .buttonStyle(.plain)
             .frame(width: 24, height: 24)
             .background(Circle().fill(Color.white.opacity(0.07)))
+            .accessibilityLabel(Text("Dismiss recording ready banner"))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
@@ -92,10 +106,11 @@ struct QuickExportBanner: View {
 
 struct TopBar: View {
     @EnvironmentObject private var state: StudioState
+    var compact = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            BrandBlock()
+        HStack(spacing: compact ? 8 : 12) {
+            BrandBlock(compact: compact)
             Spacer()
             if state.isTranscribing {
                 ProgressView().controlSize(.small)
@@ -109,13 +124,15 @@ struct TopBar: View {
                 Button("Cancel", action: state.cancelExport)
                     .buttonStyle(StudioButtonStyle(compact: true))
             }
-            Picker("Format", selection: $state.exportFormat) {
-                ForEach(StudioExportFormat.allCases, id: \.self) { format in
-                    Text(format.rawValue.uppercased()).tag(format)
+            if !state.isExporting {
+                Picker("Format", selection: $state.exportFormat) {
+                    ForEach(StudioExportFormat.allCases, id: \.self) { format in
+                        Text(format.rawValue.uppercased()).tag(format)
+                    }
                 }
+                .pickerStyle(.menu)
+                .frame(width: compact ? 92 : 104)
             }
-            .pickerStyle(.menu)
-            .frame(width: 104)
             Button(action: state.importMedia) { Label("Import", systemImage: "square.and.arrow.down") }
                 .buttonStyle(StudioButtonStyle())
             Button(action: state.togglePreviewFocusMode) {
@@ -125,6 +142,7 @@ struct TopBar: View {
             }
             .buttonStyle(StudioButtonStyle(compact: true))
             .help(state.previewFocusMode ? "Show editing panels" : "Focus preview")
+            .accessibilityLabel(Text(state.previewFocusMode ? "Show editing panels" : "Focus preview"))
             if state.isRecording {
                 Button(action: state.toggleRecordingPause) {
                     Label(state.isRecordingPaused ? "Resume" : "Pause", systemImage: state.isRecordingPaused ? "play.circle" : "pause.circle")
@@ -158,6 +176,7 @@ struct TopBar: View {
 
 struct BrandBlock: View {
     @EnvironmentObject private var state: StudioState
+    var compact = false
     var body: some View {
         HStack(spacing: 9) {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -166,7 +185,9 @@ struct BrandBlock: View {
                 .overlay(Image(systemName: "rectangle.inset.filled.and.person.filled").font(.system(size: 13, weight: .bold)).foregroundStyle(.black))
             VStack(alignment: .leading, spacing: 1) {
                 Text("OpenStudio Native").font(.system(size: 13, weight: .bold))
-                Text(state.statusMessage).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                if !compact {
+                    Text(state.statusMessage).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
         }
     }
@@ -174,50 +195,53 @@ struct BrandBlock: View {
 
 struct LeftRail: View {
     @EnvironmentObject private var state: StudioState
+    var compact = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                RailSection(title: "CREATE")
-                RailButton(icon: "record.circle", title: "Screen", subtitle: "Capture display", active: state.isRecording, action: state.toggleRecording)
-                RailButton(icon: "video", title: "Import", subtitle: "Open video", active: false, action: state.importMedia)
-                RailButton(icon: "plus.rectangle.on.rectangle", title: "Add clip", subtitle: "Append media", active: false, action: state.appendMedia).disabled(!state.canEdit)
-                RailButton(icon: "square.and.arrow.down.on.square", title: "Save", subtitle: "OpenStudio package", active: false, action: state.saveProject).disabled(!state.canEdit)
-                RailButton(icon: "folder", title: "Open", subtitle: "Project package", active: false, action: state.openProject)
+                if !compact { RailSection(title: "CREATE") }
+                RailButton(icon: "record.circle", title: "Screen", subtitle: "Capture display", active: state.isRecording, compact: compact, action: state.toggleRecording)
+                RailButton(icon: "video", title: "Import", subtitle: "Open video", active: false, compact: compact, action: state.importMedia)
+                RailButton(icon: "plus.rectangle.on.rectangle", title: "Add clip", subtitle: "Append media", active: false, compact: compact, action: state.appendMedia).disabled(!state.canEdit)
+                RailButton(icon: "externaldrive", title: "Save", subtitle: "OpenStudio package", active: false, compact: compact, action: state.saveProject).disabled(!state.canEdit)
+                RailButton(icon: "folder", title: "Open", subtitle: "Project package", active: false, compact: compact, action: state.openProject)
 
-                RailSection(title: "EDIT")
-                RailButton(icon: "scissors", title: "Split", subtitle: "At playhead", active: false, action: state.splitClipAtPlayhead).disabled(!state.canEdit)
-                RailButton(icon: "bandage", title: "Heal", subtitle: "Merge cut", active: false, action: state.mergeSelectedWithNext).disabled(!state.canEdit)
-                RailButton(icon: "plus.magnifyingglass", title: "Zoom", subtitle: "Add emphasis", active: false, action: state.addZoom).disabled(!state.canEdit)
-                RailButton(icon: "wand.and.stars", title: "Auto zoom", subtitle: "From clicks", active: false, action: state.generateAutoZooms).disabled(!state.canEdit)
+                if !compact { RailSection(title: "EDIT") }
+                RailButton(icon: "scissors", title: "Split", subtitle: "At playhead", active: false, compact: compact, action: state.splitClipAtPlayhead).disabled(!state.canEdit)
+                RailButton(icon: "bandage", title: "Heal", subtitle: "Merge cut", active: false, compact: compact, action: state.mergeSelectedWithNext).disabled(!state.canEdit)
+                RailButton(icon: "plus.magnifyingglass", title: "Zoom", subtitle: "Add emphasis", active: false, compact: compact, action: state.addZoom).disabled(!state.canEdit)
+                RailButton(icon: "wand.and.stars", title: "Auto zoom", subtitle: "From clicks", active: false, compact: compact, action: state.generateAutoZooms).disabled(!state.canEdit)
 
-                RailSection(title: "LAYERS")
-                RailButton(icon: "person.crop.rectangle", title: "Camera", subtitle: "Add layout", active: false, action: state.addCameraLayout).disabled(!state.canEdit)
-                RailButton(icon: "eye.slash", title: "Mask", subtitle: "Hide content", active: false, action: state.addMask).disabled(!state.canEdit)
-                RailButton(icon: "cursorarrow", title: "Cursor", subtitle: "Style/hide range", active: false, action: { state.addCursorSegment() }).disabled(!state.canEdit)
-                RailButton(icon: "text.bubble", title: "Caption", subtitle: "Add text", active: false, action: state.addCaption).disabled(!state.canEdit)
-                RailButton(icon: "keyboard", title: "Keys", subtitle: "Shortcut overlay", active: false, action: state.addShortcutOverlay).disabled(!state.canEdit)
-                RailButton(icon: "rectangle.and.text.magnifyingglass", title: "Title", subtitle: "Intro/outro card", active: false, action: { state.addTitleCard(template: .lowerThird) }).disabled(!state.canEdit)
-                RailButton(icon: "text.bubble.fill", title: "Callout", subtitle: "Text annotation", active: false, action: { state.addAnnotation(kind: .text) }).disabled(!state.canEdit)
-                RailButton(icon: "arrow.up.right", title: "Arrow", subtitle: "Point at UI", active: false, action: { state.addAnnotation(kind: .arrow) }).disabled(!state.canEdit)
-                RailButton(icon: "light.max", title: "Spotlight", subtitle: "Focus region", active: false, action: { state.addAnnotation(kind: .spotlight) }).disabled(!state.canEdit)
-                RailButton(icon: "waveform.badge.mic", title: "Transcribe", subtitle: "Speech captions", active: state.isTranscribing, action: state.transcribe).disabled(!state.canEdit || state.isTranscribing)
+                if !compact { RailSection(title: "LAYERS") }
+                RailButton(icon: "person.crop.rectangle", title: "Camera", subtitle: "Add layout", active: false, compact: compact, action: state.addCameraLayout).disabled(!state.canEdit)
+                RailButton(icon: "eye.slash", title: "Mask", subtitle: "Hide content", active: false, compact: compact, action: state.addMask).disabled(!state.canEdit)
+                RailButton(icon: "cursorarrow", title: "Cursor", subtitle: "Style/hide range", active: false, compact: compact, action: { state.addCursorSegment() }).disabled(!state.canEdit)
+                RailButton(icon: "text.bubble", title: "Caption", subtitle: "Add text", active: false, compact: compact, action: state.addCaption).disabled(!state.canEdit)
+                RailButton(icon: "keyboard", title: "Keys", subtitle: "Shortcut overlay", active: false, compact: compact, action: state.addShortcutOverlay).disabled(!state.canEdit)
+                RailButton(icon: "rectangle.and.text.magnifyingglass", title: "Title", subtitle: "Intro/outro card", active: false, compact: compact, action: { state.addTitleCard(template: .lowerThird) }).disabled(!state.canEdit)
+                RailButton(icon: "text.bubble.fill", title: "Callout", subtitle: "Text annotation", active: false, compact: compact, action: { state.addAnnotation(kind: .text) }).disabled(!state.canEdit)
+                RailButton(icon: "arrow.up.right", title: "Arrow", subtitle: "Point at UI", active: false, compact: compact, action: { state.addAnnotation(kind: .arrow) }).disabled(!state.canEdit)
+                RailButton(icon: "light.max", title: "Spotlight", subtitle: "Focus region", active: false, compact: compact, action: { state.addAnnotation(kind: .spotlight) }).disabled(!state.canEdit)
+                RailButton(icon: "waveform.badge.mic", title: "Transcribe", subtitle: "Speech captions", active: state.isTranscribing, compact: compact, action: state.transcribe).disabled(!state.canEdit || state.isTranscribing)
 
-                Spacer(minLength: 20)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Open-source native rebuild")
-                        .font(.system(size: 12, weight: .bold))
-                    Text("SwiftUI • AVFoundation • Core Image • ScreenCaptureKit")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                if !compact {
+                    Spacer(minLength: 20)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Open-source native rebuild")
+                            .font(.system(size: 12, weight: .bold))
+                        Text("SwiftUI • AVFoundation • Core Image • ScreenCaptureKit")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(panel2).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(stroke)))
                 }
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(panel2).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(stroke)))
             }
             .padding(14)
         }
-        .frame(width: 198)
+        .frame(width: compact ? 78 : 198)
         .background(panel.opacity(0.72))
     }
 }
@@ -238,27 +262,35 @@ struct RailButton: View {
     let title: String
     let subtitle: String
     let active: Bool
+    var compact = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: compact ? 0 : 10) {
+                if compact { Spacer(minLength: 0) }
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(active ? .black : .white)
                     .frame(width: 32, height: 32)
                     .background(Circle().fill(active ? accent : StudioTheme.accentSoft))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 12, weight: .bold)).foregroundStyle(active ? Color.black : Color.white)
-                    Text(subtitle).font(.system(size: 9.5)).foregroundStyle(active ? Color.black.opacity(0.58) : StudioTheme.textSecondary)
+                if compact {
+                    Spacer(minLength: 0)
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.system(size: 12, weight: .bold)).foregroundStyle(active ? Color.black : Color.white)
+                        Text(subtitle).font(.system(size: 9.5)).foregroundStyle(active ? Color.black.opacity(0.58) : StudioTheme.textSecondary)
+                    }
+                    Spacer()
                 }
-                Spacer()
             }
-            .padding(8)
+            .padding(compact ? 6 : 8)
             .background(RoundedRectangle(cornerRadius: StudioTheme.controlRadius, style: .continuous).fill(active ? accent : Color.white.opacity(0.035)))
             .overlay(RoundedRectangle(cornerRadius: StudioTheme.controlRadius, style: .continuous).stroke(active ? accent : stroke))
         }
         .buttonStyle(.plain)
+        .help("\(title) — \(subtitle)")
+        .accessibilityLabel(Text(title))
     }
 }
 
@@ -313,7 +345,7 @@ struct PreviewCanvas: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) {
-            if state.canEdit { PlaybackControls().padding(.bottom, 16) }
+            if state.canEdit { PlaybackControls().padding(.horizontal, 30).padding(.bottom, 16) }
         }
         .overlay(alignment: .top) {
             if state.isRecording && !state.settings.speakerNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -385,7 +417,8 @@ struct EmptyPreview: View {
         VStack(spacing: 20) {
             RoundedRectangle(cornerRadius: 32, style: .continuous)
                 .fill(panel2)
-                .frame(width: 500, height: 340)
+                .frame(maxWidth: 500)
+                .frame(height: 340)
                 .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).stroke(stroke))
                 .overlay {
                     VStack(spacing: 13) {
@@ -398,7 +431,7 @@ struct EmptyPreview: View {
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
-                            .frame(width: 390)
+                            .frame(maxWidth: 390)
                         Button("Choose video", action: action)
                             .buttonStyle(StudioButtonStyle(prominent: true))
                         let recents = state.recentProjectPaths.filter { FileManager.default.fileExists(atPath: $0) }.prefix(3)
@@ -436,6 +469,7 @@ struct PlaybackControls: View {
                     .foregroundStyle(.black)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(Text(state.isPlaying ? "Pause playback" : "Play"))
             Text(formatTime(state.currentTime)).monospacedDigit()
             Slider(value: Binding(get: { state.currentTime }, set: { state.seek($0) }), in: 0...max(state.duration, 0.01))
             Text(formatTime(state.duration)).monospacedDigit()
@@ -444,7 +478,7 @@ struct PlaybackControls: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .frame(width: 570)
+        .frame(maxWidth: 570)
         .background(Capsule().fill(.black.opacity(0.6)))
         .overlay(Capsule().stroke(stroke))
     }
@@ -505,6 +539,7 @@ struct TimelineHeader: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .help("Zoom timeline out")
+                    .accessibilityLabel(Text("Zoom timeline out"))
                 Text(String(format: "%.1f×", state.timelineMagnification))
                     .font(.system(size: 8.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)
@@ -522,6 +557,7 @@ struct TimelineHeader: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .help("Zoom timeline in")
+                    .accessibilityLabel(Text("Zoom timeline in"))
             }
         }
     }
@@ -1153,6 +1189,7 @@ struct EditableLanePill: View {
 
 struct InspectorView: View {
     @EnvironmentObject private var state: StudioState
+    var compact = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -1173,7 +1210,7 @@ struct InspectorView: View {
                     AudioInspector()
                     ExportInspector()
                 }
-                .padding(14)
+                .padding(compact ? 10 : 14)
             }
             .onChange(of: state.inspectorScrollRequestID) {
                 guard let anchor = state.inspectorScrollAnchor else { return }
@@ -1182,7 +1219,7 @@ struct InspectorView: View {
                 }
             }
         }
-        .frame(width: 304)
+        .frame(width: compact ? 264 : 304)
         .background(panel.opacity(0.78))
     }
 }
@@ -2202,6 +2239,7 @@ struct InspectorItemHeader: View {
             Button(role: .destructive, action: remove) { Image(systemName: "trash") }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
+                .accessibilityLabel(Text("Remove \(title)"))
         }
     }
 }

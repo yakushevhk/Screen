@@ -21,6 +21,7 @@ struct OpenStudioNativeApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)
+        .defaultSize(width: 1440, height: 900)
         .commands {
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo", action: state.undo).keyboardShortcut("z", modifiers: [.command]).disabled(!state.canUndo)

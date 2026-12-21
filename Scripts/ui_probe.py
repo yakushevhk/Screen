@@ -191,7 +191,21 @@ class UIProbe:
 
     def click_target(self, query, fallback_x, fallback_y, label):
         self.geometry()
-        element = self.choose_ax_element(self.axfind(query))
+        queries = [query]
+        if query.startswith("rail."):
+            queries.append(query[5:].replace("-", " "))
+        queries += {
+            "preview.focus": ["Focus preview", "Show editing panels"],
+            "playback.toggle": ["Play", "Pause playback"],
+            "top.export": ["Export"],
+            "timeline.zoom-in": ["Zoom timeline in"],
+            "timeline.zoom-out": ["Zoom timeline out"],
+        }.get(query, [])
+        element = None
+        for candidate_query in dict.fromkeys(queries):
+            element = self.choose_ax_element(self.axfind(candidate_query))
+            if element:
+                break
         if element:
             gx = float(element["x"]) + float(element["width"]) / 2
             gy = float(element["y"]) + float(element["height"]) / 2
@@ -214,6 +228,9 @@ class UIProbe:
             (self.work / "accessibility-trusted.txt").write_text(self.helper_cmd("axtrusted") + "\n")
             tree = self.helper_cmd("axdump", self.process.pid, timeout=30)
             (self.work / "accessibility-tree.json").write_text(tree)
+            script = 'tell application "System Events" to tell process "OpenStudioNative" to get name of UI elements of window 1'
+            result = subprocess.run(["osascript", "-e", script], text=True, capture_output=True, timeout=10)
+            (self.work / "applescript-accessibility.txt").write_text("stdout:\n" + result.stdout + "\nstderr:\n" + result.stderr)
         except Exception as error:
             (self.work / "accessibility-error.txt").write_text(str(error))
 
@@ -294,10 +311,10 @@ class UIProbe:
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.
-        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 216, "play"), "play click")
+        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click")
         time.sleep(0.7)
         playing = self.report(required=True)
-        self.assert_change("isPlaying", playing, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 216, "pause"), "pause click")
+        self.assert_change("isPlaying", playing, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "pause"), "pause click")
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 
@@ -431,6 +448,18 @@ class UIProbe:
         self.click_target("rail.spotlight", rail_x, bottom - 200, "rail spotlight")
         if self.report(required=True).get("annotationCount", 0) < before_annotations + 2:
             raise AssertionError("arrow/spotlight rail clicks did not add both annotations")
+
+        # Save the now-rich fixture through the native Cmd+S menu shortcut so
+        # compact/medium relaunches and documentation captures exercise the same
+        # layered timeline rather than only the first saved edit.
+        self.key(1, "command", label="command-s save rich project")
+        deadline = time.time() + 8
+        while time.time() < deadline:
+            if not self.report(required=True).get("hasUnsavedChanges"):
+                break
+            time.sleep(0.3)
+        else:
+            raise AssertionError("command-s did not save the rich probe project")
 
         # Inspector segmented controls are real controls too: switch recording
         # window/area/display modes and require the model value to follow each

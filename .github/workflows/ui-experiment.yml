@@ -6,11 +6,13 @@ on:
 
 jobs:
   probe:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Validate SF Symbols
         run: python3 Scripts/validate_sf_symbols.py
+      - name: Install image validation dependency
+        run: python3 -m pip install --user pillow
       - name: Build app
         run: ./build.sh
       - name: Try to enlarge virtual display

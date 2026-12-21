@@ -172,10 +172,12 @@ struct TopBar: View {
                     Label(state.isRecordingPaused ? "Resume" : "Pause", systemImage: state.isRecordingPaused ? "play.circle" : "pause.circle")
                 }
                 .buttonStyle(StudioButtonStyle(compact: true))
+                .accessibilityIdentifier("top.recording-pause")
                 Button(action: state.addRecordingMarker) {
                     Label("Marker", systemImage: "bookmark")
                 }
                 .buttonStyle(StudioButtonStyle(compact: true))
+                .accessibilityIdentifier("top.recording-marker")
                 Menu("More") {
                     Button("Restart", action: state.restartRecording)
                     Button("Cancel", role: .destructive, action: state.cancelRecording)

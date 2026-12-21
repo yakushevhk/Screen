@@ -183,7 +183,9 @@ final class StudioState: ObservableObject {
         refreshShareDestinations()
         detectRecoverableRecording()
         cleanStaleTemporaryMedia()
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main) { [weak self] time in
+        // Ten updates per second are enough for the mm:ss readout and slider while
+        // leaving main-thread/event-processing headroom on older Intel Macs.
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self] time in
             Task { @MainActor in
                 self?.currentTime = time.seconds.isFinite ? time.seconds : 0
             }
@@ -294,6 +296,11 @@ final class StudioState: ObservableObject {
             "playerItemStatus": player.currentItem?.status.rawValue ?? -1,
             "applicationActive": NSApplication.shared.isActive,
             "isExporting": isExporting,
+            "isRecording": isRecording,
+            "isRecordingPaused": isRecordingPaused,
+            "isPreparingRecording": isPreparingRecording,
+            "recordingCountdownRemaining": recordingCountdownRemaining,
+            "recordingMarkerCount": interactionEvents.filter { $0.type == .marker }.count,
             "isTranscribing": isTranscribing,
             "previewFocusMode": previewFocusMode,
             "currentTime": currentTime,
@@ -1178,13 +1185,19 @@ final class StudioState: ObservableObject {
                         settings.recordingWindowID = first.id
                     }
                     suppressesDirtyTracking = false
-                    statusMessage = "Found \(windows.count) capturable windows."
+                    if mediaURL == nil && projectURL == nil {
+                        statusMessage = "Found \(windows.count) capturable windows."
+                    }
                 }
             } catch {
                 // Source enumeration can require Screen Recording permission. Do not open a
                 // blocking error modal merely because the app launched; the explicit record
                 // action surfaces the same error at the moment the user needs to fix it.
-                await MainActor.run { statusMessage = "Screen source access is not available yet." }
+                await MainActor.run {
+                    if mediaURL == nil && projectURL == nil {
+                        statusMessage = "Screen source access is not available yet."
+                    }
+                }
             }
         }
     }

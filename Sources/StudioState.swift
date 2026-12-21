@@ -269,6 +269,11 @@ final class StudioState: ObservableObject {
             payload["windowHeight"] = Double(window.frame.height)
             payload["contentWidth"] = Double(window.contentView?.frame.width ?? 0)
             payload["contentHeight"] = Double(window.contentView?.frame.height ?? 0)
+            let layout = window.contentLayoutRect
+            payload["layoutX"] = Double(layout.minX)
+            payload["layoutY"] = Double(layout.minY)
+            payload["layoutWidth"] = Double(layout.width)
+            payload["layoutHeight"] = Double(layout.height)
         }
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
         try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)

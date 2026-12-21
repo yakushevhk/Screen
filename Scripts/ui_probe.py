@@ -787,8 +787,17 @@ class UIProbe:
         # End-to-end export through the real toolbar and save panel. The panel
         # already defaults beside the fixture package; Enter accepts that output.
         export_x = self.width - 60
+        windows_before_export = self.raw_window_count()
         self.click_target("top.export", export_x, 61, "toolbar export")
-        time.sleep(1.0)
+        deadline = time.time() + 6
+        while time.time() < deadline:
+            windows_with_panel = self.raw_window_count()
+            if windows_before_export >= 0 and windows_with_panel > windows_before_export:
+                break
+            time.sleep(0.25)
+        else:
+            raise AssertionError(f"export save panel did not appear: {windows_before_export} -> {windows_with_panel}")
+        time.sleep(0.3)
         self.key(36, label="accept export save panel")
         deadline = time.time() + 120
         exported_path = ""

@@ -20,7 +20,7 @@ jobs:
           if command -v displayplacer >/dev/null 2>&1; then
             echo '--- modes before ---'
             displayplacer list 2>&1 || true
-            displayplacer "id:1 res:1440x900 hz:60 color_depth:8 scaling:off origin:(0,0) degree:0" 2>&1 || true
+            displayplacer "id:1 res:1920x1080 hz:60 color_depth:7 scaling:off origin:(0,0) degree:0" 2>&1 || true
             echo '--- modes after ---'
             displayplacer list 2>&1 || true
           fi

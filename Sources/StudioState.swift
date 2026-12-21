@@ -17,7 +17,7 @@ private func renderCompositionFreezeFrame(asset: AVAsset?, videoComposition: AVV
     generator.requestedTimeToleranceBefore = CMTime(seconds: 0.06, preferredTimescale: 600)
     generator.requestedTimeToleranceAfter = CMTime(seconds: 0.06, preferredTimescale: 600)
     return await withCheckedContinuation { continuation in
-        generator.generateCGImageAsynchronously(for: time) { image, _, _ in
+        generator.generateCGImageAsynchronously(for: time) { [generator] image, _, _ in
             if let image {
                 continuation.resume(returning: NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)))
             } else {

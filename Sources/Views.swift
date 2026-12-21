@@ -51,9 +51,6 @@ struct StudioRootView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.86), value: state.showQuickExport)
             .animation(.easeInOut(duration: 0.22), value: state.previewFocusMode)
             .tint(accent)
-            // macOS checkbox toggles read the application accent color rather
-            // than SwiftUI tint; keep the inspector monochrome as well.
-            .accentColor(accent)
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     // Do not launch with inspector text focus: a first-responder
@@ -1247,6 +1244,39 @@ struct EditableLanePill: View {
     }
 }
 
+
+/// Monochrome checkbox presentation used throughout the inspector. Native
+/// macOS checkbox chrome always uses the system accent color, which breaks the
+/// total-black/white editor theme; this style preserves the same compact
+/// checkbox anatomy while drawing the checked state in white/black.
+private struct MonoCheckboxToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .fill(configuration.isOn ? accent : Color.white.opacity(0.045))
+                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                        .stroke(configuration.isOn ? accent : stroke, lineWidth: 0.8)
+                    if configuration.isOn {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 8.5, weight: .black))
+                            .foregroundStyle(.black)
+                    }
+                }
+                .frame(width: 14, height: 14)
+                configuration.label
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct InspectorView: View {
     @EnvironmentObject private var state: StudioState
     var compact = false
@@ -1286,6 +1316,7 @@ struct InspectorView: View {
         }
         .frame(width: compact ? 264 : 304)
         .background(panel.opacity(0.78))
+        .toggleStyle(MonoCheckboxToggleStyle())
     }
 }
 

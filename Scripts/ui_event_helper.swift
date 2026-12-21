@@ -50,14 +50,15 @@ func post(_ event: CGEvent?) {
     event.post(tap: .cghidEventTap)
 }
 
-func click(x: Double, y: Double, doubleClick: Bool = false) {
+func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false) {
     let point = CGPoint(x: x, y: y)
     let source = eventSource()
-    post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left))
+    let button: CGMouseButton = right ? .right : .left
+    post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: button))
     usleep(45_000)
-    post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left))
+    post(CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseDown : .leftMouseDown, mouseCursorPosition: point, mouseButton: button))
     usleep(90_000)
-    post(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
+    post(CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseUp : .leftMouseUp, mouseCursorPosition: point, mouseButton: button))
     if doubleClick {
         usleep(55_000)
         post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left))
@@ -65,7 +66,7 @@ func click(x: Double, y: Double, doubleClick: Bool = false) {
         post(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
     }
     let actual = CGEvent(source: nil)?.location ?? .zero
-    print("clicked \(Int(x)),\(Int(y)) cursor=\(Int(actual.x)),\(Int(actual.y))")
+    print("\(right ? "right-clicked" : "clicked") \(Int(x)),\(Int(y)) cursor=\(Int(actual.x)),\(Int(actual.y))")
 }
 
 func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
@@ -239,9 +240,9 @@ case "windows":
 case "activate":
     guard arguments.count >= 3, let pid = pid_t(arguments[2]) else { fail("activate requires pid") }
     activate(pid: pid)
-case "click", "double-click":
+case "click", "double-click", "right-click":
     guard arguments.count >= 4, let x = Double(arguments[2]), let y = Double(arguments[3]) else { fail("click requires x y") }
-    click(x: x, y: y, doubleClick: arguments[1] == "double-click")
+    click(x: x, y: y, doubleClick: arguments[1] == "double-click", right: arguments[1] == "right-click")
 case "drag":
     guard arguments.count >= 6, let x1 = Double(arguments[2]), let y1 = Double(arguments[3]), let x2 = Double(arguments[4]), let y2 = Double(arguments[5]) else { fail("drag requires x1 y1 x2 y2") }
     drag(x1: x1, y1: y1, x2: x2, y2: y2)

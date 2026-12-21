@@ -384,7 +384,7 @@ enum ExportEngine {
     ) async throws {
         let asset = composition.asset
         let reader = try AVAssetReader(asset: asset)
-        let videoTracks = asset.tracks(withMediaType: .video)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
         guard !videoTracks.isEmpty else { throw StudioError.noVideoTrack }
         let videoOutput = AVAssetReaderVideoCompositionOutput(videoTracks: videoTracks, videoSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
@@ -394,7 +394,7 @@ enum ExportEngine {
         guard reader.canAdd(videoOutput) else { throw StudioError.exportFailed("Could not configure the video reader.") }
         reader.add(videoOutput)
 
-        let audioTracks = asset.tracks(withMediaType: .audio)
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
         var audioOutput: AVAssetReaderAudioMixOutput?
         if !audioTracks.isEmpty {
             let outputAudio = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: [

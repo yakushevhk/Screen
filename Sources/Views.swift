@@ -253,6 +253,7 @@ struct LeftRail: View {
 
             }
             .padding(14)
+            .frame(width: compact ? 78 : 198)
         }
         .frame(width: compact ? 78 : 198)
         .background(panel.opacity(0.72))
@@ -308,26 +309,48 @@ struct RailButton: View {
     }
 }
 
-/// AVPlayerView wrapper with native chrome disabled: the app provides its own
-/// transport row, and the overlapping built-in overlay otherwise duplicates it
-/// and swallows clicks aimed at the small custom play button.
+/// Lightweight player-layer host. AVPlayerView — even with its visible chrome
+/// disabled — can remain the AppKit hit-test owner above the SwiftUI transport
+/// overlay and swallow real mouse clicks. A plain layer host displays the same
+/// video without competing for events.
 struct PlayerView: NSViewRepresentable {
     let player: AVPlayer
 
-    func makeNSView(context: Context) -> AVPlayerView {
-        let view = AVPlayerView()
-        view.controlsStyle = .none
-        view.showsFrameSteppingButtons = false
-        view.showsFullScreenToggleButton = false
-        view.showsSharingServiceButton = false
-        view.player = player
-        return view
+    func makeNSView(context: Context) -> PlayerLayerContainer {
+        PlayerLayerContainer(player: player)
     }
 
-    func updateNSView(_ nsView: AVPlayerView, context: Context) {
-        if nsView.player !== player {
-            nsView.player = player
+    func updateNSView(_ nsView: PlayerLayerContainer, context: Context) {
+        if nsView.playerLayer.player !== player {
+            nsView.playerLayer.player = player
         }
+    }
+}
+
+final class PlayerLayerContainer: NSView {
+    let playerLayer: AVPlayerLayer
+
+    init(player: AVPlayer) {
+        playerLayer = AVPlayerLayer(player: player)
+        super.init(frame: .zero)
+        wantsLayer = true
+        playerLayer.videoGravity = .resizeAspect
+        layer?.addSublayer(playerLayer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layout() {
+        super.layout()
+        playerLayer.frame = bounds
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // The video surface is passive editor content; SwiftUI controls layered
+        // above it must receive every mouse-down directly, including the first.
+        nil
     }
 }
 
@@ -1232,6 +1255,10 @@ struct InspectorView: View {
                     ExportInspector()
                 }
                 .padding(compact ? 10 : 14)
+                // A vertical ScrollView otherwise lets flexible controls such
+                // as sliders choose an oversized ideal width; the right-hand
+                // numeric values then render outside the fixed inspector.
+                .frame(width: compact ? 264 : 304)
             }
             .onChange(of: state.inspectorScrollRequestID) {
                 guard let anchor = state.inspectorScrollAnchor else { return }
@@ -1482,13 +1509,13 @@ struct ClipInspector: View {
                 SliderRow(title: "Source start", value: Binding(
                     get: { state.clips[index].sourceStart },
                     set: { newValue in state.updateClip(id) { clip in clip.sourceStart = newValue } }
-                ), range: 0...max(state.sourceDuration, 0.01), onEditingChanged: { editing in
+                ), range: 0...state.mediaDurationLimit(for: clip), onEditingChanged: { editing in
                     if editing { state.beginClipTimingGesture(clipID: id) } else { state.endClipTimingGesture(clipID: id) }
                 })
                 SliderRow(title: "Source end", value: Binding(
                     get: { state.clips[index].sourceEnd },
                     set: { newValue in state.updateClip(id) { clip in clip.sourceEnd = newValue } }
-                ), range: 0...max(state.sourceDuration, 0.01), onEditingChanged: { editing in
+                ), range: 0...state.mediaDurationLimit(for: clip), onEditingChanged: { editing in
                     if editing { state.beginClipTimingGesture(clipID: id) } else { state.endClipTimingGesture(clipID: id) }
                 })
                 SliderRow(title: "Speed", value: Binding(

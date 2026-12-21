@@ -145,6 +145,7 @@ final class StudioState: ObservableObject {
     private var lastCompositionCacheKey: CompositionCacheKey?
     private var scheduledCompositionRefresh: Task<Void, Never>?
     private var waveformMediaPath: String?
+    private var mediaSourceDurations: [String: Double] = [:]
     private var suppressesDirtyTracking = false
     private var undoStack: [ProjectDocument] = []
     private var redoStack: [ProjectDocument] = []
@@ -460,6 +461,7 @@ final class StudioState: ObservableObject {
                 let seconds = (try? await asset.load(.duration).seconds) ?? 0
                 guard seconds.isFinite, seconds > 0 else { continue }
                 additions.append(TimelineClip(mediaPath: url.path, sourceStart: 0, sourceEnd: seconds))
+                mediaSourceDurations[url.path] = seconds
             }
             await MainActor.run {
                 clips.append(contentsOf: additions)
@@ -480,6 +482,7 @@ final class StudioState: ObservableObject {
                 let seconds = (try? await asset.load(.duration).seconds) ?? 0
                 guard seconds.isFinite, seconds > 0 else { continue }
                 newClips.append(TimelineClip(mediaPath: url.path, sourceStart: 0, sourceEnd: seconds))
+                mediaSourceDurations[url.path] = seconds
             }
             await MainActor.run {
                 guard let first = urls.first, !newClips.isEmpty else {
@@ -521,6 +524,7 @@ final class StudioState: ObservableObject {
                 await MainActor.run {
                     sourceDuration = seconds
                     let clip = TimelineClip(mediaPath: url.path, sourceStart: 0, sourceEnd: max(0.05, seconds))
+                    mediaSourceDurations[url.path] = seconds
                     clips = [clip]
                     selectedClipID = clip.id
                     zooms = []
@@ -580,6 +584,7 @@ final class StudioState: ObservableObject {
         selectedClipID = clips.first?.id
         self.projectURL = projectURL
         sourceDuration = clips.map(\.sourceEnd).max() ?? 0
+        preloadMediaDurations(for: clips.map(\.mediaPath))
         statusMessage = projectURL?.lastPathComponent ?? mediaURL?.lastPathComponent ?? "Project opened"
         refreshComposition(preserveTime: preserveTime)
     }
@@ -1974,11 +1979,59 @@ final class StudioState: ObservableObject {
         checkpoint()
     }
 
+
+    private func preloadMediaDurations(for paths: [String]) {
+        let missing = Array(Set(paths).filter { mediaSourceDurations[$0] == nil })
+        guard !missing.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            var loaded: [String: Double] = [:]
+            for path in missing {
+                let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+                if let seconds = try? await asset.load(.duration).seconds, seconds.isFinite, seconds > 0 {
+                    loaded[path] = seconds
+                }
+            }
+            await MainActor.run {
+                for (path, seconds) in loaded {
+                    self.mediaSourceDurations[path] = seconds
+                }
+                var repaired = false
+                for index in self.clips.indices {
+                    let before = self.clips[index]
+                    self.clampClipToAvailableMedia(&self.clips[index])
+                    repaired = repaired || self.clips[index] != before
+                }
+                // Recovered/project-authored clips can contain source ranges
+                // beyond the real media duration. Once the true duration is
+                // known, repair the model and rebuild rather than leaving AV
+                // composition insertion to fail on the out-of-range tail.
+                if repaired {
+                    self.hasUnsavedChanges = true
+                    self.refreshComposition()
+                }
+            }
+        }
+    }
+
+
+    func mediaDurationLimit(for clip: TimelineClip) -> Double {
+        max(0.01, mediaSourceDurations[clip.mediaPath] ?? max(sourceDuration, clip.sourceEnd))
+    }
+
+    private func clampClipToAvailableMedia(_ clip: inout TimelineClip) {
+        guard let limit = mediaSourceDurations[clip.mediaPath], limit.isFinite, limit > 0 else { return }
+        let minimum = 0.05
+        let upper = max(minimum, limit)
+        clip.sourceStart = max(0, min(clip.sourceStart, upper - minimum))
+        clip.sourceEnd = max(clip.sourceStart + minimum, min(clip.sourceEnd, upper))
+    }
+
     func updateClip(_ id: UUID, mutate: (inout TimelineClip) -> Void) {
         guard let index = clips.firstIndex(where: { $0.id == id }) else { return }
         mutate(&clips[index])
         clips[index].sourceStart = max(0, clips[index].sourceStart)
         clips[index].sourceEnd = max(clips[index].sourceStart + 0.05, clips[index].sourceEnd)
+        clampClipToAvailableMedia(&clips[index])
         clips[index].speed = max(0.1, min(8, clips[index].speed))
         // Trim and speed controls emit continuous values. Debouncing structural
         // rebuilds prevents a cancelled composition build per mouse-move event;

@@ -761,15 +761,27 @@ enum CompositionEngine {
         insertion: Double,
         playbackDuration: Double
     ) throws {
-        let sourceDuration = max(0.05, sourceEnd - sourceStart)
+        // Project packages are user-editable JSON and recovered sessions can be
+        // interrupted before their trim metadata is repaired. Intersect the
+        // requested source range with the real asset track instead of letting
+        // one out-of-range tail invalidate the entire composition.
+        let trackRange = sourceTrack.timeRange
+        let trackStart = trackRange.start.seconds
+        let trackEnd = trackRange.end.seconds
+        let requestedSourceDuration = max(0.05, sourceEnd - sourceStart)
+        let clampedStart = min(max(sourceStart, trackStart), trackEnd)
+        let clampedEnd = min(max(sourceEnd, trackStart), trackEnd)
+        guard clampedEnd - clampedStart > 0.01 else { return }
+        let sourceDuration = clampedEnd - clampedStart
         let sourceRange = CMTimeRange(
-            start: CMTime(seconds: sourceStart, preferredTimescale: 600),
+            start: CMTime(seconds: clampedStart, preferredTimescale: 600),
             duration: CMTime(seconds: sourceDuration, preferredTimescale: 600)
         )
         let insertionTime = CMTime(seconds: insertion, preferredTimescale: 600)
         try destination.insertTimeRange(sourceRange, of: sourceTrack, at: insertionTime)
         let insertedRange = CMTimeRange(start: insertionTime, duration: sourceRange.duration)
-        let scaledDuration = CMTime(seconds: playbackDuration, preferredTimescale: 600)
+        let rateRatio = playbackDuration / requestedSourceDuration
+        let scaledDuration = CMTime(seconds: max(0.05, sourceDuration * rateRatio), preferredTimescale: 600)
         if abs(scaledDuration.seconds - sourceRange.duration.seconds) > 0.001 {
             destination.scaleTimeRange(insertedRange, toDuration: scaledDuration)
         }

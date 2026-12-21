@@ -38,7 +38,7 @@ func windows(pid: pid_t) {
 
 func activate(pid: pid_t) {
     guard let app = NSRunningApplication(processIdentifier: pid) else { fail("process not found") }
-    print(app.activate(options: [.activateIgnoringOtherApps]))
+    print(app.activate(options: []))
 }
 
 func eventSource() -> CGEventSource? {

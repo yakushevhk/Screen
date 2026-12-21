@@ -17,7 +17,7 @@ private func renderCompositionFreezeFrame(asset: AVAsset?, videoComposition: AVV
     generator.requestedTimeToleranceBefore = CMTime(seconds: 0.06, preferredTimescale: 600)
     generator.requestedTimeToleranceAfter = CMTime(seconds: 0.06, preferredTimescale: 600)
     return await withCheckedContinuation { continuation in
-        generator.generateCGImageAsynchronously(for: time) { [generator] image, _, _ in
+        generator.generateCGImageAsynchronously(for: time) { image, _, _ in
             if let image {
                 continuation.resume(returning: NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)))
             } else {
@@ -243,7 +243,7 @@ final class StudioState: ObservableObject {
     /// Records the exact AppKit hit-test owner for probe-generated mouse-downs.
     /// This distinguishes a real SwiftUI control defect from an embedded media
     /// view swallowing events on macOS runners where no human can inspect the UI.
-    private nonisolated static func describeMouseHitTest(_ event: NSEvent) -> String {
+    private static func describeMouseHitTest(_ event: NSEvent) -> String {
         guard let window = event.window, let contentView = window.contentView else { return "no-window" }
         let hitPoint = contentView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
         guard let hit = contentView.hitTest(hitPoint) else { return "no-hit" }
@@ -264,9 +264,11 @@ final class StudioState: ObservableObject {
         uiProbeReportTimer?.invalidate()
         if uiProbeMouseMonitor == nil {
             uiProbeMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-                let description = Self.describeMouseHitTest(event)
-                Task { @MainActor in
-                    self?.uiProbeLastMouseHitTest = description
+                // Local event monitors are delivered on the application's main
+                // thread. Updating the diagnostic synchronously preserves the
+                // exact hit-test owner for the click currently being measured.
+                MainActor.assumeIsolated {
+                    self?.uiProbeLastMouseHitTest = Self.describeMouseHitTest(event)
                 }
                 return event
             }

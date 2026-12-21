@@ -45,6 +45,7 @@ struct StudioRootView: View {
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.86), value: state.showQuickExport)
+        .animation(.easeInOut(duration: 0.22), value: state.previewFocusMode)
         .tint(accent)
         .alert("OpenStudio Native", isPresented: Binding(
             get: { state.lastError != nil },
@@ -664,14 +665,14 @@ struct ClipThumbnailStrip: View {
         }
     }
 
-    private static func cacheKey(for clip: TimelineClip) -> String {
+    private nonisolated static func cacheKey(for clip: TimelineClip) -> String {
         let attributes = try? FileManager.default.attributesOfItem(atPath: clip.mediaPath)
         let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
         return "\(clip.mediaPath)|\(modified)|\(size)"
     }
 
-    private static func load(clip: TimelineClip) async -> [NSImage] {
+    private nonisolated static func load(clip: TimelineClip) async -> [NSImage] {
         await Task.detached(priority: .utility) {
             let key = cacheKey(for: clip) as NSString
             if let cached = ThumbnailCache.shared.object(forKey: key) {

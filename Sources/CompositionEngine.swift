@@ -508,7 +508,7 @@ enum CompositionEngine {
         let hold = max(0, min(1.5, settings.audioDuckingHold))
         var envelopes: [DuckEnvelope] = []
         for range in mergeIntervals(narrationRanges, joinGap: 0.05) {
-            var envelope = DuckEnvelope(
+            let envelope = DuckEnvelope(
                 attackStart: range.start - attack,
                 duckStart: range.start,
                 releaseStart: range.end + hold,

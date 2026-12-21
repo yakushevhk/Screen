@@ -6,7 +6,7 @@ Open Studio Native is deliberately native end-to-end: no Electron, Chromium or p
 
 | Layer | Files | Responsibility |
 | --- | --- | --- |
-| App shell | `Sources/StudioApp.swift`, `Sources/Views.swift` | SwiftUI windows, menus, inspector, timeline and shortcuts |
+| App shell | `Sources/StudioApp.swift`, `Sources/Views.swift`, `Sources/StudioTheme.swift` | SwiftUI windows, menus, inspector, timeline, shortcuts and the centralized flat Amulet-black design system |
 | Editor state | `Sources/StudioState.swift` | Project state, playback, recording orchestration, undo/redo, presets and sharing actions |
 | Capture | `Sources/ScreenRecorder.swift`, `Sources/InteractionRecorder.swift`, `Sources/AreaSelector.swift` | ScreenCaptureKit display/window/area recording, system audio, camera/microphone inputs and CGEvent interaction capture |
 | Timeline model | `Sources/Models.swift` | Versioned Codable project model and source-time/playback-time mapper |
@@ -37,7 +37,7 @@ The project distinguishes:
 
 ## Renderer/export pipeline
 
-1. `CompositionEngine` builds an `AVMutableComposition` with the edited clip slices and audio mix.
+1. `CompositionEngine` builds an `AVMutableComposition` with the edited clip slices and audio mix. Preview rebuilds are cancellable, skipped for unchanged project/media revisions and reuse file-backed `AVAsset` objects through a modification-aware cache.
 2. `RenderEngine` implements `AVVideoCompositing` and synthesizes each output frame with Core Image.
 3. Visual operations include backgrounds, device frames, LUTs, masks, zoom interpolation, motion blur, camera layouts, face-aware framing, person segmentation, captions, keyboard overlays, cursor rendering and click rings.
 4. The primary writer path uses `AVAssetReader`/`AVAssetWriter` with concurrent video/audio pumps, explicit bitrate, keyframe, frame-rate and hardware-encoder controls.

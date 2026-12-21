@@ -169,7 +169,7 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
                     at: time,
                     model: model
                 )
-                guard let output = try request.renderContext.newPixelBuffer() else {
+                guard let output = request.renderContext.newPixelBuffer() else {
                     throw StudioError.exportFailed("Could not allocate an output frame.")
                 }
                 ciContext.render(image, to: output, bounds: CGRect(origin: .zero, size: model.outputSize), colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)

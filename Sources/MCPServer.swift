@@ -805,7 +805,7 @@ enum MCPServer {
             return try finishRecording(arguments)
         case "recording_cancel":
             guard let recorder = activeRecorder else { throw MCPError.failed("No active recording") }
-            try runAsync { try await recorder.cancel() }
+            try runAsync { await recorder.cancel() }
             _ = activeInteractionRecorder.stop()
             activeRecorder = nil
             recordingStartedAt = nil
@@ -814,7 +814,7 @@ enum MCPServer {
             return textResult("Recording canceled")
         case "recording_restart":
             guard let recorder = activeRecorder else { throw MCPError.failed("No active recording") }
-            try runAsync { try await recorder.cancel() }
+            try runAsync { await recorder.cancel() }
             _ = activeInteractionRecorder.stop()
             activeRecorder = nil
             recordingStartedAt = nil
@@ -1256,7 +1256,7 @@ enum MCPServer {
         case "share_destination_configure":
             guard let name = arguments["name"] as? String, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw MCPError.failed("name is required") }
             guard let url = arguments["url"] as? String, !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw MCPError.failed("url is required") }
-            var destinations = (try? ShareDestinationStore.load()) ?? []
+            let destinations = (try? ShareDestinationStore.load()) ?? []
             var destination: ShareDestination
             if let idString = arguments["id"] as? String, let id = UUID(uuidString: idString), let existing = destinations.first(where: { $0.id == id }) {
                 destination = existing

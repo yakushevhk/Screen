@@ -177,7 +177,7 @@ final class DrawingOverlayController {
         let view = panel?.contentView as? DrawingOverlayView
         view?.clear()
         recorder?.recordDrawingClear()
-        if view?.tool == .none {
+        if let view = view, view.tool == .none {
             panel?.orderOut(nil)
         }
     }

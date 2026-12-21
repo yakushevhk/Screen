@@ -12,7 +12,6 @@ refreshes repeatable instead of relying on one-off image editor state.
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from scipy import ndimage as ndi
 
 ROOT = Path(__file__).resolve().parents[1]
 SCREENSHOTS = ROOT / "assets" / "screenshots"
@@ -28,6 +27,36 @@ def chrome_region_mask(shape):
         | (yy < height * 0.115)
         | (yy > height * 0.68)
     )
+
+
+def label_components(mask):
+    """Small 4-connected-component labeler; keeps this utility dependency-light."""
+    labels = np.zeros(mask.shape, dtype=np.int32)
+    objects = []
+    height, width = mask.shape
+    next_label = 0
+    for start_y, start_x in zip(*np.nonzero(mask)):
+        start_y = int(start_y)
+        start_x = int(start_x)
+        if labels[start_y, start_x]:
+            continue
+        next_label += 1
+        min_x = max_x = start_x
+        min_y = max_y = start_y
+        stack = [(start_y, start_x)]
+        labels[start_y, start_x] = next_label
+        while stack:
+            y, x = stack.pop()
+            min_x = min(min_x, x)
+            max_x = max(max_x, x)
+            min_y = min(min_y, y)
+            max_y = max(max_y, y)
+            for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                if 0 <= ny < height and 0 <= nx < width and mask[ny, nx] and not labels[ny, nx]:
+                    labels[ny, nx] = next_label
+                    stack.append((ny, nx))
+        objects.append((slice(min_y, max_y + 1), slice(min_x, max_x + 1)))
+    return labels, objects
 
 
 def recolor_chrome(path: Path, output: Path, full_chrome: bool = False):
@@ -61,8 +90,7 @@ def recolor_chrome(path: Path, output: Path, full_chrome: bool = False):
         & ((b - r) > 34)
         & region
     )
-    labels, _ = ndi.label(blue)
-    objects = ndi.find_objects(labels)
+    labels, objects = label_components(blue)
     invert_regions = []
     for index, sli in enumerate(objects, 1):
         if sli is None:
@@ -102,8 +130,7 @@ def recolor_chrome(path: Path, output: Path, full_chrome: bool = False):
     # Orange zoom/QA pills become neutral light gray. Component size constraints
     # prevent animal fur and other real footage colors from being affected.
     orange = (r > 170) & (g > 55) & (g < 190) & (b < 125) & (r > g * 1.25) & region
-    labels, _ = ndi.label(orange)
-    objects = ndi.find_objects(labels)
+    labels, objects = label_components(orange)
     orange_mask = np.zeros_like(orange)
     for index, sli in enumerate(objects, 1):
         if sli is None:
@@ -125,8 +152,7 @@ def recolor_chrome(path: Path, output: Path, full_chrome: bool = False):
     # accents. Treat them separately so macOS traffic-light buttons and warm
     # colors in real footage remain untouched.
     yellow = (r > 145) & (g > 95) & (b < 140) & (r > g * 1.03) & (g > b * 1.5) & region
-    labels, _ = ndi.label(yellow)
-    objects = ndi.find_objects(labels)
+    labels, objects = label_components(yellow)
     yellow_mask = np.zeros_like(yellow)
     for index, sli in enumerate(objects, 1):
         if sli is None:

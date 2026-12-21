@@ -17,7 +17,7 @@ final class InteractionRecorder: NSObject, @unchecked Sendable {
     private var lastSemanticHoverElement: SemanticUIElement?
 
     func start(captureSemanticUIElements: Bool = false) -> Bool {
-        stop()
+        _ = stop()
         events = []
         capturesSemanticUIElements = captureSemanticUIElements
         lastSemanticSampleTime = -1

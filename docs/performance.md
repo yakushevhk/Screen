@@ -50,7 +50,7 @@ The resolution tier preserves the selected aspect ratio: for landscape output it
 9. Preview composition rebuilds are debounced for continuous overlay/clip editing, cancellable and skipped when the project/media revision hash is unchanged. Source `AVAsset` objects are reused through a modification-aware cache, so timeline edits do not repeatedly pay media metadata loading costs.
 10. Timeline filmstrip thumbnails are keyed by stable media file revisions rather than transient trim gestures and are stored in an `NSCache`, preventing decode storms while dragging, trimming or reordering clips.
 11. Voice-activity intervals used by music ducking are cached by media file modification revision, avoiding repeated full-audio analysis during unrelated composition refreshes.
-12. Vision OCR/privacy scans keep media-frame extraction serial, then analyze small fixed batches concurrently, using available Neural Engine capacity without unbounded memory growth on long recordings.
+12. Vision OCR/privacy scans reuse one asset/generator across samples and release decoded frames aggressively, avoiding repeated media-pipeline setup and unbounded memory growth on long recordings.
 
 ## Measured verification results
 

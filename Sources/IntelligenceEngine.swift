@@ -27,29 +27,21 @@ enum IntelligenceEngine {
         guard duration > 0 else { return [] }
         let sampleCount = max(1, Int(ceil(duration / max(0.000001, sampleInterval))))
         let asset = AVURLAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = CMTime(seconds: 0.15, preferredTimescale: 600)
+        generator.maximumSize = CGSize(width: 1600, height: 1600)
         var detections: [SensitiveDetection] = []
-        var sampleIndex = 0
-        // AVAssetImageGenerator can share media-pipeline state internally, so
-        // frame extraction stays serial. The expensive Vision analysis is then
-        // parallel in small batches, bounding memory use on long recordings.
-        while sampleIndex < sampleCount {
-            let batchEnd = min(sampleCount, sampleIndex + 3)
-            let batchTimes = (sampleIndex..<batchEnd).map { Double($0) * sampleInterval }
-            let frames = decodeFrames(asset: asset, times: batchTimes, tolerance: 0.15, maximumSize: CGSize(width: 1600, height: 1600))
-            let batchDetections = await withTaskGroup(of: [SensitiveDetection].self) { group in
-                for frame in frames {
-                    group.addTask {
-                        scan(image: frame.image, at: frame.time, customPhrases: customPhrases, includeFaces: includeFaces)
-                    }
-                }
-                var output: [SensitiveDetection] = []
-                for await result in group {
-                    output.append(contentsOf: result)
-                }
-                return output
+        // Reusing one generator avoids repeated media-pipeline setup for every
+        // sample. The autoreleasepool still bounds decoded frame memory during
+        // long scans.
+        for sampleIndex in 0..<sampleCount {
+            autoreleasepool {
+                let time = Double(sampleIndex) * sampleInterval
+                guard let image = try? generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil) else { return }
+                detections.append(contentsOf: scan(image: image, at: time, customPhrases: customPhrases, includeFaces: includeFaces))
             }
-            detections.append(contentsOf: batchDetections)
-            sampleIndex = batchEnd
         }
         return merge(detections)
     }
@@ -59,36 +51,28 @@ enum IntelligenceEngine {
         guard !trimmed.isEmpty, duration > 0 else { return [] }
         let sampleCount = max(1, Int(ceil(duration / max(0.000001, sampleInterval))))
         let asset = AVURLAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = CMTime(seconds: 0.2, preferredTimescale: 600)
+        generator.maximumSize = CGSize(width: 1400, height: 1400)
         var matches: [ScreenTextMatch] = []
-        var sampleIndex = 0
-        while sampleIndex < sampleCount {
-            let batchEnd = min(sampleCount, sampleIndex + 3)
-            let batchTimes = (sampleIndex..<batchEnd).map { Double($0) * sampleInterval }
-            let frames = decodeFrames(asset: asset, times: batchTimes, tolerance: 0.2, maximumSize: CGSize(width: 1400, height: 1400))
-            let batchMatches = await withTaskGroup(of: [ScreenTextMatch].self) { group in
-                for frame in frames {
-                    group.addTask {
-                        textObservations(in: frame.image, at: frame.time).compactMap { observation, text in
-                            guard text.localizedCaseInsensitiveContains(trimmed) else { return nil }
-                            return ScreenTextMatch(
-                                time: frame.time,
-                                text: text,
-                                x: observation.boundingBox.minX,
-                                y: 1 - observation.boundingBox.maxY,
-                                width: observation.boundingBox.width,
-                                height: observation.boundingBox.height
-                            )
-                        }
-                    }
-                }
-                var output: [ScreenTextMatch] = []
-                for await result in group {
-                    output.append(contentsOf: result)
-                }
-                return output
+        for sampleIndex in 0..<sampleCount {
+            autoreleasepool {
+                let time = Double(sampleIndex) * sampleInterval
+                guard let image = try? generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil) else { return }
+                matches.append(contentsOf: textObservations(in: image, at: time).compactMap { observation, text in
+                    guard text.localizedCaseInsensitiveContains(trimmed) else { return nil }
+                    return ScreenTextMatch(
+                        time: time,
+                        text: text,
+                        x: observation.boundingBox.minX,
+                        y: 1 - observation.boundingBox.maxY,
+                        width: observation.boundingBox.width,
+                        height: observation.boundingBox.height
+                    )
+                })
             }
-            matches.append(contentsOf: batchMatches)
-            sampleIndex = batchEnd
         }
         var unique: [ScreenTextMatch] = []
         for match in matches.sorted(by: { $0.time < $1.time }) {
@@ -116,23 +100,6 @@ enum IntelligenceEngine {
                 height: observation.boundingBox.height
             )
         }
-    }
-
-    private static func decodeFrames(asset: AVURLAsset, times: [Double], tolerance: Double, maximumSize: CGSize) -> [(time: Double, image: CGImage)] {
-        var frames: [(time: Double, image: CGImage)] = []
-        for time in times {
-            autoreleasepool {
-                let generator = AVAssetImageGenerator(asset: asset)
-                generator.appliesPreferredTrackTransform = true
-                generator.requestedTimeToleranceBefore = .zero
-                generator.requestedTimeToleranceAfter = CMTime(seconds: tolerance, preferredTimescale: 600)
-                generator.maximumSize = maximumSize
-                if let image = try? generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil) {
-                    frames.append((time: time, image: image))
-                }
-            }
-        }
-        return frames
     }
 
     private static func scan(image: CGImage, at time: Double, customPhrases: [String], includeFaces: Bool) -> [SensitiveDetection] {

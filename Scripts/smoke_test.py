@@ -416,8 +416,8 @@ def main():
         print(f"ocr-search ok ({len(matches)} matches)")
 
         sensitive = json.loads(client.tool("scan_sensitive", {"mediaPath": str(source), "duration": 3, "customPhrases": "00:00", "includeFaces": False}, 20))
-        require(any(item.get("kind") == "customPhrase" for item in sensitive), f"parallel sensitive scan missed the custom phrase: {sensitive}")
-        print("sensitive-scan ok (bounded parallel OCR/custom phrase detection)")
+        require(any(item.get("kind") == "customPhrase" for item in sensitive), f"sensitive scan missed the custom phrase: {sensitive}")
+        print("sensitive-scan ok (OCR/custom phrase detection)")
 
         frame_path = work / "frame.png"
         client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.6, "outputPath": str(frame_path)}, 20)

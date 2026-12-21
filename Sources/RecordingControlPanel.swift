@@ -309,10 +309,10 @@ private final class DrawingOverlayView: NSView, NSTextFieldDelegate {
         field.isBezeled = false
         field.drawsBackground = false
         field.wantsLayer = true
-        field.layer?.backgroundColor = NSColor(calibratedRed: 0.04, green: 0.06, blue: 0.1, alpha: 0.94).cgColor
-        field.layer?.cornerRadius = 8
+        field.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.94).cgColor
+        field.layer?.cornerRadius = 12
         field.layer?.borderWidth = 1
-        field.layer?.borderColor = NSColor(calibratedRed: 0.25, green: 0.48, blue: 1, alpha: 0.9).cgColor
+        field.layer?.borderColor = NSColor.white.withAlphaComponent(0.86).cgColor
         field.target = self
         field.action = #selector(commitTextInputAction(_:))
         field.delegate = self
@@ -424,14 +424,14 @@ private final class DrawingOverlayView: NSView, NSTextFieldDelegate {
             NSColor.white.withAlphaComponent(0.42).setStroke()
             path.lineWidth = 8
             path.stroke()
-            NSColor(calibratedRed: 0.15, green: 0.42, blue: 1, alpha: 0.95).setStroke()
+            NSColor.white.withAlphaComponent(0.95).setStroke()
             path.lineWidth = 4.5
             path.stroke()
         case .rectangle:
             let rect = normalizedRect(drawing.start, drawing.end)
-            NSColor(calibratedRed: 0.1, green: 0.4, blue: 1, alpha: 0.16).setFill()
+            NSColor.white.withAlphaComponent(0.12).setFill()
             rect.fill()
-            NSColor(calibratedRed: 0.1, green: 0.42, blue: 1, alpha: 0.95).setStroke()
+            NSColor.white.withAlphaComponent(0.95).setStroke()
             let path = NSBezierPath(rect: rect)
             path.lineWidth = 3
             path.stroke()
@@ -459,14 +459,14 @@ private final class DrawingOverlayView: NSView, NSTextFieldDelegate {
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: 18, weight: .bold),
                 .foregroundColor: NSColor.white,
-                .strokeColor: NSColor(calibratedRed: 0.05, green: 0.12, blue: 0.28, alpha: 0.9),
+                .strokeColor: NSColor.black.withAlphaComponent(0.9),
                 .strokeWidth: -4
             ]
             let size = (drawing.text as NSString).size(withAttributes: attributes)
             let textRect = NSRect(x: drawing.start.x - size.width / 2, y: drawing.start.y - size.height / 2, width: size.width, height: size.height)
             let backdrop = textRect.insetBy(dx: -9, dy: -6)
-            NSColor(calibratedRed: 0.04, green: 0.08, blue: 0.16, alpha: 0.64).setFill()
-            NSBezierPath(roundedRect: backdrop, xRadius: 8, yRadius: 8).fill()
+            NSColor.black.withAlphaComponent(0.68).setFill()
+            NSBezierPath(roundedRect: backdrop, xRadius: 12, yRadius: 12).fill()
             (drawing.text as NSString).draw(in: textRect.integral, withAttributes: attributes)
         case .none:
             break
@@ -509,7 +509,7 @@ private final class DrawingOverlayView: NSView, NSTextFieldDelegate {
         NSColor.white.withAlphaComponent(0.42).setStroke()
         path.lineWidth = 8
         path.stroke()
-        NSColor(calibratedRed: 0.15, green: 0.42, blue: 1, alpha: 0.96).setStroke()
+        NSColor.white.withAlphaComponent(0.96).setStroke()
         path.lineWidth = 4.5
         path.stroke()
     }
@@ -598,9 +598,8 @@ struct RecordingControlView: View {
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color(red: 0.07, green: 0.075, blue: 0.09).opacity(0.93)))
-        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 1))
-        .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
+        .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(StudioTheme.panel2.opacity(0.97)))
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(StudioTheme.stroke, lineWidth: 1))
     }
 }
 
@@ -628,7 +627,7 @@ private struct TeleprompterText: View {
         }
         .frame(width: 376, height: 88)
         .clipped()
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.055)))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.055)))
     }
 }
 
@@ -641,9 +640,9 @@ private struct DrawingToolButton: View {
         Button(action: action) {
             Image(systemName: tool.icon)
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(active ? .black : .white)
                 .frame(width: 30, height: 30)
-                .background(Circle().fill(active ? Color(red: 0.16, green: 0.4, blue: 1) : Color.white.opacity(0.09)))
+                .background(Circle().fill(active ? StudioTheme.accent : Color.white.opacity(0.09)))
         }
         .buttonStyle(.plain)
         .help(tool.label)

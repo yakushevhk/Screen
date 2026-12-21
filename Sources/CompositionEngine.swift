@@ -1,6 +1,45 @@
 import Foundation
 import AVFoundation
 
+/// File-backed asset cache shared by repeated preview rebuilds.
+/// AVFoundation track loading is asynchronous and surprisingly expensive on
+/// long multi-clip timelines. Keying by modification revision keeps overwritten
+/// media safe while allowing unchanged sources to reuse AVAsset's loaded metadata.
+private final class CompositionAssetCache: @unchecked Sendable {
+    static let shared = CompositionAssetCache()
+    private let lock = NSLock()
+    private var assets: [String: AVURLAsset] = [:]
+    private var insertionOrder: [String] = []
+
+    func asset(forMediaPath path: String) -> AVURLAsset {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+        let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        let key = "\(path)#\(modified)#\(size)"
+        lock.lock()
+        if let cached = assets[key] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        let created = AVURLAsset(url: URL(fileURLWithPath: path))
+        lock.lock()
+        if let raced = assets[key] {
+            lock.unlock()
+            return raced
+        }
+        assets[key] = created
+        insertionOrder.append(key)
+        if insertionOrder.count > 96, let oldest = insertionOrder.first {
+            insertionOrder.removeFirst()
+            assets.removeValue(forKey: oldest)
+        }
+        lock.unlock()
+        return created
+    }
+}
+
 struct StudioComposition {
     var asset: AVMutableComposition
     var videoComposition: AVMutableVideoComposition
@@ -52,11 +91,10 @@ enum CompositionEngine {
         var audioMixParameters: [AVMutableAudioMixInputParameters] = []
         var clipAudioParameters: [CMPersistentTrackID: AVMutableAudioMixInputParameters] = [:]
         for (index, clip) in clips.enumerated() {
-            let url = URL(fileURLWithPath: clip.mediaPath)
             guard FileManager.default.fileExists(atPath: clip.mediaPath) else {
                 throw StudioError.invalidProject("Missing media file: \(clip.mediaPath)")
             }
-            let asset = AVURLAsset(url: url)
+            let asset = CompositionAssetCache.shared.asset(forMediaPath: clip.mediaPath)
             let videoTracks = try await asset.loadTracks(withMediaType: .video)
             guard let sourceScreenTrack = videoTracks.first else { throw StudioError.noVideoTrack }
 
@@ -223,7 +261,7 @@ enum CompositionEngine {
 
         for segment in document.audioSegments {
             guard FileManager.default.fileExists(atPath: segment.mediaPath) else { continue }
-            let asset = AVURLAsset(url: URL(fileURLWithPath: segment.mediaPath))
+            let asset = CompositionAssetCache.shared.asset(forMediaPath: segment.mediaPath)
             guard let sourceAudioTrack = try await asset.loadTracks(withMediaType: .audio).first,
                   let destination = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
             let duration = max(0.05, (segment.sourceEnd - segment.sourceStart) / max(0.1, segment.speed))
@@ -373,7 +411,7 @@ enum CompositionEngine {
             var clip = original
             clip.speed = max(0.1, min(8, clip.speed))
             if clip.sourceEnd <= clip.sourceStart || clip.sourceEnd == 0 {
-                let asset = AVURLAsset(url: URL(fileURLWithPath: clip.mediaPath))
+                let asset = CompositionAssetCache.shared.asset(forMediaPath: clip.mediaPath)
                 let duration = try await asset.load(.duration).seconds
                 if duration.isFinite && duration > 0 {
                     clip.sourceEnd = duration
@@ -408,7 +446,7 @@ enum CompositionEngine {
         // that is normally exactly what a talking-head/product-demo source is.
         for mediaPath in Set(clips.map(\.mediaPath)) {
             guard FileManager.default.fileExists(atPath: mediaPath) else { continue }
-            let asset = AVURLAsset(url: URL(fileURLWithPath: mediaPath))
+            let asset = CompositionAssetCache.shared.asset(forMediaPath: mediaPath)
             guard let audioTracks = try? await asset.loadTracks(withMediaType: .audio), !audioTracks.isEmpty else { continue }
             for track in audioTracks {
                 let channels = NarrationActivityAnalyzer.channelCount(for: track)

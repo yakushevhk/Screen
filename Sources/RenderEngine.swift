@@ -1184,7 +1184,7 @@ final class StudioVideoCompositor: NSObject, AVVideoCompositing {
         switch style {
         case .dark: return CIColor(red: 0.04, green: 0.05, blue: 0.08, alpha: 1)
         case .light: return CIColor(red: 1, green: 1, blue: 1, alpha: 1)
-        case .accent: return CIColor(red: 0.36, green: 0.52, blue: 1, alpha: 1)
+        case .accent: return CIColor(red: 1, green: 1, blue: 1, alpha: 1)
         case .blue: return CIColor(red: 0.05, green: 0.66, blue: 1, alpha: 1)
         }
     }

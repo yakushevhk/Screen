@@ -55,8 +55,8 @@ private final class AreaSelectionView: NSView {
         let rect = normalizedRect(from: start, to: current)
         NSColor.white.withAlphaComponent(0.12).setFill()
         rect.fill()
-        NSColor(calibratedRed: 0.36, green: 0.52, blue: 1, alpha: 1).setStroke()
-        let path = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
+        NSColor.white.withAlphaComponent(0.95).setStroke()
+        let path = NSBezierPath(roundedRect: rect, xRadius: 14, yRadius: 14)
         path.lineWidth = 2
         path.stroke()
         drawHelp()
@@ -71,7 +71,7 @@ private final class AreaSelectionView: NSView {
         let size = text.size(withAttributes: attributes)
         let rect = NSRect(x: (bounds.width - size.width) / 2 - 16, y: bounds.height - 64, width: size.width + 32, height: 34)
         NSColor.black.withAlphaComponent(0.68).setFill()
-        NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12).fill()
+        NSBezierPath(roundedRect: rect, xRadius: 17, yRadius: 17).fill()
         text.draw(at: NSPoint(x: rect.minX + 16, y: rect.minY + 8), withAttributes: attributes)
     }
 

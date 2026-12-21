@@ -2,14 +2,14 @@ import SwiftUI
 import AVKit
 import AVFoundation
 
-private let panel = Color(red: 0.075, green: 0.078, blue: 0.095)
-private let panel2 = Color(red: 0.105, green: 0.11, blue: 0.135)
-private let panel3 = Color(red: 0.135, green: 0.14, blue: 0.17)
-private let stroke = Color.white.opacity(0.09)
-private let accent = Color(red: 0.36, green: 0.52, blue: 1.0)
-private let violet = Color(red: 0.58, green: 0.36, blue: 1.0)
-private let orange = Color(red: 1.0, green: 0.55, blue: 0.2)
-private let red = Color(red: 1.0, green: 0.32, blue: 0.38)
+private let panel = StudioTheme.panel
+private let panel2 = StudioTheme.panel2
+private let panel3 = StudioTheme.panel3
+private let stroke = StudioTheme.stroke
+private let accent = StudioTheme.accent
+private let violet = StudioTheme.secondaryAccent
+private let orange = StudioTheme.tertiaryAccent
+private let red = StudioTheme.danger
 private let timelineTrackHeight: CGFloat = 132
 private let timelineTotalHeight: CGFloat = 162
 
@@ -18,11 +18,7 @@ struct StudioRootView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.045, green: 0.047, blue: 0.06), Color(red: 0.022, green: 0.024, blue: 0.032)],
-                startPoint: .top,
-                endPoint: .bottom
-            ).ignoresSafeArea()
+            StudioTheme.background.ignoresSafeArea()
             VStack(spacing: 0) {
                 TopBar()
                 HStack(spacing: 0) {
@@ -45,6 +41,7 @@ struct StudioRootView: View {
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.86), value: state.showQuickExport)
+        .tint(accent)
         .alert("OpenStudio Native", isPresented: Binding(
             get: { state.lastError != nil },
             set: { if !$0 { state.lastError = nil } }
@@ -63,8 +60,8 @@ struct QuickExportBanner: View {
     var body: some View {
         HStack(spacing: 12) {
             ZStack {
-                Circle().fill(LinearGradient(colors: [accent, violet], startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: "checkmark").font(.system(size: 13, weight: .black)).foregroundStyle(.white)
+                Circle().fill(accent)
+                Image(systemName: "checkmark").font(.system(size: 13, weight: .black)).foregroundStyle(.black)
             }.frame(width: 30, height: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Recording ready").font(.system(size: 13, weight: .bold))
@@ -83,9 +80,8 @@ struct QuickExportBanner: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(panel2.opacity(0.96)))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
-        .shadow(color: .black.opacity(0.42), radius: 22, y: 10)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(panel2))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(stroke, lineWidth: 1))
     }
 }
 
@@ -152,10 +148,10 @@ struct BrandBlock: View {
     @EnvironmentObject private var state: StudioState
     var body: some View {
         HStack(spacing: 9) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(LinearGradient(colors: [accent, violet], startPoint: .topLeading, endPoint: .bottomTrailing))
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(accent)
                 .frame(width: 28, height: 28)
-                .overlay(Image(systemName: "rectangle.inset.filled.and.person.filled").font(.system(size: 13, weight: .bold)).foregroundStyle(.white))
+                .overlay(Image(systemName: "rectangle.inset.filled.and.person.filled").font(.system(size: 13, weight: .bold)).foregroundStyle(.black))
             VStack(alignment: .leading, spacing: 1) {
                 Text("OpenStudio Native").font(.system(size: 13, weight: .bold))
                 Text(state.statusMessage).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
@@ -205,7 +201,7 @@ struct LeftRail: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 14).fill(panel2).overlay(RoundedRectangle(cornerRadius: 14).stroke(stroke)))
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(panel2).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(stroke)))
             }
             .padding(14)
         }
@@ -237,18 +233,18 @@ struct RailButton: View {
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(active ? .white : accent)
+                    .foregroundStyle(active ? .black : .white)
                     .frame(width: 32, height: 32)
-                    .background(Circle().fill(active ? red.opacity(0.85) : accent.opacity(0.12)))
+                    .background(Circle().fill(active ? accent : StudioTheme.accentSoft))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 12, weight: .bold)).foregroundStyle(.primary)
-                    Text(subtitle).font(.system(size: 9.5)).foregroundStyle(.secondary)
+                    Text(title).font(.system(size: 12, weight: .bold)).foregroundStyle(active ? Color.black : Color.white)
+                    Text(subtitle).font(.system(size: 9.5)).foregroundStyle(active ? Color.black.opacity(0.58) : StudioTheme.textSecondary)
                 }
                 Spacer()
             }
             .padding(8)
-            .background(RoundedRectangle(cornerRadius: 13).fill(Color.white.opacity(active ? 0.09 : 0.035)))
-            .overlay(RoundedRectangle(cornerRadius: 13).stroke(active ? red.opacity(0.5) : stroke))
+            .background(RoundedRectangle(cornerRadius: StudioTheme.controlRadius, style: .continuous).fill(active ? accent : Color.white.opacity(0.035)))
+            .overlay(RoundedRectangle(cornerRadius: StudioTheme.controlRadius, style: .continuous).stroke(active ? accent : stroke))
         }
         .buttonStyle(.plain)
     }
@@ -282,7 +278,7 @@ struct PreviewCanvas: View {
 
     var body: some View {
         ZStack {
-            RadialGradient(colors: [accent.opacity(0.15), .clear], center: .center, startRadius: 20, endRadius: 520)
+            StudioTheme.background
             if state.canEdit {
                 PlayerView(player: state.player)
                     .overlay {
@@ -296,9 +292,8 @@ struct PreviewCanvas: View {
                             .transition(.opacity)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.15), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.5), radius: 38, y: 18)
+                    .clipShape(RoundedRectangle(cornerRadius: StudioTheme.previewRadius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: StudioTheme.previewRadius, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
                     .padding(34)
             } else {
                 EmptyPreview(action: state.importMedia)
@@ -316,8 +311,8 @@ struct PreviewCanvas: View {
                     .multilineTextAlignment(.center)
                     .padding(18)
                     .frame(maxWidth: 680)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(.black.opacity(0.72)))
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.12)))
+                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.black.opacity(0.78)))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(stroke))
                     .padding(.top, 26)
             }
         }
@@ -325,9 +320,8 @@ struct PreviewCanvas: View {
             if state.isRecording && state.settings.cameraEnabled, let layer = state.makeCameraPreviewLayer() {
                 CameraPreviewView(layer: layer)
                     .frame(width: 178, height: 118)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.28), lineWidth: 1.5))
-                    .shadow(color: .black.opacity(0.45), radius: 20, y: 8)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(0.24), lineWidth: 1))
                     .padding(24)
             }
         }
@@ -377,15 +371,15 @@ struct EmptyPreview: View {
     let action: () -> Void
     var body: some View {
         VStack(spacing: 20) {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
+            RoundedRectangle(cornerRadius: 32, style: .continuous)
                 .fill(panel2)
                 .frame(width: 500, height: 340)
-                .overlay(RoundedRectangle(cornerRadius: 28).stroke(stroke))
+                .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).stroke(stroke))
                 .overlay {
                     VStack(spacing: 13) {
                         Image(systemName: "macwindow.on.rectangle")
                             .font(.system(size: 44, weight: .light))
-                            .foregroundStyle(LinearGradient(colors: [accent, violet], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .foregroundStyle(accent)
                         Text("Beautiful screen recordings, rebuilt openly")
                             .font(.system(size: 20, weight: .bold))
                         Text("Capture a display with camera, microphone, system audio, cursor events, then edit clips, zooms, masks, captions and layouts.")
@@ -426,7 +420,8 @@ struct PlaybackControls: View {
                 Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 14, weight: .bold))
                     .frame(width: 34, height: 34)
-                    .background(Circle().fill(.white.opacity(0.12)))
+                    .background(Circle().fill(accent))
+                    .foregroundStyle(.black)
             }
             .buttonStyle(.plain)
             Text(formatTime(state.currentTime)).monospacedDigit()
@@ -440,7 +435,6 @@ struct PlaybackControls: View {
         .frame(width: 570)
         .background(Capsule().fill(.black.opacity(0.6)))
         .overlay(Capsule().stroke(stroke))
-        .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
     }
 }
 
@@ -527,9 +521,9 @@ struct TimelineTracks: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(panel2)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(stroke))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(stroke))
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                     guard state.duration > 0 else { return }
@@ -600,9 +594,8 @@ struct TimelineTracks: View {
         Group {
             if let guideTime = state.snappingGuideTime {
                 Rectangle()
-                    .fill(Color.yellow.opacity(0.48))
+                    .fill(accent.opacity(0.72))
                     .frame(width: 5, height: 124)
-                    .shadow(color: .yellow, radius: 5)
                     .offset(x: xPosition(guideTime) - 2.5, y: 0)
             }
         }
@@ -612,9 +605,8 @@ struct TimelineTracks: View {
         Group {
             if let indicatorTime = state.clipReorderIndicatorTime {
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(accent.opacity(0.86))
+                    .fill(accent.opacity(0.9))
                     .frame(width: 4, height: 42)
-                    .shadow(color: accent, radius: 7)
                     .offset(x: xPosition(indicatorTime) - 2, y: -29)
             }
         }
@@ -624,7 +616,6 @@ struct TimelineTracks: View {
         Rectangle()
             .fill(.white)
             .frame(width: 2, height: 124)
-            .shadow(color: accent, radius: 6)
             .offset(x: xPosition(state.currentTime) - 1, y: 0)
     }
 
@@ -654,26 +645,37 @@ struct ClipThumbnailStrip: View {
                 Color.clear
             }
         }
-        .task(id: clip) {
+        // Thumbnails describe the source media, not the transient trim gesture.
+        // Keying the task/cache by stable media revision prevents a decode storm
+        // while the user drag-trims or reorders clips.
+        .task(id: Self.cacheKey(for: clip)) {
             images = await Self.load(clip: clip)
         }
     }
 
+    private static func cacheKey(for clip: TimelineClip) -> String {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: clip.mediaPath)
+        let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        return "\(clip.mediaPath)|\(modified)|\(size)"
+    }
+
     private static func load(clip: TimelineClip) async -> [NSImage] {
         await Task.detached(priority: .utility) {
-            let key = "\(clip.mediaPath)|\(clip.sourceStart)|\(clip.sourceEnd)" as NSString
+            let key = cacheKey(for: clip) as NSString
             if let cached = ThumbnailCache.shared.object(forKey: key) {
                 return cached as? [NSImage] ?? []
             }
             let asset = AVURLAsset(url: URL(fileURLWithPath: clip.mediaPath))
+            let duration = (try? await asset.load(.duration).seconds) ?? max(clip.sourceEnd, 0.1)
             let generator = AVAssetImageGenerator(asset: asset)
             generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 180, height: 90)
+            generator.maximumSize = CGSize(width: 240, height: 120)
             generator.requestedTimeToleranceBefore = CMTime(seconds: 0.08, preferredTimescale: 600)
             generator.requestedTimeToleranceAfter = CMTime(seconds: 0.08, preferredTimescale: 600)
             var output: [NSImage] = []
             for fraction in [0.08, 0.5, 0.92] {
-                let time = clip.sourceStart + clip.sourceDuration * fraction
+                let time = max(0, duration * fraction)
                 if let cgImage = try? generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 600), actualTime: nil) {
                     output.append(NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height)))
                 }
@@ -687,7 +689,11 @@ struct ClipThumbnailStrip: View {
 }
 
 private enum ThumbnailCache {
-    static let shared = NSCache<NSString, NSArray>()
+    static let shared: NSCache<NSString, NSArray> = {
+        let cache = NSCache<NSString, NSArray>()
+        cache.countLimit = 80
+        return cache
+    }()
 }
 
 struct ClipBlock: View {
@@ -705,13 +711,13 @@ struct ClipBlock: View {
     @State private var trimCursorPushed = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 7)
-            .fill(LinearGradient(colors: [accent.opacity(selected ? 0.9 : 0.55), violet.opacity(selected ? 0.75 : 0.4)], startPoint: .leading, endPoint: .trailing))
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(panel3)
             .frame(width: width, height: 42)
             .overlay {
                 ClipThumbnailStrip(clip: clip)
-                    .opacity(0.42)
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .opacity(0.78)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .overlay(alignment: .leading) {
                 Text(clipLabel)
@@ -721,12 +727,12 @@ struct ClipBlock: View {
                     .lineLimit(1)
                     .padding(.leading, 10)
             }
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? .white.opacity(0.75) : .white.opacity(0.12), lineWidth: selected ? 1.5 : 0.5))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(selected ? accent.opacity(0.95) : Color.white.opacity(0.16), lineWidth: selected ? 1.5 : 0.7))
             .overlay(alignment: .leading) { trimHandle(isLeft: true) }
             .overlay(alignment: .trailing) { trimHandle(isLeft: false) }
             .offset(x: reorderOffset)
             .opacity(reorderBegan ? 0.84 : 1)
-            .shadow(color: accent.opacity(reorderBegan ? 0.5 : 0), radius: reorderBegan ? 9 : 0, y: 3)
+
             .onContinuousHover(coordinateSpace: .local) { phase in
                 switch phase {
                 case .active(let location):
@@ -744,6 +750,7 @@ struct ClipBlock: View {
             }
             .contextMenu {
                 Button("Select Clip") { state.selectClip(clip.id) }
+                Button("Duplicate Clip") { state.duplicateClip(clip.id) }
                 Button("Split at Pointer") { state.splitClip(clipID: clip.id, atFraction: hoverFraction) }
                     .disabled(clip.sourceDuration <= 0.12)
                 Button("Split at Playhead") {
@@ -961,9 +968,9 @@ struct WaveformStrip: View {
                         path.addLine(to: CGPoint(x: x, y: center + amplitude))
                     }
                 }
-                .stroke(accent.opacity(0.72), lineWidth: 1)
-                .background(RoundedRectangle(cornerRadius: 7).fill(.black.opacity(0.24)))
-                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .stroke(accent.opacity(0.68), lineWidth: 1)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.black.opacity(0.32)))
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
         }
     }
@@ -977,10 +984,10 @@ struct LanePill: View {
     let label: String
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 4)
-            .fill(color.opacity(0.82))
+        RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(color.opacity(0.86))
             .frame(width: width, height: 13)
-            .overlay(Text(label).font(.system(size: 7, weight: .black)).foregroundStyle(.white))
+            .overlay(Text(label).font(.system(size: 7, weight: .black)).foregroundStyle(.black))
             .offset(x: x, y: y)
     }
 }
@@ -1005,10 +1012,10 @@ struct EditableLanePill: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 4)
-                .fill(color.opacity(0.82))
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(color.opacity(0.86))
                 .frame(width: max(5, width), height: 10)
-                .overlay(Text(label).font(.system(size: 7, weight: .black)).foregroundStyle(.white))
+                .overlay(Text(label).font(.system(size: 7, weight: .black)).foregroundStyle(.black))
                 .overlay(alignment: .leading) { edgeHandle(isLeft: true) }
                 .overlay(alignment: .trailing) { edgeHandle(isLeft: false) }
         }
@@ -1285,10 +1292,10 @@ struct CanvasInspector: View {
     var body: some View {
         InspectorBox(title: "Canvas") {
             SliderRow(title: "Padding", value: state.canvasSliderBinding(\.padding), range: 0...180)
-            SliderRow(title: "Radius", value: state.canvasSliderBinding(\.cornerRadius), range: 0...72)
+            SliderRow(title: "Radius", value: state.canvasSliderBinding(\.cornerRadius), range: 0...96)
             SliderRow(title: "Shadow", value: state.canvasSliderBinding(\.shadow), range: 0...1)
             Picker("Preset", selection: Binding(get: { state.settings.visualPreset }, set: { state.applyVisualPreset($0) })) {
-                Text("Studio dark").tag("studio-dark")
+                Text("Amulet black").tag("studio-dark")
                 Text("Clean light").tag("clean-light")
                 Text("Social bold").tag("social-bold")
                 Text("Minimal").tag("minimal")
@@ -1509,7 +1516,7 @@ struct ZoomInspector: View {
                         Toggle("Stay inside recording", isOn: $zoom.staysInRecording)
                     }
                     .padding(9)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.035)))
                 }
                 Button("Apply zooms") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
             }
@@ -1544,7 +1551,7 @@ struct CameraInspector: View {
                         SliderRow(title: "Opacity", value: $layout.opacity, range: 0.2...1)
                     }
                     .padding(9)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.035)))
                 }
                 Button("Apply camera") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
             }
@@ -1609,7 +1616,7 @@ struct MaskInspector: View {
                         SliderRow(title: "Strength", value: $mask.strength, range: 4...44)
                     }
                     .padding(9)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.035)))
                 }
                 Button("Apply masks") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
             }
@@ -1720,7 +1727,7 @@ struct CursorInspector: View {
                         SliderRow(title: "End", value: $segment.end, range: 0...max(state.duration, 0.01))
                     }
                     .padding(9)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.035)))
                 }
                 Button("Apply cursor") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
             }
@@ -1766,7 +1773,7 @@ struct TitleCardInspector: View {
                         }
                     }
                     .padding(9)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.035)))
                 }
                 Button("Apply title cards") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
             }
@@ -1824,7 +1831,7 @@ struct AnnotationInspector: View {
                         SliderRow(title: "Size", value: $annotation.size, range: 0.5...2.5)
                     }
                     .padding(9)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.035)))
                 }
                 Button("Apply annotations") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
             }
@@ -1867,7 +1874,7 @@ struct ShortcutInspector: View {
                         SliderRow(title: "End", value: $overlay.end, range: 0...max(state.duration, 0.01))
                     }
                     .padding(9)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.035)))
                 }
                 Button("Apply keyboard overlays") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
             }
@@ -1916,7 +1923,7 @@ struct CaptionInspector: View {
                         SliderRow(title: "Vertical", value: $caption.positionY, range: 0.05...0.95)
                     }
                     .padding(9)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.035)))
                 }
                 Button("Apply captions") { state.refreshComposition() }.buttonStyle(StudioButtonStyle(compact: true))
             }
@@ -1988,12 +1995,12 @@ struct AudioInspector: View {
                                     SliderRow(title: "Gain", value: $key.volume, range: 0...2)
                                 }
                                 .padding(7)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.025)))
+                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.025)))
                             }
                         }
                     }
                     .padding(9)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.035)))
                 }
             }
         }
@@ -2149,7 +2156,7 @@ struct InspectorBox<Content: View>: View {
         .font(.system(size: 12))
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(panel2.opacity(0.78)).overlay(RoundedRectangle(cornerRadius: 14).stroke(stroke)))
+        .background(RoundedRectangle(cornerRadius: StudioTheme.panelRadius, style: .continuous).fill(panel2).overlay(RoundedRectangle(cornerRadius: StudioTheme.panelRadius, style: .continuous).stroke(stroke)))
     }
 }
 
@@ -2186,7 +2193,7 @@ struct ColorField: View {
         HStack {
             Text(title).foregroundStyle(.secondary)
             Spacer()
-            TextField("#101014", text: $hex)
+            TextField("#000000", text: $hex)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 88)
                 .font(.system(size: 10, design: .monospaced))
@@ -2229,12 +2236,13 @@ struct StudioButtonStyle: ButtonStyle {
             .padding(.vertical, compact ? 5 : 8)
             .background(
                 Capsule().fill(
-                    danger ? red.opacity(configuration.isPressed ? 1 : 0.82) :
-                    prominent ? accent.opacity(configuration.isPressed ? 1 : 0.82) :
-                    Color.white.opacity(configuration.isPressed ? 0.11 : 0.06)
+                    danger ? red.opacity(configuration.isPressed ? 1 : 0.86) :
+                    prominent ? accent.opacity(configuration.isPressed ? 0.82 : 1) :
+                    Color.white.opacity(configuration.isPressed ? 0.14 : 0.075)
                 )
             )
-            .foregroundStyle(prominent || danger ? .white : .primary)
+            .overlay(Capsule().stroke(prominent || danger ? Color.clear : stroke, lineWidth: 1))
+            .foregroundStyle(prominent && !danger ? .black : .white)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
     }
 }

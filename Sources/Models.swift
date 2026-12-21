@@ -433,12 +433,12 @@ struct TitleCardSegment: Identifiable, Codable, Hashable {
     var x: Double = 0.5
     var y: Double = 0.72
     var size: Double = 1
-    var accentHex: String = "#5E7CFF"
+    var accentHex: String = "#FFFFFF"
     var dim: Double = 0.42
 
     enum CodingKeys: String, CodingKey { case id, start, end, title, subtitle, template, x, y, size, accentHex, dim }
 
-    init(id: UUID = UUID(), start: Double, end: Double, title: String, subtitle: String = "", template: TitleCardTemplate = .lowerThird, x: Double = 0.5, y: Double = 0.72, size: Double = 1, accentHex: String = "#5E7CFF", dim: Double = 0.42) {
+    init(id: UUID = UUID(), start: Double, end: Double, title: String, subtitle: String = "", template: TitleCardTemplate = .lowerThird, x: Double = 0.5, y: Double = 0.72, size: Double = 1, accentHex: String = "#FFFFFF", dim: Double = 0.42) {
         self.id = id
         self.start = start
         self.end = end
@@ -463,7 +463,7 @@ struct TitleCardSegment: Identifiable, Codable, Hashable {
         x = try container.decodeIfPresent(Double.self, forKey: .x) ?? 0.5
         y = try container.decodeIfPresent(Double.self, forKey: .y) ?? 0.72
         size = try container.decodeIfPresent(Double.self, forKey: .size) ?? 1
-        accentHex = try container.decodeIfPresent(String.self, forKey: .accentHex) ?? "#5E7CFF"
+        accentHex = try container.decodeIfPresent(String.self, forKey: .accentHex) ?? "#FFFFFF"
         dim = try container.decodeIfPresent(Double.self, forKey: .dim) ?? 0.42
     }
 
@@ -712,9 +712,9 @@ struct ScreenTextMatch: Identifiable, Codable, Hashable {
 }
 
 struct ProjectSettings: Codable, Hashable {
-    var backgroundHex: String = "#101014"
-    var backgroundGradientHex: String = "#1D2240"
-    var backgroundStyle: BackgroundRenderStyle = .gradient
+    var backgroundHex: String = "#000000"
+    var backgroundGradientHex: String = "#000000"
+    var backgroundStyle: BackgroundRenderStyle = .solid
     var backgroundImagePath: String?
     var deviceFrame: DeviceFrameStyle = .none
     var deviceFrameRotation: Double = 0
@@ -723,9 +723,9 @@ struct ProjectSettings: Codable, Hashable {
     var deviceFrameMotion: String = "none"
     var deviceFrameMotionAmount: Double = 0.45
     var deviceFrameMotionSpeed: Double = 0.35
-    var padding: Double = 72
-    var cornerRadius: Double = 28
-    var shadow: Double = 0.36
+    var padding: Double = 64
+    var cornerRadius: Double = 42
+    var shadow: Double = 0.12
     var microphoneEnabled: Bool = true
     var microphoneDeviceID: String = ""
     var cameraDeviceID: String = ""
@@ -826,9 +826,9 @@ struct ProjectSettings: Codable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        backgroundHex = try container.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#101014"
-        backgroundGradientHex = try container.decodeIfPresent(String.self, forKey: .backgroundGradientHex) ?? "#1D2240"
-        backgroundStyle = try container.decodeIfPresent(BackgroundRenderStyle.self, forKey: .backgroundStyle) ?? .gradient
+        backgroundHex = try container.decodeIfPresent(String.self, forKey: .backgroundHex) ?? "#000000"
+        backgroundGradientHex = try container.decodeIfPresent(String.self, forKey: .backgroundGradientHex) ?? "#000000"
+        backgroundStyle = try container.decodeIfPresent(BackgroundRenderStyle.self, forKey: .backgroundStyle) ?? .solid
         backgroundImagePath = try container.decodeIfPresent(String.self, forKey: .backgroundImagePath)
         deviceFrame = try container.decodeIfPresent(DeviceFrameStyle.self, forKey: .deviceFrame) ?? .none
         deviceFrameRotation = try container.decodeIfPresent(Double.self, forKey: .deviceFrameRotation) ?? 0
@@ -837,9 +837,9 @@ struct ProjectSettings: Codable, Hashable {
         deviceFrameMotion = try container.decodeIfPresent(String.self, forKey: .deviceFrameMotion) ?? "none"
         deviceFrameMotionAmount = try container.decodeIfPresent(Double.self, forKey: .deviceFrameMotionAmount) ?? 0.45
         deviceFrameMotionSpeed = try container.decodeIfPresent(Double.self, forKey: .deviceFrameMotionSpeed) ?? 0.35
-        padding = try container.decodeIfPresent(Double.self, forKey: .padding) ?? 72
-        cornerRadius = try container.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 28
-        shadow = try container.decodeIfPresent(Double.self, forKey: .shadow) ?? 0.36
+        padding = try container.decodeIfPresent(Double.self, forKey: .padding) ?? 64
+        cornerRadius = try container.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 42
+        shadow = try container.decodeIfPresent(Double.self, forKey: .shadow) ?? 0.12
         microphoneEnabled = try container.decodeIfPresent(Bool.self, forKey: .microphoneEnabled) ?? true
         microphoneDeviceID = try container.decodeIfPresent(String.self, forKey: .microphoneDeviceID) ?? ""
         cameraDeviceID = try container.decodeIfPresent(String.self, forKey: .cameraDeviceID) ?? ""
@@ -1116,19 +1116,24 @@ extension ProjectSettings {
             clipTransitionStyle = "blur"
             clipTransitionDuration = 0.4
         default:
+            // Studio dark is the Amulet look: a genuinely black canvas rather
+            // than the blue-purple gradient normally associated with editors.
+            // Keeping the established identifier preserves existing projects.
             visualPreset = "studio-dark"
-            backgroundHex = "#101014"
-            backgroundGradientHex = "#1D2240"
-            backgroundStyle = .aurora
+            backgroundHex = "#000000"
+            backgroundGradientHex = "#000000"
+            backgroundStyle = .solid
             deviceFrame = .none
-            padding = 72
-            cornerRadius = 28
-            shadow = 0.36
+            padding = 64
+            cornerRadius = 42
+            shadow = 0.12
+            cursorScale = 1.35
+            clickEffectColorHex = "#FFFFFF"
         }
     }
 }
 
-struct ProjectDocument: Codable {
+struct ProjectDocument: Codable, Hashable {
     var version: Int = 2
     var mediaPath: String?
     var trimStart: Double?

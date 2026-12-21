@@ -138,6 +138,9 @@ final class StudioState: ObservableObject {
     private let voiceoverRecorder = VoiceoverRecorder()
     private var timeObserver: Any?
     private var compositionGeneration = 0
+    private var compositionTask: Task<Void, Never>?
+    private var compositionRefreshInFlight = false
+    private var lastCompositionCacheKey: CompositionCacheKey?
     private var scheduledCompositionRefresh: Task<Void, Never>?
     private var waveformMediaPath: String?
     private var suppressesDirtyTracking = false
@@ -251,6 +254,12 @@ final class StudioState: ObservableObject {
             splitClipAtPlayhead()
             return true
         }
+        // Key code 2 is D. CapCut-style duplication is intentionally editor-only
+        // and remains text-field-safe through the responder check above.
+        if event.keyCode == 2, modifiers == [.command], let selectedClipID {
+            duplicateClip(selectedClipID)
+            return true
+        }
         return false
     }
 
@@ -286,6 +295,11 @@ final class StudioState: ObservableObject {
     }
     var trimEnd: Double {
         clips.first?.sourceEnd ?? duration
+    }
+
+    private struct CompositionCacheKey: Hashable {
+        var document: ProjectDocument
+        var mediaRevision: String
     }
 
     func currentDocument() -> ProjectDocument {
@@ -655,6 +669,9 @@ final class StudioState: ObservableObject {
 
     func refreshComposition(preserveTime: Bool = true) {
         guard !clips.isEmpty else {
+            compositionTask?.cancel()
+            compositionRefreshInFlight = false
+            lastCompositionCacheKey = nil
             player.replaceCurrentItem(with: nil)
             duration = 0
             return
@@ -666,13 +683,32 @@ final class StudioState: ObservableObject {
         // still shows the playing state.
         let wasPlaying = isPlaying
         analyzeWaveformIfNeeded()
-        compositionGeneration += 1
-        let generation = compositionGeneration
         let rememberedTime = preserveTime ? currentTime : 0
         let document = currentDocument()
-        Task {
+        let cacheKey = CompositionCacheKey(document: document, mediaRevision: compositionMediaRevision(for: document))
+        // Rebuilding an AV composition is by far the most expensive editor
+        // operation. Inspector Apply buttons and asynchronous analysis callbacks
+        // can ask for a refresh without any effective project/media change; in
+        // that case the existing player item is already the correct render model.
+        if player.currentItem != nil, cacheKey == lastCompositionCacheKey {
+            // A revert can race with a build for the now-unwanted revision. Cancel
+            // that stale build; the player already contains the requested document.
+            if compositionRefreshInFlight {
+                compositionGeneration += 1
+                compositionTask?.cancel()
+                compositionRefreshInFlight = false
+            }
+            return
+        }
+        compositionGeneration += 1
+        let generation = compositionGeneration
+        compositionTask?.cancel()
+        compositionRefreshInFlight = true
+        compositionTask = Task {
             do {
+                try Task.checkCancellation()
                 let composition = try await CompositionEngine.compose(document: document)
+                try Task.checkCancellation()
                 let targetSeconds = min(rememberedTime, max(0, composition.duration - 0.05))
                 // Render the target frame from the *new* composition before the
                 // player swap. Until this background decode finishes the old item
@@ -688,6 +724,7 @@ final class StudioState: ObservableObject {
                 }.value
                 await MainActor.run {
                     guard generation == compositionGeneration else { return }
+                    compositionRefreshInFlight = false
                     let item = AVPlayerItem(asset: composition.asset)
                     item.videoComposition = composition.videoComposition
                     item.audioMix = composition.audioMix
@@ -699,6 +736,7 @@ final class StudioState: ObservableObject {
                         // as healing or reordering clips.
                         item.seek(to: CMTime(seconds: targetTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
                     }
+                    lastCompositionCacheKey = cacheKey
                     compositionFreezeFrame = freezeFrameImage
                     player.replaceCurrentItem(with: item)
                     duration = composition.duration
@@ -713,10 +751,31 @@ final class StudioState: ObservableObject {
                     }
                     clearCompositionFreezeFrameWhenReady(item, generation: generation)
                 }
+            } catch is CancellationError {
+                // A newer edit superseded this build. Cancellation is expected
+                // during rapid timeline manipulation and must not surface as an error.
             } catch {
-                await MainActor.run { lastError = error.localizedDescription }
+                await MainActor.run {
+                    if generation == compositionGeneration {
+                        compositionRefreshInFlight = false
+                    }
+                    lastError = error.localizedDescription
+                }
             }
         }
+    }
+
+    private func compositionMediaRevision(for document: ProjectDocument) -> String {
+        var paths = Set(document.clips.map(\.mediaPath) + document.audioSegments.map(\.mediaPath))
+        for optionalPath in [document.settings.backgroundImagePath, document.settings.colorLUTPath, document.settings.cursorCustomImagePath, document.settings.clickSoundCustomPath] {
+            if let optionalPath, !optionalPath.isEmpty { paths.insert(optionalPath) }
+        }
+        return paths.sorted().map { path in
+            let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+            let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+            return "\(path)#\(modified)#\(size)"
+        }.joined(separator: "|")
     }
 
     private func clearCompositionFreezeFrameWhenReady(_ item: AVPlayerItem, generation: Int) {
@@ -1482,10 +1541,90 @@ final class StudioState: ObservableObject {
         right.id = UUID()
         left.sourceEnd = splitSource
         right.sourceStart = splitSource
+        // The outgoing transition belongs to the original end of the media, not
+        // to the newly created internal cut. Keep it on the right-hand remainder.
+        left.overlapAfter = 0
+        left.transitionAfter = nil
+        left.transitionDurationAfter = nil
         clips.replaceSubrange(index...index, with: [left, right])
         selectedClipID = right.id
         statusMessage = "Clip split at \(formatTime(playbackTime))"
         refreshComposition()
+    }
+
+    func duplicateClip(_ id: UUID) {
+        guard let index = clips.firstIndex(where: { $0.id == id }) else { return }
+        checkpoint()
+        let oldClips = clips
+        let oldDuration = TimelineMapper.duration(for: oldClips)
+        let insertionTime = TimelineMapper.ranges(for: oldClips)[index].end
+        var duplicate = clips[index]
+        duplicate.id = UUID()
+        // Boundary transition data belongs to the outgoing edge of the copied
+        // media. Move it to the duplicate so the copy does not unexpectedly
+        // crossfade into itself, while the duplicate preserves the original
+        // transition into the following scene.
+        clips[index].overlapAfter = 0
+        clips[index].transitionAfter = nil
+        clips[index].transitionDurationAfter = nil
+        clips.insert(duplicate, at: index + 1)
+        let delta = TimelineMapper.duration(for: clips) - oldDuration
+        shiftPlaybackTimedElements(after: insertionTime, by: delta)
+        selectedClipID = duplicate.id
+        statusMessage = "Clip duplicated"
+        refreshComposition()
+    }
+
+    private func shiftPlaybackTimedElements(after time: Double, by delta: Double) {
+        guard delta.isFinite, abs(delta) > 0.001 else { return }
+        func shiftedRange(_ start: Double, _ end: Double) -> (start: Double, end: Double) {
+            let shiftedStart = start >= time ? max(0, start + delta) : start
+            let shiftedEnd = end > time ? max(shiftedStart, end + delta) : end
+            return (shiftedStart, max(shiftedStart, shiftedEnd))
+        }
+        for index in zooms.indices {
+            let mapped = shiftedRange(zooms[index].start, zooms[index].end)
+            zooms[index].start = mapped.start
+            zooms[index].end = mapped.end
+        }
+        for index in cameraLayouts.indices {
+            let mapped = shiftedRange(cameraLayouts[index].start, cameraLayouts[index].end)
+            cameraLayouts[index].start = mapped.start
+            cameraLayouts[index].end = mapped.end
+        }
+        for index in masks.indices {
+            let mapped = shiftedRange(masks[index].start, masks[index].end)
+            masks[index].start = mapped.start
+            masks[index].end = mapped.end
+        }
+        for index in captions.indices {
+            let mapped = shiftedRange(captions[index].start, captions[index].end)
+            captions[index].start = mapped.start
+            captions[index].end = mapped.end
+        }
+        for index in titleCards.indices {
+            let mapped = shiftedRange(titleCards[index].start, titleCards[index].end)
+            titleCards[index].start = mapped.start
+            titleCards[index].end = mapped.end
+        }
+        for index in annotations.indices {
+            let mapped = shiftedRange(annotations[index].start, annotations[index].end)
+            annotations[index].start = mapped.start
+            annotations[index].end = mapped.end
+        }
+        for index in shortcuts.indices {
+            let mapped = shiftedRange(shortcuts[index].start, shortcuts[index].end)
+            shortcuts[index].start = mapped.start
+            shortcuts[index].end = mapped.end
+        }
+        for index in cursorSegments.indices {
+            let mapped = shiftedRange(cursorSegments[index].start, cursorSegments[index].end)
+            cursorSegments[index].start = mapped.start
+            cursorSegments[index].end = mapped.end
+        }
+        for index in audioSegments.indices where audioSegments[index].insertAt >= time {
+            audioSegments[index].insertAt = max(0, audioSegments[index].insertAt + delta)
+        }
     }
 
     func deleteClip(_ id: UUID) {
@@ -1523,6 +1662,11 @@ final class StudioState: ObservableObject {
         var merged = first
         merged.id = UUID()
         merged.sourceEnd = second.sourceEnd
+        // Healing removes the internal boundary. Any overlap/custom transition
+        // after the second clip is still the outgoing edge of the healed clip.
+        merged.overlapAfter = second.overlapAfter
+        merged.transitionAfter = second.transitionAfter
+        merged.transitionDurationAfter = second.transitionDurationAfter
         clips.replaceSubrange(index...(index + 1), with: [merged])
         self.selectedClipID = merged.id
         statusMessage = "Cut healed"

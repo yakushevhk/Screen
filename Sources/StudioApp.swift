@@ -37,6 +37,13 @@ struct OpenStudioNativeApp: App {
             CommandMenu("Timeline") {
                 Button("Play/Pause", action: state.togglePlayback).keyboardShortcut(.space, modifiers: []).disabled(!state.canEdit)
                 Button("Split at Playhead", action: state.splitClipAtPlayhead).keyboardShortcut("b", modifiers: [.command]).disabled(!state.canEdit)
+                Button("Duplicate Selected Clip") {
+                    if let selectedClipID = state.selectedClipID {
+                        state.duplicateClip(selectedClipID)
+                    }
+                }
+                .keyboardShortcut("d", modifiers: [.command])
+                .disabled(!state.canEdit || state.selectedClipID == nil)
                 Button("Add Zoom at Playhead", action: state.addZoom).disabled(!state.canEdit)
                 Divider()
                 Button("Move Selected Clip Left") { state.moveSelectedClip(by: -1) }

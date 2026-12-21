@@ -888,7 +888,7 @@ enum MCPServer {
                     x: numberValue(arguments["x"]) ?? 0.5,
                     y: numberValue(arguments["y"]) ?? 0.72,
                     size: numberValue(arguments["size"]) ?? 1,
-                    accentHex: arguments["accentHex"] as? String ?? "#5E7CFF",
+                    accentHex: arguments["accentHex"] as? String ?? "#FFFFFF",
                     dim: numberValue(arguments["dim"]) ?? 0.42
                 )
                 if card.end <= card.start { card.end = card.start + 0.5 }

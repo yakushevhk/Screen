@@ -233,7 +233,16 @@ class UIProbe:
         self.ensure_local_x_visible(rail_x)
         x, y = self.point(rail_x, min(self.height - 80, 700))
         output = self.helper_cmd("scroll", x, y, amount)
-        self.log.append({"action": "scroll", "amount": amount, "output": output})
+        self.log.append({"action": "scroll", "area": "rail", "amount": amount, "output": output})
+        time.sleep(0.25)
+
+    def scroll_inspector(self, amount):
+        self.geometry()
+        inspector_x = self.width - (150 if self.width >= 1240 else 130)
+        self.ensure_local_x_visible(inspector_x)
+        x, y = self.point(inspector_x, min(self.height - 150, 500))
+        output = self.helper_cmd("scroll", x, y, amount)
+        self.log.append({"action": "scroll", "area": "inspector", "amount": amount, "output": output})
         time.sleep(0.25)
 
     def axfind(self, query):
@@ -595,6 +604,15 @@ class UIProbe:
         self.assert_change("clipCount", undone, lambda: self.key(6, "command", "shift", label="command-shift-z redo"), "command-shift-z redo")
 
         self.screenshot("probe-after-clicks.png")
+
+        # Capture the lower inspector as documentation evidence too: export,
+        # audio and sharing controls are otherwise below the fold even in a
+        # large editor window.
+        for _ in range(18):
+            self.scroll_inspector(-8)
+        self.screenshot("probe-inspector-bottom.png")
+        for _ in range(18):
+            self.scroll_inspector(8)
 
         # End-to-end export through the real toolbar and save panel. The panel
         # already defaults beside the fixture package; Enter accepts that output.

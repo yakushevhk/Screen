@@ -314,7 +314,9 @@ final class StudioState: ObservableObject {
         if event.window?.firstResponder is NSTextView || event.window?.firstResponder is NSTextField {
             return false
         }
-        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        // Arrow keys can also carry numericPad/function bits on real keyboards;
+        // compare only the semantic modifiers users intentionally hold.
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         if event.keyCode == 49, modifiers.isEmpty {
             togglePlayback()
             return true
@@ -365,7 +367,7 @@ final class StudioState: ObservableObject {
 
     private func handleRecordingHotkey(_ event: NSEvent) -> Bool {
         guard isRecording else { return false }
-        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         if event.keyCode == 49, modifiers == [.option] {
             toggleRecordingPause()
             return true
@@ -789,7 +791,7 @@ final class StudioState: ObservableObject {
         analyzeWaveformIfNeeded()
         let rememberedTime = preserveTime ? currentTime : 0
         let document = currentDocument()
-        let cacheKey = CompositionCacheKey(document: document, mediaRevision: compositionMediaRevision(for: document))
+        let cacheKey = CompositionCacheKey(document: compositionCacheDocument(for: document), mediaRevision: compositionMediaRevision(for: document))
         // Rebuilding an AV composition is by far the most expensive editor
         // operation. Inspector Apply buttons and asynchronous analysis callbacks
         // can ask for a refresh without any effective project/media change; in
@@ -867,6 +869,65 @@ final class StudioState: ObservableObject {
                 }
             }
         }
+    }
+
+
+    private func compositionCacheDocument(for document: ProjectDocument) -> ProjectDocument {
+        var normalized = document
+        // The preview cache key must describe only data that can alter the
+        // rendered composition. Recording HUD/device choices, teleprompter
+        // text, analysis thresholds and delivery-only encoder flags otherwise
+        // invalidated the player on every inspector keystroke even though their
+        // output pixels and audio graph were unchanged.
+        normalized.transcript = []
+        var settings = normalized.settings
+        settings.microphoneDeviceID = ""
+        settings.cameraDeviceID = ""
+        settings.cameraEnabled = false
+        settings.recordingMode = .display
+        settings.recordingDisplayID = 0
+        settings.recordingWindowID = 0
+        settings.recordingAreaX = 0
+        settings.recordingAreaY = 0
+        settings.recordingAreaWidth = 1
+        settings.recordingAreaHeight = 1
+        settings.speakerNotes = ""
+        settings.speakerNotesShown = true
+        settings.recordingControlsShown = true
+        settings.recordingAreaCoverShown = true
+        settings.recordingCountdownSeconds = 0
+        settings.recordingFrameRate = 0
+        settings.recordingResolutionScale = 0
+        settings.recordingCodec = ""
+        settings.recordingQuality = 0
+        settings.recordingDurationLimit = 0
+        settings.pushToTalkEnabled = false
+        settings.pushToTalkKeyCode = 0
+        settings.semanticUIElementCaptureEnabled = false
+        settings.autoZoomSensitivity = 0
+        settings.autoZoomPreferredScale = 0
+        settings.hideDesktopContent = false
+        settings.hideAppWhileRecording = false
+        settings.enhanceAudio = false
+        settings.audioLoudnessNormalizationEnabled = false
+        settings.audioLoudnessTargetLUFS = 0
+        settings.audioNoiseReductionStrength = 0
+        settings.pauseTighteningThresholdDB = 0
+        settings.pauseTighteningMinimumDuration = 0
+        settings.pauseTighteningPadding = 0
+        settings.exportCodec = ""
+        settings.exportEncoder = ""
+        settings.exportQuality = ""
+        settings.exportBitrateMbps = 0
+        settings.exportAudioBitrateKbps = 0
+        settings.exportKeyframeSeconds = 0
+        settings.exportHardwareAcceleration = false
+        settings.exportGIFLoop = false
+        settings.exportChaptersEnabled = false
+        settings.exportPreset = ""
+        settings.visualPreset = ""
+        normalized.settings = settings
+        return normalized
     }
 
     private func compositionMediaRevision(for document: ProjectDocument) -> String {

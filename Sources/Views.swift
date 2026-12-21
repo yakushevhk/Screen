@@ -255,8 +255,8 @@ struct LeftRail: View {
                 RailButton(icon: "waveform.badge.mic", title: "Transcribe", subtitle: "Speech captions", active: state.isTranscribing, compact: compact, action: state.transcribe).disabled(!state.canEdit || state.isTranscribing)
 
             }
+            .frame(width: compact ? 50 : 170, alignment: .leading)
             .padding(14)
-            .frame(width: compact ? 78 : 198)
         }
         .frame(width: compact ? 78 : 198)
         .background(panel.opacity(0.72))
@@ -374,6 +374,10 @@ struct PreviewCanvas: View {
                                     .scaledToFit()
                             }
                             .transition(.opacity)
+                            // The freeze frame is passive visual coverage while a
+                            // composition rebuilds; it must never intercept the
+                            // transport controls layered above the player.
+                            .allowsHitTesting(false)
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: StudioTheme.previewRadius, style: .continuous))
@@ -1257,11 +1261,12 @@ struct InspectorView: View {
                     AudioInspector()
                     ExportInspector()
                 }
-                .padding(compact ? 10 : 14)
                 // A vertical ScrollView otherwise lets flexible controls such
-                // as sliders choose an oversized ideal width; the right-hand
-                // numeric values then render outside the fixed inspector.
-                .frame(width: compact ? 264 : 304)
+                // as sliders choose an oversized ideal width; constrain the
+                // content column itself so controls cannot overflow both edges
+                // of the fixed inspector.
+                .frame(width: compact ? 244 : 276, alignment: .leading)
+                .padding(compact ? 10 : 14)
             }
             .onChange(of: state.inspectorScrollRequestID) {
                 guard let anchor = state.inspectorScrollAnchor else { return }

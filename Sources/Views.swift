@@ -147,7 +147,7 @@ struct TopBar: View {
                     }
                 }
                 .pickerStyle(.menu)
-                .frame(width: compact ? 92 : 104)
+                .frame(width: compact ? 118 : 136)
             }
             Button(action: state.importMedia) { Label("Import", systemImage: "square.and.arrow.down") }
                 .buttonStyle(StudioButtonStyle())

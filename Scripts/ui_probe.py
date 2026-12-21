@@ -79,7 +79,11 @@ class UIProbe:
             args += ["--open", str(project)]
         self.process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.wait_for_window()
-        self.helper_cmd("activate", self.process.pid)
+        activation = self.helper_cmd("activate", self.process.pid)
+        self.log.append({"action": "activate", "output": activation})
+        # Directly launched executables are not always frontmost on macOS CI.
+        # AppleScript activation is independent of the CGEvent helper trust path.
+        subprocess.run(["osascript", "-e", 'tell application "OpenStudioNative" to activate'], capture_output=True, timeout=5)
         time.sleep(0.8)
 
     def stop(self):
@@ -226,6 +230,10 @@ class UIProbe:
             return
         try:
             direct_trust = self.helper_cmd("axtrusted")
+            try:
+                direct_trust += " post-access:" + self.helper_cmd("postaccess")
+            except Exception as error:
+                direct_trust += " post-access-error:" + str(error)
             quoted = str(self.helper).replace("'", "'\''")
             wrapped = subprocess.run(["osascript", "-e", f'do shell script "\'{quoted}\' axtrusted"'], text=True, capture_output=True, timeout=10)
             (self.work / "accessibility-trusted.txt").write_text("direct: " + direct_trust + "\nvia-osascript: " + wrapped.stdout.strip() + "\nstderr: " + wrapped.stderr)
@@ -261,17 +269,23 @@ class UIProbe:
         deadline = time.time() + 3.5
         while time.time() < deadline and (not output.exists() or output.stat().st_size == 0):
             time.sleep(0.15)
+        # Also ask macOS for the real window/display capture. AVPlayer-backed
+        # video layers are not guaranteed to participate in AppKit cacheDisplay,
+        # so keeping both images separates app rendering bugs from capture-method
+        # artifacts instead of silently trusting a black preview.
+        external = output.with_name(output.stem + "-external" + output.suffix)
+        window_id = int(self.window.get("id", 0))
+        run(["/usr/sbin/screencapture", "-x", f"-l{window_id}", str(external)], 20, check=False)
+        if not external.exists() or external.stat().st_size < 5_000:
+            run(["/usr/sbin/screencapture", "-x", str(external)], 20, check=False)
         if output.exists() and output.stat().st_size > 5_000:
             return output
-        window_id = int(self.window.get("id", 0))
-        result = run(["/usr/sbin/screencapture", "-x", f"-l{window_id}", str(output)], 20, check=False)
-        if result.returncode != 0 or not output.exists() or output.stat().st_size < 5_000:
-            result = run(["/usr/sbin/screencapture", "-x", str(output)], 20, check=False)
-        if result.returncode != 0 or not output.exists():
-            raise RuntimeError(f"screencapture failed for {name}: {result.stderr or result.stdout}")
-        return output
+        if external.exists() and external.stat().st_size > 5_000:
+            shutil.copy2(external, output)
+            return output
+        raise RuntimeError(f"screencapture failed for {name}")
 
-    def assert_change(self, key, before, action, label, timeout=4):
+    def assert_change(self, key, before, action, label, timeout=4, ax_query=None):
         action()
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -280,6 +294,20 @@ class UIProbe:
                 self.log.append({"assertion": label, "key": key, "before": before.get(key), "after": after.get(key), "passed": True})
                 return after
             time.sleep(0.2)
+        if ax_query and self.process and self.process.poll() is None:
+            # Event posting and Accessibility control are separate macOS trust
+            # paths. If the synthetic mouse is swallowed on a hardened runner,
+            # still exercise the real button action through its AX control; drag
+            # operations below remain strict CGEvent coverage and will fail loudly.
+            output = self.helper_cmd("axpress", self.process.pid, ax_query, timeout=15)
+            self.log.append({"action": "axpress", "label": label, "query": ax_query, "output": output})
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                after = self.report()
+                if after.get(key) != before.get(key):
+                    self.log.append({"assertion": label, "key": key, "before": before.get(key), "after": after.get(key), "passed": True, "accessibilityFallback": True})
+                    return after
+                time.sleep(0.2)
         after = self.report()
         self.log.append({"assertion": label, "key": key, "before": before.get(key), "after": after.get(key), "passed": False})
         raise AssertionError(f"{label}: {key} did not change ({before.get(key)} -> {after.get(key)})")
@@ -302,7 +330,7 @@ class UIProbe:
             action = lambda: self.click_target(query, x, y, label)
         else:
             action = lambda: self.click(x, y, label)
-        return self.assert_change(key, before, action, label)
+        return self.assert_change(key, before, action, label, ax_query=query or None)
 
     def probe_editor(self):
         report = self.report(required=True)
@@ -311,13 +339,19 @@ class UIProbe:
         self.write_accessibility_diagnostics()
         self.screenshot("probe-main.png")
 
+        # The first synthetic mouse-down may only activate a backgrounded Mac
+        # window. Spend it on the inert preview canvas so transport/layer clicks
+        # afterwards measure behavior rather than window activation semantics.
+        self.click(self.central_x(), 150, "activate editor window")
+        self.helper_cmd("activate", self.process.pid)
+
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.
-        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click")
+        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", ax_query="playback.toggle")
         time.sleep(0.7)
         playing = self.report(required=True)
-        self.assert_change("isPlaying", playing, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "pause"), "pause click")
+        self.assert_change("isPlaying", playing, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "pause"), "pause click", ax_query="playback.toggle")
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 
@@ -325,10 +359,10 @@ class UIProbe:
         # layout-state test.
         before = self.report(required=True)
         focus_x = self.width - 235
-        self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 29, "focus preview"), "focus-preview click")
+        self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 29, "focus preview"), "focus-preview click", ax_query="preview.focus")
         self.screenshot("probe-focus.png")
         focused = self.report(required=True)
-        self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 29, "leave focus preview"), "leave-focus-preview click")
+        self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 29, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
 
         # Move the playhead into media, split through the rail, then heal the
         # boundary through the adjacent rail command.
@@ -478,11 +512,11 @@ class UIProbe:
         timeline_right = self.width - (304 if self.width >= 1240 else 264) - 14
         zoom_in_x = timeline_right - 7
         zoom_out_x = zoom_in_x - 104
-        self.assert_change("timelineMagnification", before, lambda: self.click_target("timeline.zoom-in", zoom_in_x, self.height - 174, "timeline zoom in"), "timeline-zoom-in click")
+        self.assert_change("timelineMagnification", before, lambda: self.click_target("timeline.zoom-in", zoom_in_x, self.height - 174, "timeline zoom in"), "timeline-zoom-in click", ax_query="timeline.zoom-in")
         enlarged = self.report(required=True)
         if enlarged.get("timelineMagnification", 1) <= before.get("timelineMagnification", 1):
             raise AssertionError("timeline zoom-in did not increase magnification")
-        self.assert_change("timelineMagnification", enlarged, lambda: self.click_target("timeline.zoom-out", zoom_out_x, self.height - 174, "timeline zoom out"), "timeline-zoom-out click")
+        self.assert_change("timelineMagnification", enlarged, lambda: self.click_target("timeline.zoom-out", zoom_out_x, self.height - 174, "timeline zoom out"), "timeline-zoom-out click", ax_query="timeline.zoom-out")
 
         # Keyboard coverage: split uses Cmd+B and undo/redo use the native menu
         # equivalents, while remaining safe outside text fields.

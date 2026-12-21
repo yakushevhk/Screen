@@ -228,6 +228,8 @@ case "scroll":
     scroll(x: x, y: y, delta: delta)
 case "axtrusted":
     print(AXIsProcessTrusted())
+case "postaccess":
+    print(CGPreflightPostEventAccess())
 case "axdump":
     guard arguments.count >= 3, let pid = pid_t(arguments[2]) else { fail("axdump requires pid") }
     axFind(pid: pid, query: nil)

@@ -8,6 +8,7 @@ report, and captures the resulting windows for visual/adaptive review.
 """
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -62,9 +63,34 @@ class UIProbe:
         self.width = 1440
         self.height = 900
         run(["swiftc", "-O", str(HELPER_SOURCE), "-o", str(self.helper)], 60)
+        self.configure_event_permission_route()
 
     def helper_cmd(self, *args, timeout=10):
+        if getattr(self, "events_via_osascript", False) and args and args[0] in {"click", "double-click", "drag", "scroll", "key"}:
+            return self.helper_cmd_via_osascript(*args, timeout=timeout)
         return run([str(self.helper), *map(str, args)], timeout).stdout.strip()
+
+    def helper_cmd_via_osascript(self, *args, timeout=10):
+        shell_command = shlex.join([str(self.helper), *map(str, args)])
+        escaped = shell_command.replace("\\", "\\\\").replace('"', '\\"')
+        result = run(["osascript", "-e", f'do shell script "{escaped}"'], timeout + 5)
+        return result.stdout.strip()
+
+    def configure_event_permission_route(self):
+        # Accessibility and event-posting consent are separate TCC services on
+        # modern macOS. GitHub's runner usually trusts osascript/System Events;
+        # when the raw helper is not trusted for posting, routing the same helper
+        # through osascript preserves real CG events instead of weakening the test.
+        try:
+            direct = run([str(self.helper), "postaccess"], 10, check=False).stdout.strip()
+        except Exception:
+            direct = "error"
+        try:
+            wrapped = self.helper_cmd_via_osascript("postaccess", timeout=10)
+        except Exception:
+            wrapped = "error"
+        self.events_via_osascript = direct != "true" and wrapped == "true"
+        self.log.append({"action": "event-permission-probe", "direct": direct, "viaOsascript": wrapped, "useOsascript": self.events_via_osascript})
 
     def launch(self, project=None, width=1440, height=900, empty=False):
         self.stop()
@@ -185,12 +211,16 @@ class UIProbe:
             self.log.append({"action": "axfind", "query": query, "error": str(error)})
             return []
 
-    def choose_ax_element(self, matches):
+    def choose_ax_element(self, matches, query=None):
         candidates = [m for m in matches if m.get("width", 0) > 3 and m.get("height", 0) > 3 and m.get("enabled", True)]
         if not candidates:
             return None
-        buttons = [m for m in candidates if m.get("AXRole") == "AXButton"]
-        candidates = buttons or candidates
+        if query:
+            exact = [m for m in candidates if any(str(m.get(key, "")).lower() == query.lower() for key in ["AXIdentifier", "AXDescription", "AXTitle", "AXValue"])]
+            if exact:
+                candidates = exact
+        controls = [m for m in candidates if m.get("AXRole") in {"AXButton", "AXRadioButton", "AXPopUpButton", "AXCheckBox", "AXSlider"}]
+        candidates = controls or candidates
         return min(candidates, key=lambda m: m.get("width", 9999) * m.get("height", 9999))
 
     def click_target(self, query, fallback_x, fallback_y, label):
@@ -207,7 +237,7 @@ class UIProbe:
         }.get(query, [])
         element = None
         for candidate_query in dict.fromkeys(queries):
-            element = self.choose_ax_element(self.axfind(candidate_query))
+            element = self.choose_ax_element(self.axfind(candidate_query), candidate_query)
             if element:
                 break
         if element:
@@ -359,10 +389,10 @@ class UIProbe:
         # layout-state test.
         before = self.report(required=True)
         focus_x = self.width - 235
-        self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 29, "focus preview"), "focus-preview click", ax_query="preview.focus")
+        self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 61, "focus preview"), "focus-preview click", ax_query="preview.focus")
         self.screenshot("probe-focus.png")
         focused = self.report(required=True)
-        self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 29, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
+        self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
 
         # Move the playhead into media, split through the rail, then heal the
         # boundary through the adjacent rail command.
@@ -501,10 +531,10 @@ class UIProbe:
         # window/area/display modes and require the model value to follow each
         # click. Window mode remains safe because no recording starts.
         inspector_left = self.width - (304 if self.width >= 1240 else 264)
-        mode_y = 151
-        self.assert_change("recordingMode", self.report(required=True), lambda: self.click(inspector_left + 158, mode_y, "inspector window mode"), "inspector-window-mode click")
-        self.assert_change("recordingMode", self.report(required=True), lambda: self.click(inspector_left + 229, mode_y, "inspector area mode"), "inspector-area-mode click")
-        self.assert_change("recordingMode", self.report(required=True), lambda: self.click(inspector_left + 74, mode_y, "inspector display mode"), "inspector-display-mode click")
+        mode_y = 183
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("window", inspector_left + 158, mode_y, "inspector window mode"), "inspector-window-mode click", ax_query="window")
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("area", inspector_left + 229, mode_y, "inspector area mode"), "inspector-area-mode click", ax_query="area")
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("display", inspector_left + 74, mode_y, "inspector display mode"), "inspector-display-mode click", ax_query="display")
 
         # Timeline magnification controls are compact icon buttons; use both and
         # require the model value to move in the correct direction.
@@ -532,7 +562,7 @@ class UIProbe:
         # End-to-end export through the real toolbar and save panel. The panel
         # already defaults beside the fixture package; Enter accepts that output.
         export_x = self.width - 60
-        self.click_target("top.export", export_x, 29, "toolbar export")
+        self.click_target("top.export", export_x, 61, "toolbar export")
         time.sleep(1.0)
         self.key(36, label="accept export save panel")
         deadline = time.time() + 75
@@ -556,31 +586,34 @@ class UIProbe:
 
     def rail_positions(self):
         compact = self.width < 1120
-        entries = []
         if not compact:
-            entries.append(("section", "create"))
-        entries += [("button", name) for name in ["screen", "import", "add", "save", "open"]]
-        if not compact:
-            entries.append(("section", "edit"))
-        entries += [("button", name) for name in ["split", "heal", "zoom", "auto"]]
-        if not compact:
-            entries.append(("section", "layers"))
-        entries += [("button", name) for name in ["camera", "mask", "cursor", "caption", "keys", "title", "callout", "arrow", "spotlight", "transcribe"]]
+            # Measured SwiftUI layout in content-scroll coordinates. Save wraps
+            # its two-line subtitle slightly taller on macOS, which shifts every
+            # following row; using the measured positions keeps the coordinate
+            # fallback honest even when Accessibility geometry is unavailable.
+            positions = {
+                "screen": 68, "import": 130, "add": 192, "save": 258.5, "open": 325,
+                "split": 418, "heal": 480, "zoom": 542, "auto": 604,
+                "camera": 697, "mask": 759, "cursor": 821, "caption": 883,
+                "keys": 945, "title": 1007, "callout": 1069, "arrow": 1131,
+                "spotlight": 1193, "transcribe": 1255,
+            }
+            return positions, 1292
+
+        entries = [("button", name) for name in ["screen", "import", "add", "save", "open", "split", "heal", "zoom", "auto", "camera", "mask", "cursor", "caption", "keys", "title", "callout", "arrow", "spotlight", "transcribe"]]
         y = 14.0
         positions = {}
-        button_height = 44.0 if compact else 48.0
-        for kind, name in entries:
-            height = 16.0 if kind == "section" else button_height
-            positions[name] = y + height / 2
-            y += height + 14
-        total = y + 0  # final spacing doubles as bottom padding in the SwiftUI VStack
-        return positions, total
+        for _, name in entries:
+            positions[name] = y + 22
+            y += 58
+        return positions, y
 
     def rail_y(self, name, end=False):
         positions, total = self.rail_positions()
-        viewport = max(1, self.height - 58)
+        rail_top = 91
+        viewport = max(1, self.height - rail_top)
         offset = max(0, total - viewport) if end else 0
-        return positions[name] - offset + 58
+        return positions[name] - offset + rail_top
 
     def timeline_geometry(self):
         rail = 78 if self.width < 1120 else 198

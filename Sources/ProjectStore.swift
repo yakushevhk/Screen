@@ -87,6 +87,24 @@ enum ProjectStore {
         writePackageMetadata(document: packaged, packageURL: packageURL)
     }
 
+    /// Project saving is intentionally synchronous for callers. The modern
+    /// image-generation API is asynchronous, so the optional package thumbnail
+    /// is bridged on a detached task; failure simply omits that metadata image.
+    private static func blockingRun<T>(_ operation: @escaping () async throws -> T) throws -> T {
+        let semaphore = DispatchSemaphore(value: 0)
+        var outcome: Result<T, Error>!
+        Task.detached(priority: .utility) {
+            do {
+                outcome = .success(try await operation())
+            } catch {
+                outcome = .failure(error)
+            }
+            semaphore.signal()
+        }
+        semaphore.wait()
+        return try outcome.get()
+    }
+
     private static func writePackageMetadata(document: ProjectDocument, packageURL: URL) {
         let duration = TimelineMapper.duration(for: document.clips)
         let metadata: [String: Any] = [
@@ -111,7 +129,7 @@ enum ProjectStore {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: mediaURL))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 960, height: 540)
-        guard let image = try? generator.copyCGImage(at: .zero, actualTime: nil) else { return }
+        guard let image = try? blockingRun({ try await generator.cgImage(at: .zero) }) else { return }
         let ciImage = CIImage(cgImage: image)
         let context = CIContext()
         try? context.writePNGRepresentation(of: ciImage, to: packageURL.appendingPathComponent("thumbnail.png"), format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)

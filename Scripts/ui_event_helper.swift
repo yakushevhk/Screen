@@ -41,6 +41,10 @@ func activate(pid: pid_t) {
     print(app.activate(options: []))
 }
 
+func screenCaptureAccess() {
+    print(CGPreflightScreenCaptureAccess())
+}
+
 func eventSource() -> CGEventSource? {
     CGEventSource(stateID: .hidSystemState)
 }
@@ -60,7 +64,7 @@ func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false)
         down.setIntegerValueField(.mouseEventClickState, value: 1)
         post(down)
     }
-    usleep(55_000)
+    usleep(110_000)
     if let up = CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseUp : .leftMouseUp, mouseCursorPosition: point, mouseButton: button) {
         up.setIntegerValueField(.mouseEventClickState, value: 1)
         post(up)
@@ -288,6 +292,8 @@ case "axtrusted":
     print(AXIsProcessTrusted())
 case "postaccess":
     print(CGPreflightPostEventAccess())
+case "screenaccess":
+    screenCaptureAccess()
 case "axdump":
     guard arguments.count >= 3, let pid = pid_t(arguments[2]) else { fail("axdump requires pid") }
     axFind(pid: pid, query: nil)

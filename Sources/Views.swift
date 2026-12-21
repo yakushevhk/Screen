@@ -505,24 +505,41 @@ struct EmptyPreview: View {
     }
 }
 
+struct TransportButton: View, Equatable {
+    let isPlaying: Bool
+    let action: () -> Void
+
+    static func == (lhs: TransportButton, rhs: TransportButton) -> Bool {
+        lhs.isPlaying == rhs.isPlaying
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: 14, weight: .bold))
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(accent))
+                .foregroundStyle(.black)
+        }
+        .buttonStyle(.plain)
+        // Plain image buttons otherwise rely on SwiftUI's visual hit-shape
+        // inference over a layered NSViewRepresentable. Make the circular
+        // transport target explicit so the whole white button is clickable.
+        .contentShape(Circle())
+        .accessibilityLabel(Text(isPlaying ? "Pause playback" : "Play"))
+        .accessibilityIdentifier("playback.toggle")
+    }
+}
+
 struct PlaybackControls: View {
     @EnvironmentObject private var state: StudioState
     var body: some View {
         HStack(spacing: 12) {
-            Button(action: state.togglePlayback) {
-                Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(accent))
-                    .foregroundStyle(.black)
-            }
-            .buttonStyle(.plain)
-            // Plain image buttons otherwise rely on SwiftUI's visual hit-shape
-            // inference over a layered NSViewRepresentable. Make the circular
-            // transport target explicit so the whole white button is clickable.
-            .contentShape(Circle())
-            .accessibilityLabel(Text(state.isPlaying ? "Pause playback" : "Play"))
-            .accessibilityIdentifier("playback.toggle")
+            // Keep the transport outside the per-tick time-label redraw path.
+            // On slower Macs a constantly invalidated Button can lose a mouse-up
+            // between mouse-down and release; Equatable preserves its hit target
+            // while the timestamp and slider continue updating normally.
+            TransportButton(isPlaying: state.isPlaying, action: state.togglePlayback)
             Text(formatTime(state.currentTime)).monospacedDigit()
             Slider(value: Binding(get: { state.currentTime }, set: { state.seek($0) }), in: 0...max(state.duration, 0.01))
                 .accessibilityLabel(Text("Playback position"))

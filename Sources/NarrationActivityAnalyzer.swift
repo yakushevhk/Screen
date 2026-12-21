@@ -18,7 +18,7 @@ enum NarrationActivityAnalyzer {
         if let cached = cachedIntervals(for: key) { return cached }
 
         let intervals = (try? await Task.detached(priority: .utility) {
-            try analyzeSynchronously(url: url, trackID: trackID)
+            try await analyzeSynchronously(url: url, trackID: trackID)
         }.value) ?? []
 
         storeIntervals(intervals, for: key)
@@ -37,15 +37,17 @@ enum NarrationActivityAnalyzer {
         cacheLock.unlock()
     }
 
-    static func channelCount(for track: AVAssetTrack) -> Int {
-        guard let rawDescription = track.formatDescriptions.first,
+    static func channelCount(for track: AVAssetTrack) async -> Int {
+        let descriptions = (try? await track.load(.formatDescriptions)) ?? []
+        guard let rawDescription = descriptions.first,
               let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(rawDescription as! CMFormatDescription) else { return 0 }
         return Int(streamDescription.pointee.mChannelsPerFrame)
     }
 
-    private static func analyzeSynchronously(url: URL, trackID: CMPersistentTrackID) throws -> [(start: Double, end: Double)] {
+    private static func analyzeSynchronously(url: URL, trackID: CMPersistentTrackID) async throws -> [(start: Double, end: Double)] {
         let asset = AVURLAsset(url: url)
-        guard let track = asset.tracks(withMediaType: .audio).first(where: { $0.trackID == trackID }) else { return [] }
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        guard let track = audioTracks.first(where: { $0.trackID == trackID }) else { return [] }
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
@@ -59,8 +61,9 @@ enum NarrationActivityAnalyzer {
         guard reader.startReading() else { return [] }
 
         var sampleRate = 48_000.0
-        var channels = max(1, channelCount(for: track))
-        if let rawDescription = track.formatDescriptions.first,
+        var channels = max(1, await channelCount(for: track))
+        let formatDescriptions = try await track.load(.formatDescriptions)
+        if let rawDescription = formatDescriptions.first,
            let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(rawDescription as! CMFormatDescription) {
             sampleRate = streamDescription.pointee.mSampleRate
             channels = max(1, Int(streamDescription.pointee.mChannelsPerFrame))

@@ -269,6 +269,12 @@ final class StudioState: ObservableObject {
             "backgroundHex": settings.backgroundHex
         ]
         if let window = NSApplication.shared.windows.first(where: { $0.isVisible }) {
+            payload["windowKey"] = window.isKeyWindow
+            if let responder = window.firstResponder {
+                payload["firstResponderType"] = String(describing: type(of: responder))
+            } else {
+                payload["firstResponderType"] = "none"
+            }
             payload["windowWidth"] = Double(window.frame.width)
             payload["windowHeight"] = Double(window.frame.height)
             payload["contentWidth"] = Double(window.contentView?.frame.width ?? 0)
@@ -456,14 +462,18 @@ final class StudioState: ObservableObject {
         statusMessage = "Adding \(urls.count) clip\(urls.count == 1 ? "" : "s")…"
         Task {
             var additions: [TimelineClip] = []
+            var loadedDurations: [String: Double] = [:]
             for url in urls {
                 let asset = AVURLAsset(url: url)
                 let seconds = (try? await asset.load(.duration).seconds) ?? 0
                 guard seconds.isFinite, seconds > 0 else { continue }
                 additions.append(TimelineClip(mediaPath: url.path, sourceStart: 0, sourceEnd: seconds))
-                mediaSourceDurations[url.path] = seconds
+                loadedDurations[url.path] = seconds
             }
             await MainActor.run {
+                for (path, seconds) in loadedDurations {
+                    mediaSourceDurations[path] = seconds
+                }
                 clips.append(contentsOf: additions)
                 selectedClipID = additions.first?.id ?? selectedClipID
                 sourceDuration = max(sourceDuration, additions.map(\.sourceEnd).max() ?? 0)
@@ -477,14 +487,18 @@ final class StudioState: ObservableObject {
         statusMessage = "Loading \(urls.count) clips…"
         Task {
             var newClips: [TimelineClip] = []
+            var loadedDurations: [String: Double] = [:]
             for url in urls {
                 let asset = AVURLAsset(url: url)
                 let seconds = (try? await asset.load(.duration).seconds) ?? 0
                 guard seconds.isFinite, seconds > 0 else { continue }
                 newClips.append(TimelineClip(mediaPath: url.path, sourceStart: 0, sourceEnd: seconds))
-                mediaSourceDurations[url.path] = seconds
+                loadedDurations[url.path] = seconds
             }
             await MainActor.run {
+                for (path, seconds) in loadedDurations {
+                    mediaSourceDurations[path] = seconds
+                }
                 guard let first = urls.first, !newClips.isEmpty else {
                     lastError = "No readable video clips selected."
                     return

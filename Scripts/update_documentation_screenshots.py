@@ -9,19 +9,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def crop_window(path):
     image = Image.open(path).convert("RGB")
-    width, height = image.size
-    pixels = image.load()
-    xs = []
-    for x in range(width):
-        if sum(1 for y in range(height) if max(pixels[x, y]) > 10) > 5:
-            xs.append(x)
-    ys = []
-    for y in range(height):
-        if sum(1 for x in range(width) if max(pixels[x, y]) > 10) > 5:
-            ys.append(y)
-    if not xs or not ys:
+    # Pillow runs the threshold/bounding-box scan in C. A per-pixel Python scan
+    # is needlessly slow for the several full-screen captures promoted here.
+    mask = image.convert("L").point(lambda value: 255 if value > 10 else 0)
+    bbox = mask.getbbox()
+    if not bbox:
         raise ValueError(f"could not find application window in {path}")
-    return image.crop((min(xs), min(ys), max(xs) + 1, max(ys) + 1))
+    return image.crop(bbox)
 
 
 def main():

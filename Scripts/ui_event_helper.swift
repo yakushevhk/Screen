@@ -56,9 +56,15 @@ func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false)
     let button: CGMouseButton = right ? .right : .left
     post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: button))
     usleep(45_000)
-    post(CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseDown : .leftMouseDown, mouseCursorPosition: point, mouseButton: button))
-    usleep(90_000)
-    post(CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseUp : .leftMouseUp, mouseCursorPosition: point, mouseButton: button))
+    if let down = CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseDown : .leftMouseDown, mouseCursorPosition: point, mouseButton: button) {
+        down.setIntegerValueField(.mouseEventClickState, value: 1)
+        post(down)
+    }
+    usleep(110_000)
+    if let up = CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseUp : .leftMouseUp, mouseCursorPosition: point, mouseButton: button) {
+        up.setIntegerValueField(.mouseEventClickState, value: 1)
+        post(up)
+    }
     if doubleClick {
         usleep(55_000)
         post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left))

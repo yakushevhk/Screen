@@ -491,8 +491,19 @@ class UIProbe:
         verify_external_video_pixels(str(self.work / "probe-main-external.png"))
 
         # The first synthetic mouse-down may only activate a backgrounded Mac
-        # window. Spend it on the inert preview canvas so transport/layer clicks
-        # afterwards measure behavior rather than window activation semantics.
+        # window. Wait for real key/application state first, then spend an inert
+        # canvas click so transport/layer clicks measure behavior rather than
+        # window activation semantics. This ordering is important on CI because
+        # AppleScript activation occasionally completes after the first click.
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            activation_state = self.report(required=True)
+            if activation_state.get("windowKey") and activation_state.get("applicationActive"):
+                break
+            self.helper_cmd("activate", self.process.pid)
+            time.sleep(0.3)
+        else:
+            raise AssertionError(f"editor window did not become key/active: {activation_state}")
         self.click(self.central_x(), 150, "activate editor window")
         self.helper_cmd("activate", self.process.pid)
 

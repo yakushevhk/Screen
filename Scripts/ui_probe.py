@@ -97,7 +97,7 @@ class UIProbe:
         self.configure_event_permission_route()
 
     def helper_cmd(self, *args, timeout=10):
-        if getattr(self, "events_via_osascript", False) and args and args[0] in {"click", "double-click", "drag", "scroll", "key"}:
+        if getattr(self, "events_via_osascript", False) and args and args[0] in {"click", "double-click", "drag", "scroll", "key", "type"}:
             return self.helper_cmd_via_osascript(*args, timeout=timeout)
         return run([str(self.helper), *map(str, args)], timeout).stdout.strip()
 

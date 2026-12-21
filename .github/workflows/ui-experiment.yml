@@ -21,6 +21,27 @@ jobs:
           echo '--- windows ---'
           osascript -e 'tell application "System Events" to tell process "OpenStudioNative" to return name of windows' 2>&1 || true
           osascript -e 'tell application "System Events" to tell process "OpenStudio Native" to return name of windows' 2>&1 || true
+          echo '--- ui hierarchy sample ---'
+          osascript -e 'tell application "System Events" to tell process "OpenStudioNative" to return entire contents of window 1' 2>&1 | head -c 4000 || true
+          echo
+          echo '--- screen capture ---'
+          /usr/sbin/screencapture -x /tmp/openstudio-screen.png 2>&1 || true
+          ls -l /tmp/openstudio-screen.png 2>&1 || true
+          sips -g pixelWidth -g pixelHeight /tmp/openstudio-screen.png 2>&1 || true
+          echo '--- accessibility trust probe ---'
+          cat >/tmp/axprobe.swift <<'SWIFT'
+import ApplicationServices
+print("trusted=\(AXIsProcessTrusted())")
+SWIFT
+          swiftc /tmp/axprobe.swift -o /tmp/axprobe && /tmp/axprobe || true
           echo '--- app log ---'
           cat /tmp/openstudio-app.log || true
           kill $app_pid 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-experiment-artifacts
+          path: |
+            /tmp/openstudio-screen.png
+            /tmp/openstudio-app.log
+          if-no-files-found: ignore

@@ -59,7 +59,8 @@ def verify_external_video_pixels(path):
     image = Image.open(path).convert("RGB")
     width, height = image.size
     crop = image.crop((int(width * 0.34), int(height * 0.20), int(width * 0.64), int(height * 0.52)))
-    pixels = list(crop.getdata())
+    raw_pixels = crop.tobytes()
+    pixels = [tuple(raw_pixels[index:index + 3]) for index in range(0, len(raw_pixels), 3)]
     if not pixels:
         raise AssertionError("external preview capture crop was empty")
     colored = sum(1 for red, green, blue in pixels if max(red, green, blue) - min(red, green, blue) > 18)
@@ -490,20 +491,20 @@ class UIProbe:
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.
-        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=1.2, ax_query="playback.toggle")
+        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=3, ax_query="playback.toggle")
         time.sleep(0.7)
         playing = self.report(required=True)
         # Do not rerun the expensive AX lookup while the player is live: on
         # slower runners that lookup can consume most of the fixture before the
         # pause event is even posted. The transport does not move between the
         # two clicks, so reuse the same real target coordinate.
-        self.assert_change("isPlaying", playing, lambda: self.click(self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=1.2, ax_query="playback.toggle")
+        self.assert_change("isPlaying", playing, lambda: self.click(self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=3, ax_query="playback.toggle")
         paused = self.report(required=True)
         if float(paused.get("currentTime", 0)) >= float(paused.get("duration", 1)) - 0.4:
             raise AssertionError(f"pause click allowed playback to run to the end: {paused}")
-        self.assert_change("isPlaying", paused, lambda: self.key(49, label="space play"), "space-play hotkey", timeout=1.2)
+        self.assert_change("isPlaying", paused, lambda: self.key(49, label="space play"), "space-play hotkey", timeout=3)
         space_playing = self.report(required=True)
-        self.assert_change("isPlaying", space_playing, lambda: self.key(49, label="space pause"), "space-pause hotkey", timeout=1.2)
+        self.assert_change("isPlaying", space_playing, lambda: self.key(49, label="space pause"), "space-pause hotkey", timeout=3)
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 

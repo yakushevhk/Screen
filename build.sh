@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 SWIFT_OPTIMIZATION="${SWIFT_OPTIMIZATION:--O}"
-swiftc "$SWIFT_OPTIMIZATION" -o OpenStudioNative Sources/*.swift \
+SWIFT_COMPILE_THREADS="${SWIFT_COMPILE_THREADS:-4}"
+swiftc "$SWIFT_OPTIMIZATION" -num-threads "$SWIFT_COMPILE_THREADS" -o OpenStudioNative Sources/*.swift \
   -framework SwiftUI \
   -framework AppKit \
   -framework AVFoundation \

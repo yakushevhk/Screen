@@ -151,6 +151,14 @@ class UIProbe:
         self.log.append({"action": "click", "label": label, "x": round(gx, 1), "y": round(gy, 1), "output": output})
         time.sleep(0.45)
 
+    def drag(self, x1, y1, x2, y2, label):
+        self.geometry()
+        gx1, gy1 = self.point(x1, y1)
+        gx2, gy2 = self.point(x2, y2)
+        output = self.helper_cmd("drag", gx1, gy1, gx2, gy2, timeout=15)
+        self.log.append({"action": "drag", "label": label, "from": [round(gx1, 1), round(gy1, 1)], "to": [round(gx2, 1), round(gy2, 1)], "output": output})
+        time.sleep(0.75)
+
     def key(self, keycode, *modifiers, label):
         output = self.helper_cmd("key", keycode, *modifiers)
         self.log.append({"action": "key", "label": label, "output": output})
@@ -236,6 +244,75 @@ class UIProbe:
         self.click_and_assert_count("clipCount", rail_x, 486, "rail split")
         self.click_and_assert_count("clipCount", rail_x, 548, "rail heal")
 
+        # Direct timeline manipulation: body click seeks/selects, right-edge drag
+        # trims as one undoable gesture, and a body drag reorders the two clips.
+        _, _, clip_y, zoom_y = self.timeline_geometry()
+        state_before = self.report(required=True)
+        duration_before = float(state_before.get("duration", 0))
+        first_end = float(state_before.get("clipSourceEnds", [1])[0]) - float(state_before.get("clipSourceStarts", [0])[0])
+        first_center = first_end / 2
+        self.click(self.timeline_x(first_center), clip_y, "timeline clip body")
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            current = float(self.report(required=True).get("currentTime", -1))
+            if abs(current - first_center) < 0.35:
+                break
+            time.sleep(0.2)
+        else:
+            raise AssertionError(f"clip body click did not seek near {first_center}: {self.report(required=True)}")
+
+        edge_x = self.timeline_x(first_end)
+        before_duration = float(self.report(required=True).get("duration", 0))
+        self.drag(edge_x - 3, clip_y, edge_x - 83, clip_y, "timeline right-edge trim")
+        trimmed_duration = float(self.report(required=True).get("duration", 0))
+        if trimmed_duration >= before_duration - 0.25:
+            raise AssertionError(f"timeline edge drag did not trim duration: {before_duration} -> {trimmed_duration}")
+        self.key(6, "command", label="command-z undo trim")
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            restored = float(self.report(required=True).get("duration", 0))
+            if abs(restored - before_duration) < 0.08:
+                break
+            time.sleep(0.2)
+        else:
+            raise AssertionError(f"undo did not restore trim duration: {before_duration} -> {restored}")
+
+        zoom_state = self.report(required=True)
+        zoom_start = float(zoom_state.get("firstZoomStart", -1))
+        zoom_end = float(zoom_state.get("firstZoomEnd", -1))
+        if zoom_start >= 0 and zoom_end > zoom_start:
+            zoom_x = self.timeline_x((zoom_start + zoom_end) / 2)
+            self.drag(zoom_x, zoom_y, zoom_x + 100, zoom_y, "timeline zoom lane drag")
+            deadline = time.time() + 3
+            while time.time() < deadline:
+                moved_start = float(self.report(required=True).get("firstZoomStart", -1))
+                if abs(moved_start - zoom_start) > 0.2:
+                    break
+                time.sleep(0.2)
+            else:
+                raise AssertionError(f"zoom lane body drag did not move timing: {zoom_start} -> {moved_start}")
+            self.key(6, "command", label="command-z undo zoom lane drag")
+            time.sleep(0.7)
+
+        order_before = self.report(required=True).get("clipOrder", [])
+        body_x = self.timeline_x(first_center)
+        self.drag(body_x, clip_y, body_x + 500, clip_y, "timeline clip reorder")
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            order_after = self.report(required=True).get("clipOrder", [])
+            if order_before and order_after and order_after[0] != order_before[0]:
+                break
+            time.sleep(0.2)
+        else:
+            raise AssertionError("timeline clip body drag did not reorder clips")
+
+        # Duplicate/delete shortcuts operate on the selected clip and are safe
+        # here because duplication itself selects the disposable copy.
+        before = self.report(required=True)
+        self.assert_change("clipCount", before, lambda: self.key(2, "command", label="command-d duplicate"), "command-d duplicate")
+        duplicated = self.report(required=True)
+        self.assert_change("clipCount", duplicated, lambda: self.key(51, label="delete selected duplicate"), "delete-selected-clip key")
+
         # Upper layer controls are visible without scrolling in the deterministic
         # 1440×900 probe window. Fixture already contains one item of several of
         # these kinds, so count increments prove the actual button action ran.
@@ -279,6 +356,15 @@ class UIProbe:
         if self.report(required=True).get("annotationCount", 0) < before_annotations + 2:
             raise AssertionError("arrow/spotlight rail clicks did not add both annotations")
 
+        # Inspector segmented controls are real controls too: switch recording
+        # window/area/display modes and require the model value to follow each
+        # click. Window mode remains safe because no recording starts.
+        inspector_left = self.width - (304 if self.width >= 1240 else 264)
+        mode_y = 151
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click(inspector_left + 158, mode_y, "inspector window mode"), "inspector-window-mode click")
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click(inspector_left + 229, mode_y, "inspector area mode"), "inspector-area-mode click")
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click(inspector_left + 74, mode_y, "inspector display mode"), "inspector-display-mode click")
+
         # Timeline magnification controls are compact icon buttons; use both and
         # require the model value to move in the correct direction.
         before = self.report(required=True)
@@ -301,10 +387,47 @@ class UIProbe:
         self.assert_change("clipCount", undone, lambda: self.key(6, "command", "shift", label="command-shift-z redo"), "command-shift-z redo")
 
         self.screenshot("probe-after-clicks.png")
+
+        # End-to-end export through the real toolbar and save panel. The panel
+        # already defaults beside the fixture package; Enter accepts that output.
+        export_x = self.width - 60
+        self.click(export_x, 29, "toolbar export")
+        time.sleep(1.0)
+        self.key(36, label="accept export save panel")
+        deadline = time.time() + 75
+        exported_path = ""
+        while time.time() < deadline:
+            current = self.report(required=True)
+            exported_path = current.get("lastExportedPath", "")
+            if exported_path and not current.get("isExporting"):
+                break
+            if current.get("lastError"):
+                raise AssertionError(f"toolbar export failed: {current['lastError']}")
+            time.sleep(0.5)
+        if not exported_path or not Path(exported_path).exists() or Path(exported_path).stat().st_size < 20_000:
+            raise AssertionError(f"toolbar export did not produce a media file: {exported_path!r}")
+        self.screenshot("probe-export-complete.png")
+
         final = self.report(required=True)
         if final.get("lastError"):
             raise AssertionError(f"UI probe surfaced application error: {final['lastError']}")
         return final
+
+    def timeline_geometry(self):
+        rail = 78 if self.width < 1120 else 198
+        inspector = 264 if self.width < 1240 else 304
+        center_width = self.width - rail - inspector
+        left = rail + 14
+        track_width = center_width - 28
+        track_top = self.height - 141
+        clip_y = track_top + 33
+        zoom_y = clip_y + 31
+        return left, track_width, clip_y, zoom_y
+
+    def timeline_x(self, time_value):
+        left, track_width, _, _ = self.timeline_geometry()
+        duration = max(0.01, float(self.report(required=True).get("duration", 1)))
+        return left + track_width * max(0, min(1, time_value / duration))
 
     def central_x(self):
         rail = 78 if self.width < 1120 else 198

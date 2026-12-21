@@ -237,6 +237,11 @@ final class StudioState: ObservableObject {
             "duration": duration,
             "timelineMagnification": timelineMagnification,
             "clipCount": clips.count,
+            "clipOrder": clips.map { $0.id.uuidString },
+            "clipSourceStarts": clips.map { $0.sourceStart },
+            "clipSourceEnds": clips.map { $0.sourceEnd },
+            "firstZoomStart": zooms.first?.start ?? -1,
+            "firstZoomEnd": zooms.first?.end ?? -1,
             "selectedClip": selectedClipID?.uuidString ?? "",
             "zoomCount": zooms.count,
             "cameraLayoutCount": cameraLayouts.count,
@@ -250,8 +255,14 @@ final class StudioState: ObservableObject {
             "canRedo": canRedo,
             "hasUnsavedChanges": hasUnsavedChanges,
             "statusMessage": statusMessage,
+            "lastExportedPath": lastExportedURL?.path ?? "",
             "lastError": lastError ?? "",
-            "projectPath": projectURL?.path ?? ""
+            "projectPath": projectURL?.path ?? "",
+            "recordingMode": settings.recordingMode.rawValue,
+            "canvasPadding": settings.padding,
+            "canvasCornerRadius": settings.cornerRadius,
+            "canvasShadow": settings.shadow,
+            "backgroundHex": settings.backgroundHex
         ]
         if let window = NSApplication.shared.windows.first(where: { $0.isVisible }) {
             payload["windowWidth"] = Double(window.frame.width)

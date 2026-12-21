@@ -725,7 +725,7 @@ struct ProjectSettings: Codable, Hashable {
     var deviceFrameMotionSpeed: Double = 0.35
     var padding: Double = 64
     var cornerRadius: Double = 42
-    var shadow: Double = 0.12
+    var shadow: Double = 0
     var microphoneEnabled: Bool = true
     var microphoneDeviceID: String = ""
     var cameraDeviceID: String = ""
@@ -839,7 +839,7 @@ struct ProjectSettings: Codable, Hashable {
         deviceFrameMotionSpeed = try container.decodeIfPresent(Double.self, forKey: .deviceFrameMotionSpeed) ?? 0.35
         padding = try container.decodeIfPresent(Double.self, forKey: .padding) ?? 64
         cornerRadius = try container.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? 42
-        shadow = try container.decodeIfPresent(Double.self, forKey: .shadow) ?? 0.12
+        shadow = try container.decodeIfPresent(Double.self, forKey: .shadow) ?? 0
         microphoneEnabled = try container.decodeIfPresent(Bool.self, forKey: .microphoneEnabled) ?? true
         microphoneDeviceID = try container.decodeIfPresent(String.self, forKey: .microphoneDeviceID) ?? ""
         cameraDeviceID = try container.decodeIfPresent(String.self, forKey: .cameraDeviceID) ?? ""
@@ -1126,7 +1126,7 @@ extension ProjectSettings {
             deviceFrame = .none
             padding = 64
             cornerRadius = 42
-            shadow = 0.12
+            shadow = 0
             cursorScale = 1.35
             clickEffectColorHex = "#FFFFFF"
         }

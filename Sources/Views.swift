@@ -22,14 +22,18 @@ struct StudioRootView: View {
             VStack(spacing: 0) {
                 TopBar()
                 HStack(spacing: 0) {
-                    LeftRail()
-                    Divider().overlay(stroke)
+                    if !state.previewFocusMode {
+                        LeftRail()
+                        Divider().overlay(stroke)
+                    }
                     VStack(spacing: 0) {
                         PreviewCanvas()
                         TimelineView()
                     }
-                    Divider().overlay(stroke)
-                    InspectorView()
+                    if !state.previewFocusMode {
+                        Divider().overlay(stroke)
+                        InspectorView()
+                    }
                 }
             }
         }
@@ -113,6 +117,13 @@ struct TopBar: View {
             .frame(width: 104)
             Button(action: state.importMedia) { Label("Import", systemImage: "square.and.arrow.down") }
                 .buttonStyle(StudioButtonStyle())
+            Button(action: state.togglePreviewFocusMode) {
+                Image(systemName: state.previewFocusMode ? "eye.fill" : "eye")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(width: 26, height: 20)
+            }
+            .buttonStyle(StudioButtonStyle(compact: true))
+            .help(state.previewFocusMode ? "Show editing panels" : "Focus preview")
             if state.isRecording {
                 Button(action: state.toggleRecordingPause) {
                     Label(state.isRecordingPaused ? "Resume" : "Pause", systemImage: state.isRecordingPaused ? "play.circle" : "pause.circle")

@@ -14,7 +14,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 
 ## Highlights
 
-- Native Swift/SwiftUI editor with a flat total-black Amulet interface, rounded white controls and high-visibility previews
+- Native Swift/SwiftUI editor with a flat total-black Amulet interface, rounded white controls and high-visibility previews plus a full-width Preview Focus mode
 - Display, window and area recording through ScreenCaptureKit
 - Pause/resume/restart/cancel, countdown, markers and crash-resilient fragmented capture files
 - Floating recording controls with speaker notes/teleprompter

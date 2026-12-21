@@ -66,6 +66,7 @@ final class StudioState: ObservableObject {
         }
     }
     @Published var hasUnsavedChanges = false
+    @Published var previewFocusMode = false
     @Published var selectedClipID: UUID?
     @Published var exportFormat: StudioExportFormat = .mp4
     @Published var projectURL: URL?
@@ -480,6 +481,10 @@ final class StudioState: ObservableObject {
         sourceDuration = clips.map(\.sourceEnd).max() ?? 0
         statusMessage = projectURL?.lastPathComponent ?? mediaURL?.lastPathComponent ?? "Project opened"
         refreshComposition(preserveTime: preserveTime)
+    }
+
+    func togglePreviewFocusMode() {
+        previewFocusMode.toggle()
     }
 
     func canvasSliderBinding(_ keyPath: WritableKeyPath<ProjectSettings, Double>) -> Binding<Double> {
@@ -1555,8 +1560,11 @@ final class StudioState: ObservableObject {
     func duplicateClip(_ id: UUID) {
         guard let index = clips.firstIndex(where: { $0.id == id }) else { return }
         checkpoint()
+        let insertionTime = TimelineMapper.ranges(for: clips)[index].end
+        let oldDuration = TimelineMapper.duration(for: clips)
         var document = currentDocument()
         guard let duplicateID = document.duplicateClip(at: index) else { return }
+        let delta = TimelineMapper.duration(for: document.clips) - oldDuration
         clips = document.clips
         zooms = document.zooms
         cameraLayouts = document.cameraLayouts
@@ -1567,6 +1575,9 @@ final class StudioState: ObservableObject {
         shortcuts = document.shortcuts
         cursorSegments = document.cursorSegments
         audioSegments = document.audioSegments
+        if currentTime >= insertionTime {
+            currentTime = max(0, currentTime + delta)
+        }
         selectedClipID = duplicateID
         statusMessage = "Clip duplicated"
         refreshComposition()
@@ -1575,8 +1586,11 @@ final class StudioState: ObservableObject {
     func deleteClip(_ id: UUID) {
         guard clips.count > 1, let index = clips.firstIndex(where: { $0.id == id }) else { return }
         checkpoint()
+        let deletedRange = TimelineMapper.ranges(for: clips)[index]
+        let oldDuration = TimelineMapper.duration(for: clips)
         var document = currentDocument()
         guard document.removeClip(at: index) else { return }
+        let delta = TimelineMapper.duration(for: document.clips) - oldDuration
         clips = document.clips
         zooms = document.zooms
         cameraLayouts = document.cameraLayouts
@@ -1587,7 +1601,15 @@ final class StudioState: ObservableObject {
         shortcuts = document.shortcuts
         cursorSegments = document.cursorSegments
         audioSegments = document.audioSegments
-        if selectedClipID == id { selectedClipID = clips.first?.id }
+        if currentTime >= deletedRange.end {
+            currentTime = max(0, currentTime + delta)
+        } else if currentTime >= deletedRange.start {
+            currentTime = deletedRange.start
+        }
+        if selectedClipID == id {
+            let replacementIndex = min(index, max(0, clips.count - 1))
+            selectedClipID = clips.indices.contains(replacementIndex) ? clips[replacementIndex].id : nil
+        }
         statusMessage = "Clip removed"
         refreshComposition()
     }

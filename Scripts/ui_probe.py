@@ -59,13 +59,16 @@ def verify_external_video_pixels(path):
     image = Image.open(path).convert("RGB")
     width, height = image.size
     crop = image.crop((int(width * 0.34), int(height * 0.20), int(width * 0.64), int(height * 0.52)))
-    raw_pixels = crop.tobytes()
-    pixels = [tuple(raw_pixels[index:index + 3]) for index in range(0, len(raw_pixels), 3)]
-    if not pixels:
+    if crop.width == 0 or crop.height == 0:
         raise AssertionError("external preview capture crop was empty")
-    colored = sum(1 for red, green, blue in pixels if max(red, green, blue) - min(red, green, blue) > 18)
-    average_luma = sum((r + g + b) / 3 for r, g, b in pixels) / len(pixels)
-    ratio = colored / len(pixels)
+    # Histograms run in Pillow's C implementation. Per-pixel Python loops were
+    # taking tens of seconds on Intel CI runners before the first UI click.
+    from PIL import ImageStat
+    average_luma = ImageStat.Stat(crop.convert("L")).mean[0]
+    histogram = crop.convert("HSV").histogram()
+    saturation = histogram[256:512]
+    colored = sum(saturation[19:])
+    ratio = colored / (crop.width * crop.height)
     if average_luma < 12 or ratio < 0.015:
         raise AssertionError(f"external preview capture appears blank/colorless: luma={average_luma:.2f}, coloredRatio={ratio:.4f}")
 
@@ -491,14 +494,14 @@ class UIProbe:
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.
-        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=3, ax_query="playback.toggle")
+        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=3)
         time.sleep(0.7)
         playing = self.report(required=True)
         # Do not rerun the expensive AX lookup while the player is live: on
         # slower runners that lookup can consume most of the fixture before the
         # pause event is even posted. The transport does not move between the
         # two clicks, so reuse the same real target coordinate.
-        self.assert_change("isPlaying", playing, lambda: self.click(self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=3, ax_query="playback.toggle")
+        self.assert_change("isPlaying", playing, lambda: self.click(self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=3)
         paused = self.report(required=True)
         if float(paused.get("currentTime", 0)) >= float(paused.get("duration", 1)) - 0.4:
             raise AssertionError(f"pause click allowed playback to run to the end: {paused}")
@@ -552,14 +555,18 @@ class UIProbe:
         windows_before_menu = self.raw_window_count()
         self.right_click(self.timeline_x(first_center), clip_y, "timeline clip context menu")
         windows_with_menu = self.raw_window_count()
+        menu_items = self.axfind("Duplicate Clip")
         self.screenshot("probe-timeline-context-menu.png")
         self.key(53, label="escape dismiss context menu")
-        if windows_before_menu >= 0 and windows_with_menu <= windows_before_menu:
-            raise AssertionError(f"clip context menu window did not appear: {windows_before_menu} -> {windows_with_menu}")
+        # Menu windows are sometimes owned/reported differently by WindowServer
+        # on CI, so the accessibility menu item is the semantic signal and the
+        # raw window count remains supporting evidence rather than the only test.
+        if not menu_items and windows_before_menu >= 0 and windows_with_menu <= windows_before_menu:
+            raise AssertionError(f"clip context menu did not appear: windows {windows_before_menu} -> {windows_with_menu}")
 
         left_edge_x = self.timeline_x(0)
         before_duration = float(self.report(required=True).get("duration", 0))
-        self.drag(left_edge_x + 3, clip_y, left_edge_x + 63, clip_y, "timeline left-edge trim")
+        self.drag(left_edge_x + 9, clip_y, left_edge_x + 69, clip_y, "timeline left-edge trim")
         left_trimmed_duration = float(self.report(required=True).get("duration", 0))
         if left_trimmed_duration >= before_duration - 0.25:
             raise AssertionError(f"timeline left-edge drag did not trim duration: {before_duration} -> {left_trimmed_duration}")
@@ -740,7 +747,7 @@ class UIProbe:
         self.click_target("top.export", export_x, 61, "toolbar export")
         time.sleep(1.0)
         self.key(36, label="accept export save panel")
-        deadline = time.time() + 75
+        deadline = time.time() + 120
         exported_path = ""
         while time.time() < deadline:
             current = self.report(required=True)

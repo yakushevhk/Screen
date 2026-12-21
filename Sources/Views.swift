@@ -588,8 +588,14 @@ struct TimelineHeader: View {
             HStack(spacing: 3) {
                 Button {
                     state.adjustTimelineMagnification(multiplying: 1 / 1.35)
-                } label: { Image(systemName: "minus.magnifyingglass") }
+                } label: {
+                    Image(systemName: "minus.magnifyingglass")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(Color.white.opacity(0.045)))
+                }
                     .buttonStyle(.plain)
+                    .contentShape(Circle())
                     .foregroundStyle(.secondary)
                     .help("Zoom timeline out")
                     .accessibilityLabel(Text("Zoom timeline out"))
@@ -609,8 +615,14 @@ struct TimelineHeader: View {
                     .accessibilityIdentifier("timeline.magnification")
                 Button {
                     state.adjustTimelineMagnification(multiplying: 1.35)
-                } label: { Image(systemName: "plus.magnifyingglass") }
+                } label: {
+                    Image(systemName: "plus.magnifyingglass")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(Color.white.opacity(0.045)))
+                }
                     .buttonStyle(.plain)
+                    .contentShape(Circle())
                     .foregroundStyle(.secondary)
                     .help("Zoom timeline in")
                     .accessibilityLabel(Text("Zoom timeline in"))

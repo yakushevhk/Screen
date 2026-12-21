@@ -26,6 +26,7 @@ enum IntelligenceEngine {
     static func scanSensitiveData(url: URL, duration: Double, customPhrases: [String] = [], includeFaces: Bool = true, sampleInterval: Double = 1.5) async throws -> [SensitiveDetection] {
         guard duration > 0 else { return [] }
         let sampleCount = max(1, Int(ceil(duration / max(0.000001, sampleInterval))))
+        let asset = AVURLAsset(url: url)
         var detections: [SensitiveDetection] = []
         var sampleIndex = 0
         // Frame decoding and Vision OCR are independent per sample. Small fixed
@@ -38,7 +39,6 @@ enum IntelligenceEngine {
                 for time in batchTimes {
                     group.addTask {
                         return autoreleasepool {
-                            let asset = AVURLAsset(url: url)
                             let generator = AVAssetImageGenerator(asset: asset)
                             generator.appliesPreferredTrackTransform = true
                             generator.requestedTimeToleranceBefore = .zero
@@ -65,6 +65,7 @@ enum IntelligenceEngine {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, duration > 0 else { return [] }
         let sampleCount = max(1, Int(ceil(duration / max(0.000001, sampleInterval))))
+        let asset = AVURLAsset(url: url)
         var matches: [ScreenTextMatch] = []
         var sampleIndex = 0
         while sampleIndex < sampleCount {
@@ -74,7 +75,6 @@ enum IntelligenceEngine {
                 for time in batchTimes {
                     group.addTask {
                         return autoreleasepool {
-                            let asset = AVURLAsset(url: url)
                             let generator = AVAssetImageGenerator(asset: asset)
                             generator.appliesPreferredTrackTransform = true
                             generator.requestedTimeToleranceBefore = .zero

@@ -271,6 +271,7 @@ def main():
         require(abs(default_settings.get("cornerRadius", -1) - 42) < 0.001, "Amulet default canvas radius changed")
         require(abs(default_settings.get("shadow", -1)) < 0.001, "Amulet default canvas is not flat")
         require(default_settings.get("clickEffectColorHex", "").upper() == "#FFFFFF", "Amulet default click accent is not white")
+        require(default_settings.get("cursorEmphasisColorHex", "").upper() == "#FFFFFF", "Amulet default cursor emphasis is not white")
         print("amulet-defaults ok (black flat canvas, rounded radius, white accents)")
 
         # Synthetic telemetry makes the automatic shot planner deterministic in CI:
@@ -413,6 +414,10 @@ def main():
         matches = json.loads(client.tool("project_search_text", {"projectPath": str(project), "query": "00:00"}))
         require(matches, "OCR search found no timestamp text")
         print(f"ocr-search ok ({len(matches)} matches)")
+
+        sensitive = json.loads(client.tool("scan_sensitive", {"mediaPath": str(source), "duration": 3, "customPhrases": "00:00", "includeFaces": False}, 20))
+        require(any(item.get("kind") == "customPhrase" for item in sensitive), f"parallel sensitive scan missed the custom phrase: {sensitive}")
+        print("sensitive-scan ok (bounded parallel OCR/custom phrase detection)")
 
         frame_path = work / "frame.png"
         client.tool("playback_capture_frame", {"projectPath": str(project), "time": 0.6, "outputPath": str(frame_path)}, 20)

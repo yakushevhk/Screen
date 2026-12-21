@@ -266,7 +266,7 @@ enum MCPServer {
             guard let projectPath = arguments["projectPath"] as? String,
                   let mediaPath = arguments["mediaPath"] as? String else { throw MCPError.failed("projectPath and mediaPath are required") }
             let asset = AVURLAsset(url: URL(fileURLWithPath: mediaPath))
-            let seconds = asset.duration.seconds
+            let seconds = (try? runAsync { try await asset.load(.duration).seconds }) ?? 0
             let interactionsURL = URL(fileURLWithPath: mediaPath).deletingPathExtension().appendingPathExtension("interactions.json")
             let recordedEvents = (try? JSONDecoder().decode([InteractionEvent].self, from: Data(contentsOf: interactionsURL))) ?? []
             var document = ProjectDocument(
@@ -346,7 +346,7 @@ enum MCPServer {
                 guard let mediaPath = arguments["mediaPath"] as? String, FileManager.default.fileExists(atPath: mediaPath) else { throw MCPError.failed("Valid mediaPath is required") }
                 document.mediaPath = mediaPath
                 guard !document.clips.isEmpty else {
-                    let seconds = AVURLAsset(url: URL(fileURLWithPath: mediaPath)).duration.seconds
+                    let seconds = (try? runAsync { try await AVURLAsset(url: URL(fileURLWithPath: mediaPath)).load(.duration).seconds }) ?? 0
                     document.clips = [TimelineClip(mediaPath: mediaPath, sourceStart: 0, sourceEnd: max(0.05, seconds))]
                     return "Project asset set"
                 }
@@ -355,7 +355,7 @@ enum MCPServer {
                 document.clips[index].mediaPath = mediaPath
                 if boolValue(arguments["resetRange"]) ?? true {
                     document.clips[index].sourceStart = 0
-                    document.clips[index].sourceEnd = max(0.05, AVURLAsset(url: URL(fileURLWithPath: mediaPath)).duration.seconds)
+                    document.clips[index].sourceEnd = max(0.05, (try? runAsync { try await AVURLAsset(url: URL(fileURLWithPath: mediaPath)).load(.duration).seconds }) ?? 0)
                 }
                 return "Project asset set"
             }
@@ -1081,14 +1081,26 @@ enum MCPServer {
         case "media_probe":
             guard let mediaPath = arguments["mediaPath"] as? String else { throw MCPError.failed("mediaPath is required") }
             let asset = AVURLAsset(url: URL(fileURLWithPath: mediaPath))
-            let video = asset.tracks(withMediaType: .video).first
-            return textResult(jsonString([
-                "duration": asset.duration.seconds,
-                "width": video?.naturalSize.width ?? 0,
-                "height": video?.naturalSize.height ?? 0,
-                "framesPerSecond": video?.nominalFrameRate ?? 0,
-                "hasAudio": !asset.tracks(withMediaType: .audio).isEmpty
-            ]))
+            let probe = try runAsync {
+                let duration = try await asset.load(.duration).seconds
+                let videoTracks = try await asset.loadTracks(withMediaType: .video)
+                let video = videoTracks.first
+                let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+                var size: CGSize?
+                var frameRate: Float?
+                if let video {
+                    size = try await video.load(.naturalSize)
+                    frameRate = try await video.load(.nominalFrameRate)
+                }
+                return [
+                    "duration": duration,
+                    "width": Double(size?.width ?? 0),
+                    "height": Double(size?.height ?? 0),
+                    "framesPerSecond": Double(frameRate ?? 0),
+                    "hasAudio": !audioTracks.isEmpty
+                ] as [String: Any]
+            }
+            return textResult(jsonString(probe))
         case "accessibility_probe":
             let trusted = AccessibilityElementInspector.isTrusted(prompt: boolValue(arguments["prompt"]) ?? false)
             let bounds = CGDisplayBounds(CGMainDisplayID())
@@ -1111,7 +1123,7 @@ enum MCPServer {
         case "cursor_detect_hover_changes":
             guard let mediaPath = arguments["mediaPath"] as? String else { throw MCPError.failed("mediaPath is required") }
             let asset = AVURLAsset(url: URL(fileURLWithPath: mediaPath))
-            let duration = numberValue(arguments["duration"]) ?? asset.duration.seconds
+            let duration = numberValue(arguments["duration"]) ?? ((try? runAsync { try await asset.load(.duration).seconds }) ?? 0)
             let changes = try runAsync {
                 try await CursorHoverAnalyzer.detectHoverChanges(
                     url: URL(fileURLWithPath: mediaPath),

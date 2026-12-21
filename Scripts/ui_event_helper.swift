@@ -38,7 +38,7 @@ func windows(pid: pid_t) {
 
 func activate(pid: pid_t) {
     guard let app = NSRunningApplication(processIdentifier: pid) else { fail("process not found") }
-    print(app.activate(options: [.activateIgnoringOtherApps]))
+    print(app.activate(options: []))
 }
 
 func eventSource() -> CGEventSource? {
@@ -80,7 +80,10 @@ func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
     let start = CGPoint(x: x1, y: y1)
     post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: start, mouseButton: .left))
     usleep(50_000)
-    post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: start, mouseButton: .left))
+    if let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: start, mouseButton: .left) {
+        down.setIntegerValueField(.mouseEventClickState, value: 1)
+        post(down)
+    }
     let steps = 16
     for index in 1...steps {
         let fraction = Double(index) / Double(steps)
@@ -88,7 +91,10 @@ func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
         post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left))
         usleep(18_000)
     }
-    post(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: CGPoint(x: x2, y: y2), mouseButton: .left))
+    if let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: CGPoint(x: x2, y: y2), mouseButton: .left) {
+        up.setIntegerValueField(.mouseEventClickState, value: 1)
+        post(up)
+    }
     print("dragged \(Int(x1)),\(Int(y1))->\(Int(x2)),\(Int(y2))")
 }
 
@@ -104,21 +110,50 @@ func scroll(x: Double, y: Double, delta: Int32) {
     print("scrolled \(delta) at \(Int(x)),\(Int(y))")
 }
 
+func postKey(_ keyCode: UInt16, down isDown: Bool, flags: CGEventFlags, source: CGEventSource?) {
+    guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: isDown) else {
+        fail("could not create key event")
+    }
+    event.flags = flags
+    post(event)
+}
+
 func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
     let source = eventSource()
     var flags = CGEventFlags()
     if command { flags.insert(.maskCommand) }
     if shift { flags.insert(.maskShift) }
     if option { flags.insert(.maskAlternate) }
-    guard let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: true),
-          let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: false) else {
-        fail("could not create key event")
+    // Post the modifier keys themselves rather than relying only on per-event
+    // flags. macOS menu/key-equivalent matching tracks current keyboard state,
+    // and synthetic flag-only combinations are intermittently ignored.
+    if command {
+        postKey(55, down: true, flags: flags, source: source)
+        usleep(18_000)
     }
-    down.flags = flags
-    up.flags = flags
-    post(down)
+    if option {
+        postKey(58, down: true, flags: flags, source: source)
+        usleep(18_000)
+    }
+    if shift {
+        postKey(56, down: true, flags: flags, source: source)
+        usleep(18_000)
+    }
+    postKey(keyCode, down: true, flags: flags, source: source)
     usleep(35_000)
-    post(up)
+    postKey(keyCode, down: false, flags: flags, source: source)
+    if shift {
+        usleep(12_000)
+        postKey(56, down: false, flags: flags, source: source)
+    }
+    if option {
+        usleep(12_000)
+        postKey(58, down: false, flags: flags, source: source)
+    }
+    if command {
+        usleep(12_000)
+        postKey(55, down: false, flags: flags, source: source)
+    }
     print("key \(keyCode)")
 }
 

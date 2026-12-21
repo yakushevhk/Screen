@@ -17,7 +17,7 @@ private func renderCompositionFreezeFrame(asset: AVAsset?, videoComposition: AVV
     generator.requestedTimeToleranceBefore = CMTime(seconds: 0.06, preferredTimescale: 600)
     generator.requestedTimeToleranceAfter = CMTime(seconds: 0.06, preferredTimescale: 600)
     return await withCheckedContinuation { continuation in
-        generator.generateCGImageAsynchronously(for: time) { [generator] image, _, _ in
+        generator.generateCGImageAsynchronously(for: time) { image, _, _ in
             if let image {
                 continuation.resume(returning: NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)))
             } else {
@@ -175,6 +175,7 @@ final class StudioState: ObservableObject {
     private var uiProbeReportTimer: Timer?
     private var uiProbeMouseMonitor: Any?
     private var uiProbeLastMouseHitTest = ""
+    private var uiProbeLastKeyEvent = ""
 
     init() {
         recentProjectPaths = UserDefaults.standard.stringArray(forKey: "recentProjectPaths") ?? []
@@ -197,7 +198,10 @@ final class StudioState: ObservableObject {
             }
         }
         localHotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.handleRecordingHotkey(event) || self.handleEditingHotkey(event) else { return event }
+            guard let self else { return event }
+            let semanticModifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            self.uiProbeLastKeyEvent = "keyCode=\(event.keyCode) modifiers=\(semanticModifiers.rawValue)"
+            guard self.handleRecordingHotkey(event) || self.handleEditingHotkey(event) else { return event }
             return nil
         }
         globalHotkeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -243,7 +247,7 @@ final class StudioState: ObservableObject {
     /// Records the exact AppKit hit-test owner for probe-generated mouse-downs.
     /// This distinguishes a real SwiftUI control defect from an embedded media
     /// view swallowing events on macOS runners where no human can inspect the UI.
-    private nonisolated static func describeMouseHitTest(_ event: NSEvent) -> String {
+    private static func describeMouseHitTest(_ event: NSEvent) -> String {
         guard let window = event.window, let contentView = window.contentView else { return "no-window" }
         let hitPoint = contentView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
         guard let hit = contentView.hitTest(hitPoint) else { return "no-hit" }
@@ -264,9 +268,11 @@ final class StudioState: ObservableObject {
         uiProbeReportTimer?.invalidate()
         if uiProbeMouseMonitor == nil {
             uiProbeMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-                let description = Self.describeMouseHitTest(event)
-                Task { @MainActor in
-                    self?.uiProbeLastMouseHitTest = description
+                // Local event monitors are delivered on the application's main
+                // thread. Updating the diagnostic synchronously preserves the
+                // exact hit-test owner for the click currently being measured.
+                MainActor.assumeIsolated {
+                    self?.uiProbeLastMouseHitTest = Self.describeMouseHitTest(event)
                 }
                 return event
             }
@@ -321,7 +327,8 @@ final class StudioState: ObservableObject {
             "canvasCornerRadius": settings.cornerRadius,
             "canvasShadow": settings.shadow,
             "backgroundHex": settings.backgroundHex,
-            "lastMouseHitTest": uiProbeLastMouseHitTest
+            "lastMouseHitTest": uiProbeLastMouseHitTest,
+            "lastKeyEvent": uiProbeLastKeyEvent
         ]
         if let window = NSApplication.shared.windows.first(where: { $0.isVisible }) {
             payload["windowKey"] = window.isKeyWindow

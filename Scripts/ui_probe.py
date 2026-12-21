@@ -56,6 +56,10 @@ class UIProbe:
 
     def launch(self, project=None, width=1440, height=900, empty=False):
         self.stop()
+        try:
+            self.report_path.unlink()
+        except FileNotFoundError:
+            pass
         self.width = width
         self.height = height
         args = [str(APP), "--ui-size", f"{width}x{height}", "--ui-probe-report", str(self.report_path)]
@@ -76,18 +80,25 @@ class UIProbe:
                 self.process.wait()
         self.process = None
 
+    def refresh_window(self):
+        if not self.process or self.process.poll() is not None:
+            return False
+        try:
+            windows = json.loads(self.helper_cmd("windows", self.process.pid) or "[]")
+        except Exception:
+            return False
+        candidates = [w for w in windows if w.get("width", 0) >= 600 and w.get("height", 0) >= 400 and w.get("layer", 999) == 0]
+        if candidates:
+            self.window = max(candidates, key=lambda w: w.get("width", 0) * w.get("height", 0))
+            return True
+        return False
+
     def wait_for_window(self):
         deadline = time.time() + 15
         while time.time() < deadline:
             if not self.process or self.process.poll() is not None:
                 raise RuntimeError("application exited during UI probe launch")
-            try:
-                windows = json.loads(self.helper_cmd("windows", self.process.pid) or "[]")
-            except Exception:
-                windows = []
-            candidates = [w for w in windows if w.get("width", 0) >= 600 and w.get("height", 0) >= 400 and w.get("layer", 999) == 0]
-            if candidates:
-                self.window = max(candidates, key=lambda w: w.get("width", 0) * w.get("height", 0))
+            if self.refresh_window():
                 return
             time.sleep(0.3)
         raise TimeoutError("editor window did not appear")
@@ -105,12 +116,17 @@ class UIProbe:
                 time.sleep(0.15)
 
     def geometry(self):
+        self.refresh_window()
         report = self.report()
         frame_height = float(self.window.get("height", self.height))
         content_height = float(report.get("contentHeight") or self.height)
         chrome_top = max(0.0, frame_height - content_height)
         self.content_left = float(self.window.get("x", 0))
         self.content_top = float(self.window.get("y", 0)) + chrome_top
+        if float(report.get("contentWidth") or 0) >= 600:
+            self.width = float(report.get("contentWidth"))
+        if content_height >= 400:
+            self.height = content_height
         return report
 
     def point(self, x, y):
@@ -172,10 +188,10 @@ class UIProbe:
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.
-        self.assert_change("isPlaying", report, lambda: self.click(self.central_x(), self.height - 216, "play"), "play click")
+        self.assert_change("isPlaying", report, lambda: self.click(self.playback_button_x(), self.height - 216, "play"), "play click")
         time.sleep(0.7)
         playing = self.report(required=True)
-        self.assert_change("isPlaying", playing, lambda: self.click(self.central_x(), self.height - 216, "pause"), "pause click")
+        self.assert_change("isPlaying", playing, lambda: self.click(self.playback_button_x(), self.height - 216, "pause"), "pause click")
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 
@@ -200,6 +216,18 @@ class UIProbe:
         # 1440×900 probe window. Fixture already contains one item of several of
         # these kinds, so count increments prove the actual button action ran.
         self.click_and_assert_count("zoomCount", rail_x, 610, "rail add zoom")
+
+        # Save-overwrite is safe in this fixture because --open supplied a real
+        # package URL. After the zoom insertion it must clear the dirty state
+        # without presenting a save panel.
+        before = self.report(required=True)
+        self.click(99, 322, "rail save")
+        deadline = time.time() + 4
+        while time.time() < deadline and self.report(required=True).get("hasUnsavedChanges", True):
+            time.sleep(0.2)
+        if self.report(required=True).get("hasUnsavedChanges", True):
+            raise AssertionError("rail save click did not clear the dirty project state")
+
         self.click(rail_x, 672, "rail automatic zoom")
         self.click_and_assert_count("cameraLayoutCount", rail_x, 768, "rail camera")
         self.click_and_assert_count("maskCount", rail_x, 830, "rail mask")
@@ -231,7 +259,7 @@ class UIProbe:
         # require the model value to move in the correct direction.
         before = self.report(required=True)
         timeline_right = self.width - (304 if self.width >= 1240 else 264) - 14
-        zoom_in_x = timeline_right - 20
+        zoom_in_x = timeline_right - 7
         zoom_out_x = zoom_in_x - 104
         self.assert_change("timelineMagnification", before, lambda: self.click(zoom_in_x, self.height - 174, "timeline zoom in"), "timeline-zoom-in click")
         enlarged = self.report(required=True)
@@ -255,12 +283,17 @@ class UIProbe:
         return final
 
     def central_x(self):
-        if self.width < 1120:
-            rail = 78
-        else:
-            rail = 198
+        rail = 78 if self.width < 1120 else 198
         inspector = 264 if self.width < 1240 else 304
         return rail + (self.width - rail - inspector) / 2
+
+    def playback_button_x(self):
+        rail = 78 if self.width < 1120 else 198
+        inspector = 264 if self.width < 1240 else 304
+        center_width = self.width - rail - inspector
+        capsule_width = min(570, max(240, center_width - 60))
+        capsule_left = rail + (center_width - capsule_width) / 2
+        return capsule_left + 31
 
     def write_summary(self, path, final):
         payload = {"final": final, "window": self.window, "log": self.log}

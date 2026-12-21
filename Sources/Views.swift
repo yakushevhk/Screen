@@ -51,9 +51,6 @@ struct StudioRootView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.86), value: state.showQuickExport)
             .animation(.easeInOut(duration: 0.22), value: state.previewFocusMode)
             .tint(accent)
-            // macOS checkbox toggles still read the application accent color
-            // rather than SwiftUI tint; keep the entire inspector monochrome.
-            .accentColor(accent)
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     // Do not launch with inspector text focus: a first-responder
@@ -365,6 +362,11 @@ struct PreviewCanvas: View {
             StudioTheme.background
             if state.canEdit {
                 PlayerView(player: state.player)
+                    // Video is passive editor content. Besides the AppKit host
+                    // returning nil from hitTest, keep SwiftUI itself from
+                    // treating the player surface as an event owner above the
+                    // transport overlay.
+                    .allowsHitTesting(false)
                     .overlay {
                         if let freezeFrame = state.compositionFreezeFrame {
                             ZStack {

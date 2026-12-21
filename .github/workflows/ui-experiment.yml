@@ -29,10 +29,7 @@ jobs:
           ls -l /tmp/openstudio-screen.png 2>&1 || true
           sips -g pixelWidth -g pixelHeight /tmp/openstudio-screen.png 2>&1 || true
           echo '--- accessibility trust probe ---'
-          cat >/tmp/axprobe.swift <<'SWIFT'
-import ApplicationServices
-print("trusted=\(AXIsProcessTrusted())")
-SWIFT
+          printf '%s\n' 'import ApplicationServices' 'print("trusted=\\(AXIsProcessTrusted())")' >/tmp/axprobe.swift
           swiftc /tmp/axprobe.swift -o /tmp/axprobe && /tmp/axprobe || true
           echo '--- app log ---'
           cat /tmp/openstudio-app.log || true

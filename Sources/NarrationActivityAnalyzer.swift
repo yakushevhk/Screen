@@ -40,7 +40,7 @@ enum NarrationActivityAnalyzer {
     static func channelCount(for track: AVAssetTrack) async -> Int {
         let descriptions = (try? await track.load(.formatDescriptions)) ?? []
         guard let rawDescription = descriptions.first,
-              let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(rawDescription as! CMFormatDescription) else { return 0 }
+              let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(rawDescription) else { return 0 }
         return Int(streamDescription.pointee.mChannelsPerFrame)
     }
 
@@ -64,7 +64,7 @@ enum NarrationActivityAnalyzer {
         var channels = max(1, await channelCount(for: track))
         let formatDescriptions = try await track.load(.formatDescriptions)
         if let rawDescription = formatDescriptions.first,
-           let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(rawDescription as! CMFormatDescription) {
+           let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(rawDescription) {
             sampleRate = streamDescription.pointee.mSampleRate
             channels = max(1, Int(streamDescription.pointee.mChannelsPerFrame))
         }

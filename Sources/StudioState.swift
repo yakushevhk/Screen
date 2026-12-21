@@ -397,6 +397,10 @@ final class StudioState: ObservableObject {
             togglePreviewFocusMode()
             return true
         }
+        if event.keyCode == 1, modifiers == [.command] {
+            saveProject()
+            return true
+        }
         if event.keyCode == 6, modifiers == [.command] {
             undo()
             return true

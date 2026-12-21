@@ -231,6 +231,21 @@ class UIProbe:
         self.log.append({"action": "click", "label": label, "x": round(gx, 1), "y": round(gy, 1), "output": output})
         time.sleep(0.45)
 
+
+    def right_click(self, x, y, label):
+        self.geometry()
+        self.ensure_local_x_visible(x)
+        gx, gy = self.point(x, y)
+        output = self.helper_cmd("right-click", gx, gy)
+        self.log.append({"action": "right-click", "label": label, "x": round(gx, 1), "y": round(gy, 1), "output": output})
+        time.sleep(0.55)
+
+    def raw_window_count(self):
+        try:
+            return len(json.loads(self.helper_cmd("windows", self.process.pid) or "[]"))
+        except Exception:
+            return -1
+
     def drag(self, x1, y1, x2, y2, label):
         self.geometry()
         self.ensure_local_x_visible((x1 + x2) / 2)
@@ -385,7 +400,7 @@ class UIProbe:
         while time.time() < deadline:
             after = self.report()
             if after.get(key) != before.get(key):
-                self.log.append({"assertion": label, "key": key, "before": before.get(key), "after": after.get(key), "passed": True})
+                self.log.append({"assertion": label, "key": key, "before": before.get(key), "after": after.get(key), "passed": True, "windowKey": after.get("windowKey"), "firstResponderType": after.get("firstResponderType")})
                 return after
             time.sleep(0.2)
         if ax_query and self.process and self.process.poll() is None:
@@ -520,6 +535,26 @@ class UIProbe:
         else:
             raise AssertionError(f"clip body click did not seek near {first_center}: {self.report(required=True)}")
 
+        # The clip context menu is a separate AppKit menu window. Open it with
+        # a real secondary click, keep the capture as documentation evidence,
+        # then dismiss it without choosing a destructive item.
+        windows_before_menu = self.raw_window_count()
+        self.right_click(self.timeline_x(first_center), clip_y, "timeline clip context menu")
+        windows_with_menu = self.raw_window_count()
+        self.screenshot("probe-timeline-context-menu.png")
+        self.key(53, label="escape dismiss context menu")
+        if windows_before_menu >= 0 and windows_with_menu <= windows_before_menu:
+            raise AssertionError(f"clip context menu window did not appear: {windows_before_menu} -> {windows_with_menu}")
+
+        left_edge_x = self.timeline_x(0)
+        before_duration = float(self.report(required=True).get("duration", 0))
+        self.drag(left_edge_x + 3, clip_y, left_edge_x + 63, clip_y, "timeline left-edge trim")
+        left_trimmed_duration = float(self.report(required=True).get("duration", 0))
+        if left_trimmed_duration >= before_duration - 0.25:
+            raise AssertionError(f"timeline left-edge drag did not trim duration: {before_duration} -> {left_trimmed_duration}")
+        self.key(6, "command", label="command-z undo left trim")
+        time.sleep(0.7)
+
         edge_x = self.timeline_x(first_end)
         before_duration = float(self.report(required=True).get("duration", 0))
         self.drag(edge_x - 3, clip_y, edge_x - 83, clip_y, "timeline right-edge trim")
@@ -552,6 +587,19 @@ class UIProbe:
                 raise AssertionError(f"zoom lane body drag did not move timing: {zoom_start} -> {moved_start}")
             self.screenshot("probe-timeline-overlay-drag.png")
             self.key(6, "command", label="command-z undo zoom lane drag")
+            time.sleep(0.7)
+
+            zoom_right_edge = self.timeline_x(zoom_end)
+            self.drag(zoom_right_edge - 3, zoom_y, zoom_right_edge + 48, zoom_y, "timeline zoom edge resize")
+            deadline = time.time() + 3
+            while time.time() < deadline:
+                resized_end = float(self.report(required=True).get("firstZoomEnd", -1))
+                if resized_end > zoom_end + 0.15:
+                    break
+                time.sleep(0.2)
+            else:
+                raise AssertionError(f"zoom lane edge drag did not resize timing: {zoom_end} -> {resized_end}")
+            self.key(6, "command", label="command-z undo zoom edge resize")
             time.sleep(0.7)
 
         order_before = self.report(required=True).get("clipOrder", [])

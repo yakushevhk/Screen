@@ -17,7 +17,7 @@ private func renderCompositionFreezeFrame(asset: AVAsset?, videoComposition: AVV
     generator.requestedTimeToleranceBefore = CMTime(seconds: 0.06, preferredTimescale: 600)
     generator.requestedTimeToleranceAfter = CMTime(seconds: 0.06, preferredTimescale: 600)
     return await withCheckedContinuation { continuation in
-        generator.generateCGImageAsynchronouslyForTime(time) { image, _, _ in
+        generator.generateCGImageAsynchronously(for: time) { image, _, _ in
             if let image {
                 continuation.resume(returning: NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)))
             } else {
@@ -25,6 +25,18 @@ private func renderCompositionFreezeFrame(asset: AVAsset?, videoComposition: AVV
             }
         }
     }
+}
+
+
+private func loadMediaDurations(paths: [String]) async -> [String: Double] {
+    var loaded: [String: Double] = [:]
+    for path in paths {
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        if let seconds = try? await asset.load(.duration).seconds, seconds.isFinite, seconds > 0 {
+            loaded[path] = seconds
+        }
+    }
+    return loaded
 }
 
 @MainActor
@@ -2013,13 +2025,7 @@ final class StudioState: ObservableObject {
         let missing = Array(Set(paths).filter { mediaSourceDurations[$0] == nil })
         guard !missing.isEmpty else { return }
         Task.detached(priority: .utility) {
-            var loaded: [String: Double] = [:]
-            for path in missing {
-                let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-                if let seconds = try? await asset.load(.duration).seconds, seconds.isFinite, seconds > 0 {
-                    loaded[path] = seconds
-                }
-            }
+            let loaded = await loadMediaDurations(paths: missing)
             await MainActor.run {
                 for (path, seconds) in loaded {
                     self.mediaSourceDurations[path] = seconds

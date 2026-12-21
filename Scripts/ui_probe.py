@@ -728,11 +728,11 @@ class UIProbe:
         # the control itself, the trailing space verifies that editor-wide
         # playback hotkeys remain disabled while a text field has focus.
         self.click_target("inspector.speaker-notes", inspector_left + 140, 300, "speaker notes field")
-        self.type_text("UI", "speaker notes unicode input")
+        self.type_text("Demo notes", "speaker notes unicode input")
         deadline = time.time() + 3
         while time.time() < deadline:
             notes_report = self.report(required=True)
-            if "UI" in str(notes_report.get("speakerNotes", "")):
+            if "Demo notes" in str(notes_report.get("speakerNotes", "")):
                 break
             time.sleep(0.2)
         else:

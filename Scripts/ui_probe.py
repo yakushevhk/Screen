@@ -97,7 +97,7 @@ class UIProbe:
         self.configure_event_permission_route()
 
     def helper_cmd(self, *args, timeout=10):
-        if getattr(self, "events_via_osascript", False) and args and args[0] in {"click", "double-click", "drag", "scroll", "key"}:
+        if getattr(self, "events_via_osascript", False) and args and args[0] in {"click", "double-click", "drag", "scroll", "key", "type"}:
             return self.helper_cmd_via_osascript(*args, timeout=timeout)
         return run([str(self.helper), *map(str, args)], timeout).stdout.strip()
 
@@ -264,6 +264,11 @@ class UIProbe:
         output = self.helper_cmd("key", keycode, *modifiers)
         self.log.append({"action": "key", "label": label, "output": output})
         time.sleep(0.25)
+
+    def type_text(self, text, label):
+        output = self.helper_cmd("type", text)
+        self.log.append({"action": "type", "label": label, "output": output})
+        time.sleep(0.3)
 
     def scroll_rail(self, amount):
         self.geometry()
@@ -486,8 +491,19 @@ class UIProbe:
         verify_external_video_pixels(str(self.work / "probe-main-external.png"))
 
         # The first synthetic mouse-down may only activate a backgrounded Mac
-        # window. Spend it on the inert preview canvas so transport/layer clicks
-        # afterwards measure behavior rather than window activation semantics.
+        # window. Wait for real key/application state first, then spend an inert
+        # canvas click so transport/layer clicks measure behavior rather than
+        # window activation semantics. This ordering is important on CI because
+        # AppleScript activation occasionally completes after the first click.
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            activation_state = self.report(required=True)
+            if activation_state.get("windowKey") and activation_state.get("applicationActive"):
+                break
+            self.helper_cmd("activate", self.process.pid)
+            time.sleep(0.3)
+        else:
+            raise AssertionError(f"editor window did not become key/active: {activation_state}")
         self.click(self.central_x(), 150, "activate editor window")
         self.helper_cmd("activate", self.process.pid)
 
@@ -708,6 +724,33 @@ class UIProbe:
         self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.area", inspector_left + 229, mode_y, "inspector area mode"), "inspector-area-mode click", ax_query="recording.mode.area")
         self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.display", inspector_left + 74, mode_y, "inspector display mode"), "inspector-display-mode click", ax_query="recording.mode.display")
 
+        # Editable inspector text must receive real key input. Besides proving
+        # the control itself, the trailing space verifies that editor-wide
+        # playback hotkeys remain disabled while a text field has focus.
+        self.click_target("inspector.speaker-notes", inspector_left + 140, 300, "speaker notes field")
+        self.type_text("UI", "speaker notes unicode input")
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            notes_report = self.report(required=True)
+            if "UI" in str(notes_report.get("speakerNotes", "")):
+                break
+            time.sleep(0.2)
+        else:
+            raise AssertionError(f"speaker notes field did not receive typed text: {notes_report}")
+        if "Text" not in str(notes_report.get("firstResponderType", "")):
+            raise AssertionError(f"speaker notes click did not focus a text responder: {notes_report.get('firstResponderType')}")
+        notes_before_space = str(notes_report.get("speakerNotes", ""))
+        self.key(49, label="space inside focused speaker notes")
+        deadline = time.time() + 2
+        while time.time() < deadline:
+            notes_after_space = self.report(required=True)
+            if len(str(notes_after_space.get("speakerNotes", ""))) > len(notes_before_space) and not notes_after_space.get("isPlaying"):
+                break
+            time.sleep(0.15)
+        else:
+            raise AssertionError(f"space did not edit focused speaker notes or triggered playback: {notes_after_space}")
+        self.click(self.central_x(), 150, "leave speaker notes focus")
+
         # Timeline magnification controls are compact icon buttons; use both and
         # require the model value to move in the correct direction.
         before = self.report(required=True)
@@ -855,6 +898,8 @@ def main():
         probe.launch(project=project, width=980, height=640)
         probe.wait_for_editable(timeout=30)
         probe.geometry()
+        if abs(probe.width - 980) > 4 or abs(probe.height - 640) > 4:
+            raise AssertionError(f"compact adaptive window did not reach requested dimensions: {probe.width}x{probe.height}")
         probe.screenshot("probe-compact.png")
         compact_before = probe.report(required=True)
         probe.assert_change("previewFocusMode", compact_before, lambda: probe.click_target("preview.focus", 980 - 235, 61, "compact focus preview"), "compact-focus-preview click", ax_query="preview.focus")
@@ -867,12 +912,17 @@ def main():
         probe.launch(project=project, width=1240, height=760)
         probe.wait_for_editable(timeout=30)
         probe.geometry()
+        if abs(probe.width - 1240) > 4 or abs(probe.height - 760) > 4:
+            raise AssertionError(f"medium adaptive window did not reach requested dimensions: {probe.width}x{probe.height}")
         probe.screenshot("probe-medium.png")
         probe.stop()
 
         probe.launch(project=None, width=1440, height=900, empty=True)
         time.sleep(1.0)
         probe.geometry()
+        empty_report = probe.report(required=True)
+        if empty_report.get("canEdit") or empty_report.get("duration") != 0:
+            raise AssertionError(f"empty launch unexpectedly exposed editing state: {empty_report}")
         probe.screenshot("probe-empty.png")
         probe.stop()
 

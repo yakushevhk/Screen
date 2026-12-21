@@ -316,6 +316,7 @@ final class StudioState: ObservableObject {
             "lastError": lastError ?? "",
             "projectPath": projectURL?.path ?? "",
             "recordingMode": settings.recordingMode.rawValue,
+            "speakerNotes": settings.speakerNotes,
             "canvasPadding": settings.padding,
             "canvasCornerRadius": settings.cornerRadius,
             "canvasShadow": settings.shadow,

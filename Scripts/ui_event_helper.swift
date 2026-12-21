@@ -56,9 +56,15 @@ func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false)
     let button: CGMouseButton = right ? .right : .left
     post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: button))
     usleep(45_000)
-    post(CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseDown : .leftMouseDown, mouseCursorPosition: point, mouseButton: button))
-    usleep(90_000)
-    post(CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseUp : .leftMouseUp, mouseCursorPosition: point, mouseButton: button))
+    if let down = CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseDown : .leftMouseDown, mouseCursorPosition: point, mouseButton: button) {
+        down.setIntegerValueField(.mouseEventClickState, value: 1)
+        post(down)
+    }
+    usleep(110_000)
+    if let up = CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseUp : .leftMouseUp, mouseCursorPosition: point, mouseButton: button) {
+        up.setIntegerValueField(.mouseEventClickState, value: 1)
+        post(up)
+    }
     if doubleClick {
         usleep(55_000)
         post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left))
@@ -116,6 +122,24 @@ func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
     print("key \(keyCode)")
 }
 
+
+
+func typeText(_ text: String) {
+    let source = eventSource()
+    let utf16 = Array(text.utf16)
+    guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
+          let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) else {
+        fail("could not create unicode key event")
+    }
+    utf16.withUnsafeBufferPointer { buffer in
+        CGEventKeyboardSetUnicodeString(down, buffer.count, buffer.baseAddress)
+        CGEventKeyboardSetUnicodeString(up, buffer.count, buffer.baseAddress)
+    }
+    post(down)
+    usleep(30_000)
+    post(up)
+    print("typed \(text.count) characters")
+}
 
 func axAttribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
     var value: CFTypeRef?
@@ -267,6 +291,9 @@ case "axmove":
     axMoveWindow(pid: pid, x: x, y: y)
 case "screens":
     displays()
+case "type":
+    guard arguments.count >= 3 else { fail("type requires text") }
+    typeText(arguments[2])
 case "key":
     guard arguments.count >= 3, let keyCode = UInt16(arguments[2]) else { fail("key requires keyCode") }
     key(

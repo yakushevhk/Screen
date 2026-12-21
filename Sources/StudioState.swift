@@ -247,6 +247,7 @@ final class StudioState: ObservableObject {
             "annotationCount": annotations.count,
             "canUndo": canUndo,
             "canRedo": canRedo,
+            "hasUnsavedChanges": hasUnsavedChanges,
             "statusMessage": statusMessage,
             "lastError": lastError ?? "",
             "projectPath": projectURL?.path ?? ""

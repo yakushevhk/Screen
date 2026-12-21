@@ -906,6 +906,9 @@ def main():
         probe.screenshot("probe-compact-focus.png")
         compact_focused = probe.report(required=True)
         probe.assert_change("previewFocusMode", compact_focused, lambda: probe.click_target("preview.focus", 980 - 235, 61, "compact leave focus preview"), "compact-leave-focus-preview click", ax_query="preview.focus")
+        # Compact mode collapses the rail to icons; prove those smaller adaptive
+        # targets still perform the same editing action rather than merely fit.
+        probe.click_and_assert_count("zoomCount", 39, probe.rail_y("zoom"), "rail add zoom")
         compact = probe.report(required=True)
         probe.stop()
 

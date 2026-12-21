@@ -12,7 +12,9 @@ jobs:
       - name: Validate SF Symbols
         run: python3 Scripts/validate_sf_symbols.py
       - name: Install image validation dependency
-        run: python3 -m pip install --user pillow
+        run: |
+          python3 -m venv /tmp/openstudio-ui-venv
+          /tmp/openstudio-ui-venv/bin/pip install pillow
       - name: Build app
         run: ./build.sh
       - name: Try to enlarge virtual display
@@ -29,7 +31,7 @@ jobs:
           system_profiler SPDisplaysDataType 2>/dev/null | head -80 || true
       - name: Probe native UI
         run: |
-          python3 Scripts/ui_probe.py /tmp/openstudio-ui-probe
+          /tmp/openstudio-ui-venv/bin/python Scripts/ui_probe.py /tmp/openstudio-ui-probe
       - name: Diagnostic AppleScript access
         if: always()
         run: |

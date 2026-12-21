@@ -912,10 +912,10 @@ def main():
         compact = probe.report(required=True)
         probe.stop()
 
-        probe.launch(project=project, width=1240, height=760)
+        probe.launch(project=project, width=1180, height=720)
         probe.wait_for_editable(timeout=30)
         probe.geometry()
-        if abs(probe.width - 1240) > 4 or abs(probe.height - 760) > 4:
+        if abs(probe.width - 1180) > 4 or abs(probe.height - 720) > 4:
             raise AssertionError(f"medium adaptive window did not reach requested dimensions: {probe.width}x{probe.height}")
         probe.screenshot("probe-medium.png")
         probe.stop()

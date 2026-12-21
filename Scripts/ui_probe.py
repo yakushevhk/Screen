@@ -475,7 +475,7 @@ class UIProbe:
         report = self.wait_for_editable()
         self.write_accessibility_diagnostics()
         self.screenshot("probe-main.png")
-        verify_external_video_pixels(str(self.artifact_dir / "probe-main-external.png"))
+        verify_external_video_pixels(str(self.work / "probe-main-external.png"))
 
         # The first synthetic mouse-down may only activate a backgrounded Mac
         # window. Spend it on the inert preview canvas so transport/layer clicks
@@ -700,6 +700,7 @@ class UIProbe:
         enlarged = self.report(required=True)
         if enlarged.get("timelineMagnification", 1) <= before.get("timelineMagnification", 1):
             raise AssertionError("timeline zoom-in did not increase magnification")
+        self.screenshot("probe-timeline-magnification.png")
         self.assert_change("timelineMagnification", enlarged, lambda: self.click_target("timeline.zoom-out", zoom_out_x, self.height - 166, "timeline zoom out"), "timeline-zoom-out click", ax_query="timeline.zoom-out")
 
         # Keyboard coverage: split uses Cmd+B and undo/redo use the native menu

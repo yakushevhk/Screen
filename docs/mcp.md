@@ -10,7 +10,7 @@ The server speaks JSON-RPC over stdio with `Content-Length` headers. A small dep
 
 ## Surface
 
-The server currently exposes **122 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
+The server currently exposes **123 tools**. `analysis/mcp-tool-scan.txt` contains the 78 exact tool names discovered during analysis of the original application; the smoke test verifies that none are missing.
 
 Major groups:
 
@@ -53,6 +53,10 @@ finally:
 ```
 
 ## Useful automation operations
+
+### Clip editing
+
+`timeline_split`, `clip_update`, `clip_duplicate`, `clip_remove`, `clip_merge` and `clip_move` operate on the real project timing model. `clip_duplicate` accepts `index` or `id`, inserts the copy immediately after the source clip, returns `clipID`/`index`, moves outgoing boundary-transition ownership to the copy and ripples later playback-timed overlays/audio insertion points. `clip_remove` performs the inverse ripple operation, shortening or removing overlay ranges inside the deleted scene instead of leaving them attached to unrelated following footage. Splitting keeps an outgoing transition on the right-hand remainder; healing preserves the second clip's outgoing edge.
 
 ### Audio mastering
 

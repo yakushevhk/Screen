@@ -145,6 +145,7 @@ enum MCPServer {
             ["name": "clip_split", "description": "Alias for timeline_split", "inputSchema": schema(["projectPath": path, "time": number], ["projectPath", "time"])],
             ["name": "clip_update", "description": "Update clip source range, speed, volume, mute and fades", "inputSchema": schema(project, ["projectPath"])],
             ["name": "clip_remove", "description": "Remove a clip by id or index", "inputSchema": schema(project, ["projectPath"])],
+            ["name": "clip_duplicate", "description": "Duplicate a clip immediately after itself by id or index", "inputSchema": schema(project, ["projectPath"])],
             ["name": "clip_merge", "description": "Merge a clip with the next compatible clip", "inputSchema": schema(project, ["projectPath"])],
             ["name": "zoom_add", "description": "Add a zoom segment to a project", "inputSchema": schema(project, ["projectPath"])],
             ["name": "zoom_update", "description": "Update a zoom segment by id or index", "inputSchema": schema(project, ["projectPath"])],
@@ -484,6 +485,11 @@ enum MCPServer {
                 right.id = UUID()
                 left.sourceEnd = selected.sourceTime
                 right.sourceStart = selected.sourceTime
+                // A split creates a plain internal cut. The outgoing transition
+                // remains owned by the right-hand remainder's original end.
+                left.overlapAfter = 0
+                left.transitionAfter = nil
+                left.transitionDurationAfter = nil
                 document.clips.replaceSubrange(index...index, with: [left, right])
                 return "Split clip at \(time)"
             }
@@ -543,8 +549,14 @@ enum MCPServer {
         case "clip_remove":
             return try mutateProject(arguments) { document in
                 guard let index = itemIndex(in: document.clips, arguments: arguments) else { throw MCPError.failed("Clip id or index is required") }
-                document.clips.remove(at: index)
+                guard document.removeClip(at: index) else { throw MCPError.failed("The last project clip cannot be removed.") }
                 return "Clip removed"
+            }
+        case "clip_duplicate":
+            return try mutateProject(arguments) { document in
+                guard let index = itemIndex(in: document.clips, arguments: arguments) else { throw MCPError.failed("Clip id or index is required") }
+                guard let duplicateID = document.duplicateClip(at: index) else { throw MCPError.failed("Clip could not be duplicated.") }
+                return jsonString(["clipID": duplicateID.uuidString, "index": index + 1])
             }
         case "clip_merge":
             return try mutateProject(arguments) { document in
@@ -555,6 +567,11 @@ enum MCPServer {
                     throw MCPError.failed("Adjacent clips are not directly mergeable.")
                 }
                 document.clips[index].sourceEnd = right.sourceEnd
+                // Healing removes the internal edge; preserve the second clip's
+                // outgoing transition rather than the transition into the cut.
+                document.clips[index].overlapAfter = right.overlapAfter
+                document.clips[index].transitionAfter = right.transitionAfter
+                document.clips[index].transitionDurationAfter = right.transitionDurationAfter
                 document.clips.remove(at: index + 1)
                 return "Clips merged"
             }

@@ -1555,82 +1555,38 @@ final class StudioState: ObservableObject {
     func duplicateClip(_ id: UUID) {
         guard let index = clips.firstIndex(where: { $0.id == id }) else { return }
         checkpoint()
-        let oldClips = clips
-        let oldDuration = TimelineMapper.duration(for: oldClips)
-        let insertionTime = TimelineMapper.ranges(for: oldClips)[index].end
-        var duplicate = clips[index]
-        duplicate.id = UUID()
-        // Boundary transition data belongs to the outgoing edge of the copied
-        // media. Move it to the duplicate so the copy does not unexpectedly
-        // crossfade into itself, while the duplicate preserves the original
-        // transition into the following scene.
-        clips[index].overlapAfter = 0
-        clips[index].transitionAfter = nil
-        clips[index].transitionDurationAfter = nil
-        clips.insert(duplicate, at: index + 1)
-        let delta = TimelineMapper.duration(for: clips) - oldDuration
-        shiftPlaybackTimedElements(after: insertionTime, by: delta)
-        selectedClipID = duplicate.id
+        var document = currentDocument()
+        guard let duplicateID = document.duplicateClip(at: index) else { return }
+        clips = document.clips
+        zooms = document.zooms
+        cameraLayouts = document.cameraLayouts
+        masks = document.masks
+        captions = document.captions
+        titleCards = document.titleCards
+        annotations = document.annotations
+        shortcuts = document.shortcuts
+        cursorSegments = document.cursorSegments
+        audioSegments = document.audioSegments
+        selectedClipID = duplicateID
         statusMessage = "Clip duplicated"
         refreshComposition()
     }
 
-    private func shiftPlaybackTimedElements(after time: Double, by delta: Double) {
-        guard delta.isFinite, abs(delta) > 0.001 else { return }
-        func shiftedRange(_ start: Double, _ end: Double) -> (start: Double, end: Double) {
-            let shiftedStart = start >= time ? max(0, start + delta) : start
-            let shiftedEnd = end > time ? max(shiftedStart, end + delta) : end
-            return (shiftedStart, max(shiftedStart, shiftedEnd))
-        }
-        for index in zooms.indices {
-            let mapped = shiftedRange(zooms[index].start, zooms[index].end)
-            zooms[index].start = mapped.start
-            zooms[index].end = mapped.end
-        }
-        for index in cameraLayouts.indices {
-            let mapped = shiftedRange(cameraLayouts[index].start, cameraLayouts[index].end)
-            cameraLayouts[index].start = mapped.start
-            cameraLayouts[index].end = mapped.end
-        }
-        for index in masks.indices {
-            let mapped = shiftedRange(masks[index].start, masks[index].end)
-            masks[index].start = mapped.start
-            masks[index].end = mapped.end
-        }
-        for index in captions.indices {
-            let mapped = shiftedRange(captions[index].start, captions[index].end)
-            captions[index].start = mapped.start
-            captions[index].end = mapped.end
-        }
-        for index in titleCards.indices {
-            let mapped = shiftedRange(titleCards[index].start, titleCards[index].end)
-            titleCards[index].start = mapped.start
-            titleCards[index].end = mapped.end
-        }
-        for index in annotations.indices {
-            let mapped = shiftedRange(annotations[index].start, annotations[index].end)
-            annotations[index].start = mapped.start
-            annotations[index].end = mapped.end
-        }
-        for index in shortcuts.indices {
-            let mapped = shiftedRange(shortcuts[index].start, shortcuts[index].end)
-            shortcuts[index].start = mapped.start
-            shortcuts[index].end = mapped.end
-        }
-        for index in cursorSegments.indices {
-            let mapped = shiftedRange(cursorSegments[index].start, cursorSegments[index].end)
-            cursorSegments[index].start = mapped.start
-            cursorSegments[index].end = mapped.end
-        }
-        for index in audioSegments.indices where audioSegments[index].insertAt >= time {
-            audioSegments[index].insertAt = max(0, audioSegments[index].insertAt + delta)
-        }
-    }
-
     func deleteClip(_ id: UUID) {
-        guard clips.count > 1 else { return }
+        guard clips.count > 1, let index = clips.firstIndex(where: { $0.id == id }) else { return }
         checkpoint()
-        clips.removeAll { $0.id == id }
+        var document = currentDocument()
+        guard document.removeClip(at: index) else { return }
+        clips = document.clips
+        zooms = document.zooms
+        cameraLayouts = document.cameraLayouts
+        masks = document.masks
+        captions = document.captions
+        titleCards = document.titleCards
+        annotations = document.annotations
+        shortcuts = document.shortcuts
+        cursorSegments = document.cursorSegments
+        audioSegments = document.audioSegments
         if selectedClipID == id { selectedClipID = clips.first?.id }
         statusMessage = "Clip removed"
         refreshComposition()

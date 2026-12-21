@@ -344,6 +344,26 @@ def main():
         require(restored_boundary_zoom and abs(restored_boundary_zoom.get("start", 99)) < 0.04 and abs(restored_boundary_zoom.get("end", 99) - 1.5) < 0.04, f"boundary-aligned zoom did not remap back after reverse reorder: {restored_boundary_zoom}")
         print("timeline-mutations ok (split, reorder, interior/boundary overlay attachment, undo/redo)")
 
+        duplicate_project = work / "duplicate-ripple.openstudio"
+        client.tool("project_create_from_video", {"mediaPath": str(source), "projectPath": str(duplicate_project)}, 30)
+        client.tool("zoom_add", {"projectPath": str(duplicate_project), "start": 1.8, "end": 2.1, "scale": 1.5}, 10)
+        client.tool("clip_update", {"projectPath": str(duplicate_project), "index": 0, "transitionAfter": "flash", "transitionDurationAfter": 0.4}, 10)
+        client.tool("timeline_split", {"projectPath": str(duplicate_project), "time": 1.5}, 10)
+        split_document = json.loads(client.tool("project_get_contents", {"projectPath": str(duplicate_project)}))
+        require(len(split_document["clips"]) == 2, "duplicate fixture split did not produce two clips")
+        require(not split_document["clips"][0].get("transitionAfter") and split_document["clips"][0].get("overlapAfter", 0) == 0, "split incorrectly kept the outgoing transition on the internal cut")
+        require(split_document["clips"][1].get("transitionAfter") == "flash", "split did not preserve the outgoing transition on the remainder")
+        duplicate_result = json.loads(client.tool("clip_duplicate", {"projectPath": str(duplicate_project), "index": 0}, 10))
+        duplicated_document = json.loads(client.tool("project_get_contents", {"projectPath": str(duplicate_project)}))
+        require(len(duplicated_document["clips"]) == 3 and duplicated_document["clips"][1]["id"] == duplicate_result["clipID"], "clip_duplicate did not insert the returned clip after the source")
+        duplicated_zoom = duplicated_document["zooms"][0]
+        require(abs(duplicated_zoom["start"] - 3.3) < 0.04 and abs(duplicated_zoom["end"] - 3.6) < 0.04, f"duplicate did not ripple later overlays: {duplicated_zoom}")
+        client.tool("clip_remove", {"projectPath": str(duplicate_project), "index": 1}, 10)
+        restored_duplicate_document = json.loads(client.tool("project_get_contents", {"projectPath": str(duplicate_project)}))
+        restored_duplicate_zoom = restored_duplicate_document["zooms"][0]
+        require(len(restored_duplicate_document["clips"]) == 2 and abs(restored_duplicate_zoom["start"] - 1.8) < 0.04 and abs(restored_duplicate_zoom["end"] - 2.1) < 0.04, f"ripple delete did not restore overlay timing: {restored_duplicate_zoom}")
+        print("clip-duplicate/ripple-delete ok (MCP duplication, transition ownership, overlay restoration)")
+
         detected_silence = json.loads(client.tool("audio_detect_silence", {"mediaPath": str(pause_source), "thresholdDB": -38, "minimumDuration": 0.5}, 20))
         require(len(detected_silence) == 2, f"expected two silence ranges, got {detected_silence}")
         pause_project = work / "pause-tightening.openstudio"

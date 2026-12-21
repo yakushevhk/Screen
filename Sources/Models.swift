@@ -1312,6 +1312,152 @@ struct ProjectDocument: Codable, Hashable {
         }
     }
 
+    /// Duplicates a clip immediately after itself and ripples timeline-time
+    /// user data after the insertion point. This lives on the document rather
+    /// than in the SwiftUI state object so interactive editing and MCP automation
+    /// cannot diverge in transition or overlay timing behavior.
+    @discardableResult
+    mutating func duplicateClip(at index: Int) -> UUID? {
+        guard clips.indices.contains(index) else { return nil }
+        let oldClips = clips
+        let oldDuration = TimelineMapper.duration(for: oldClips)
+        let insertionTime = TimelineMapper.ranges(for: oldClips)[index].end
+        var duplicate = clips[index]
+        duplicate.id = UUID()
+        // The copied outgoing edge belongs after the duplicate. Clearing it on
+        // the original prevents an unintended transition into its own copy.
+        clips[index].overlapAfter = 0
+        clips[index].transitionAfter = nil
+        clips[index].transitionDurationAfter = nil
+        clips.insert(duplicate, at: index + 1)
+        shiftPlaybackTimedElements(after: insertionTime, by: TimelineMapper.duration(for: clips) - oldDuration)
+        return duplicate.id
+    }
+
+    /// Ripple-removes a clip and the overlay time occupied exclusively by that
+    /// clip. Later timeline-time user data moves earlier with the following
+    /// scenes; ranges crossing the deletion boundary are shortened instead of
+    /// being detached. Undo remains the escape hatch for intentionally removing
+    /// overlays whose range lies entirely inside the deleted scene.
+    @discardableResult
+    mutating func removeClip(at index: Int) -> Bool {
+        guard clips.indices.contains(index), clips.count > 1 else { return false }
+        let oldClips = clips
+        let oldDuration = TimelineMapper.duration(for: oldClips)
+        let deletedRange = TimelineMapper.ranges(for: oldClips)[index]
+        clips.remove(at: index)
+        let delta = TimelineMapper.duration(for: clips) - oldDuration
+        rippleDeletePlaybackTimedElements(from: deletedRange.start, to: deletedRange.end, by: delta)
+        return true
+    }
+
+    private mutating func rippleDeletePlaybackTimedElements(from cutStart: Double, to cutEnd: Double, by delta: Double) {
+        guard delta.isFinite, delta < -0.001, cutEnd > cutStart else { return }
+        func mappedRange(_ start: Double, _ end: Double) -> (start: Double, end: Double)? {
+            if end <= cutStart + 0.000001 { return (start, end) }
+            if start >= cutEnd - 0.000001 {
+                let shiftedStart = max(0, start + delta)
+                return (shiftedStart, max(shiftedStart, end + delta))
+            }
+            if start < cutStart, end > cutEnd {
+                let shiftedEnd = max(start, end + delta)
+                guard shiftedEnd - start >= 0.01 else { return nil }
+                return (start, shiftedEnd)
+            }
+            if start < cutStart {
+                guard cutStart - start >= 0.01 else { return nil }
+                return (start, cutStart)
+            }
+            if end > cutEnd {
+                let shiftedStart = cutStart
+                let shiftedEnd = max(shiftedStart, end + delta)
+                guard shiftedEnd - shiftedStart >= 0.01 else { return nil }
+                return (shiftedStart, shiftedEnd)
+            }
+            return nil
+        }
+        func mapRange<T>(in values: inout [T], _ read: (T) -> (Double, Double), _ write: (inout T, Double, Double) -> Void) {
+            values = values.compactMap { original in
+                let (start, end) = read(original)
+                guard let mapped = mappedRange(start, end) else { return nil }
+                var value = original
+                write(&value, mapped.start, mapped.end)
+                return value
+            }
+        }
+        mapRange(in: &zooms, { ($0.start, $0.end) }, { value, start, end in value.start = start; value.end = end })
+        mapRange(in: &cameraLayouts, { ($0.start, $0.end) }, { value, start, end in value.start = start; value.end = end })
+        mapRange(in: &masks, { ($0.start, $0.end) }, { value, start, end in value.start = start; value.end = end })
+        mapRange(in: &captions, { ($0.start, $0.end) }, { value, start, end in value.start = start; value.end = end })
+        mapRange(in: &titleCards, { ($0.start, $0.end) }, { value, start, end in value.start = start; value.end = end })
+        mapRange(in: &annotations, { ($0.start, $0.end) }, { value, start, end in value.start = start; value.end = end })
+        mapRange(in: &shortcuts, { ($0.start, $0.end) }, { value, start, end in value.start = start; value.end = end })
+        mapRange(in: &cursorSegments, { ($0.start, $0.end) }, { value, start, end in value.start = start; value.end = end })
+        for index in audioSegments.indices {
+            if audioSegments[index].insertAt >= cutEnd {
+                audioSegments[index].insertAt = max(0, audioSegments[index].insertAt + delta)
+            } else if audioSegments[index].insertAt >= cutStart {
+                audioSegments[index].insertAt = cutStart
+            }
+        }
+    }
+
+    /// Moves timeline-time overlay ranges after an insertion/removal boundary.
+    /// Ranges crossing the boundary are extended or shortened rather than being
+    /// detached from the underlying scene; transcript and interaction telemetry
+    /// deliberately stay in source time and are not shifted here.
+    mutating func shiftPlaybackTimedElements(after time: Double, by delta: Double) {
+        guard delta.isFinite, abs(delta) > 0.001 else { return }
+        func shiftedRange(_ start: Double, _ end: Double) -> (start: Double, end: Double) {
+            let shiftedStart = start >= time ? max(0, start + delta) : start
+            let shiftedEnd = end > time ? max(shiftedStart, end + delta) : end
+            return (shiftedStart, max(shiftedStart, shiftedEnd))
+        }
+        for index in zooms.indices {
+            let mapped = shiftedRange(zooms[index].start, zooms[index].end)
+            zooms[index].start = mapped.start
+            zooms[index].end = mapped.end
+        }
+        for index in cameraLayouts.indices {
+            let mapped = shiftedRange(cameraLayouts[index].start, cameraLayouts[index].end)
+            cameraLayouts[index].start = mapped.start
+            cameraLayouts[index].end = mapped.end
+        }
+        for index in masks.indices {
+            let mapped = shiftedRange(masks[index].start, masks[index].end)
+            masks[index].start = mapped.start
+            masks[index].end = mapped.end
+        }
+        for index in captions.indices {
+            let mapped = shiftedRange(captions[index].start, captions[index].end)
+            captions[index].start = mapped.start
+            captions[index].end = mapped.end
+        }
+        for index in titleCards.indices {
+            let mapped = shiftedRange(titleCards[index].start, titleCards[index].end)
+            titleCards[index].start = mapped.start
+            titleCards[index].end = mapped.end
+        }
+        for index in annotations.indices {
+            let mapped = shiftedRange(annotations[index].start, annotations[index].end)
+            annotations[index].start = mapped.start
+            annotations[index].end = mapped.end
+        }
+        for index in shortcuts.indices {
+            let mapped = shiftedRange(shortcuts[index].start, shortcuts[index].end)
+            shortcuts[index].start = mapped.start
+            shortcuts[index].end = mapped.end
+        }
+        for index in cursorSegments.indices {
+            let mapped = shiftedRange(cursorSegments[index].start, cursorSegments[index].end)
+            cursorSegments[index].start = mapped.start
+            cursorSegments[index].end = mapped.end
+        }
+        for index in audioSegments.indices where audioSegments[index].insertAt >= time {
+            audioSegments[index].insertAt = max(0, audioSegments[index].insertAt + delta)
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
         case version, mediaPath, trimStart, trimEnd, clips, zooms, cameraLayouts, masks, captions, titleCards, annotations, shortcuts, cursorSegments, audioSegments, transcript, interactionEvents, settings
     }

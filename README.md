@@ -35,7 +35,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Text, arrow, line, rectangle, ellipse, freehand and spotlight annotations with timing, fades and editable geometry
 - Smart vertical reframing that follows cursor/action telemetry for 9:16 social exports
 - Timed recording, push-to-talk microphone gating, capture-time pen/rectangle/arrow/text/privacy-blur/spotlight drawing, capture resolution scaling and H.264/HEVC capture-quality controls
-- stdio MCP/agent automation with 122 tools
+- stdio MCP/agent automation with 123 tools
 
 ## Screenshots
 
@@ -241,7 +241,7 @@ Run the MCP server over stdio:
 ./OpenStudioNative.app/Contents/MacOS/OpenStudioNative --mcp
 ```
 
-The server uses `Content-Length` JSON-RPC framing and exposes 122 tools, including exact-name coverage for all 78 tool names discovered in the original product analysis. It can create/edit/search/export projects, control recording, inspect playback, manage presets, transcribe media, scan sensitive content and run QA capture workflows.
+The server uses `Content-Length` JSON-RPC framing and exposes 123 tools, including exact-name coverage for all 78 tool names discovered in the original product analysis. It can create/edit/search/export projects, control recording, inspect playback, manage presets, transcribe media, scan sensitive content and run QA capture workflows.
 
 See [docs/mcp.md](docs/mcp.md) and [Scripts/mcp_client.py](Scripts/mcp_client.py).
 

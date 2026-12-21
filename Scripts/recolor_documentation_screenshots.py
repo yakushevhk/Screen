@@ -20,6 +20,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SCREENSHOTS = ROOT / "assets" / "screenshots"
 MARKER_KEY = "openstudio-amulet-recolor"
 MARKER_VALUE = "1"
+EMPTY_DEFAULTS_KEY = "openstudio-amulet-empty-defaults"
+EMPTY_DEFAULTS_VALUE = "2"
+RAIL_NEUTRAL_KEY = "openstudio-amulet-rail-neutral"
+RAIL_NEUTRAL_VALUE = "1"
 
 
 def already_recolored(image: Image.Image) -> bool:
@@ -193,6 +197,139 @@ def recolor_chrome(path: Path, output: Path, full_chrome: bool = False, mark: bo
         result.save(output)
 
 
+def png_info_with_markers(image: Image.Image, extra: dict[str, str]) -> PngInfo:
+    metadata = PngInfo()
+    for key, value in image.info.items():
+        if isinstance(key, str) and isinstance(value, str):
+            metadata.add_text(key, value)
+    for key, value in extra.items():
+        metadata.add_text(key, value)
+    return metadata
+
+
+def neutralize_rail_wells(image: Image.Image) -> Image.Image:
+    arr = np.array(image).astype(np.float32)
+    height, width = arr.shape[:2]
+    xx = np.arange(width)[None, :]
+    r, g, b = [arr[:, :, i] for i in range(3)]
+    mx = arr.max(axis=2)
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    rail_blue = (xx < width * 0.17) & (b > r + 7) & (b > g + 3) & (mx < 100)
+    neutral = np.repeat((lum * 0.74)[..., None], 3, axis=2)
+    amount = (rail_blue.astype(np.float32) * 0.86)[..., None]
+    arr = arr * (1 - amount) + neutral * amount
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+
+
+def upgrade_full_editor_rails():
+    """Neutralize residual indigo icon wells in full-window documentation captures."""
+    for path in sorted(SCREENSHOTS.glob("*.png")):
+        image = Image.open(path).convert("RGB")
+        width, height = image.size
+        if width < 1100 or height < 700 or image.info.get(RAIL_NEUTRAL_KEY) == RAIL_NEUTRAL_VALUE:
+            continue
+        upgraded = neutralize_rail_wells(image)
+        metadata = png_info_with_markers(image, {
+            MARKER_KEY: MARKER_VALUE,
+            RAIL_NEUTRAL_KEY: RAIL_NEUTRAL_VALUE,
+        })
+        upgraded.save(path, pnginfo=metadata)
+
+
+def interface_font(size: int, bold: bool = False):
+    """Use a close system Sans fallback across macOS and Linux runner images."""
+    candidates = [
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/System/Library/Fonts/SFNS.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]
+    from PIL import ImageFont
+    for candidate in candidates:
+        try:
+            return ImageFont.truetype(candidate, size)
+        except OSError:
+            pass
+    return ImageFont.load_default()
+
+
+def draw_slider(image: Image.Image, center_y: int, fraction: float):
+    """Repaint one tiny inspector slider at screenshot scale with smooth edges."""
+    left, right = 883, 1135
+    center_x = left + (right - left) * fraction
+    box = (872, center_y - 12, 1140, center_y + 13)
+    scale = 4
+    patch = Image.new("RGB", ((box[2] - box[0]) * scale, (box[3] - box[1]) * scale), (20, 20, 22))
+    draw = ImageDraw.Draw(patch)
+
+    def sx(x):
+        return int(round((x - box[0]) * scale))
+
+    def sy(y):
+        return int(round((y - box[1]) * scale))
+
+    track_y0, track_y1 = center_y - 3, center_y + 3
+    draw.rounded_rectangle((sx(left), sy(track_y0), sx(right), sy(track_y1)), radius=3 * scale, fill=(35, 35, 38))
+    draw.rounded_rectangle((sx(left), sy(track_y0), sx(center_x), sy(track_y1)), radius=3 * scale, fill=(224, 224, 226))
+    radius = 8.5 * scale
+    cx, cy = sx(center_x), sy(center_y)
+    draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=(228, 228, 230))
+    patch = patch.resize((box[2] - box[0], box[3] - box[1]), Image.Resampling.LANCZOS)
+    image.paste(patch, box[:2])
+
+
+def upgrade_empty_editor_defaults():
+    """Align the empty-state capture with the current Amulet canvas defaults."""
+    path = SCREENSHOTS / "editor-empty.png"
+    image = Image.open(path).convert("RGB")
+    if image.info.get(EMPTY_DEFAULTS_KEY) == EMPTY_DEFAULTS_VALUE:
+        return
+
+    arr = np.array(image).astype(np.float32)
+    height, width = arr.shape[:2]
+    xx = np.arange(width)[None, :]
+    r, g, b = [arr[:, :, i] for i in range(3)]
+    mx = arr.max(axis=2)
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    # The old inactive rail glyph wells were very dark indigo. They are small
+    # chrome objects rather than footage, so neutralize only the left rail.
+    rail_blue = (xx < width * 0.17) & (b > r + 7) & (b > g + 3) & (mx < 100)
+    neutral = np.repeat((lum * 0.74)[..., None], 3, axis=2)
+    amount = (rail_blue.astype(np.float32) * 0.86)[..., None]
+    arr = arr * (1 - amount) + neutral * amount
+    image = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+
+    # Default canvas controls are now 64/42/0 in a solid black Amulet preset.
+    # The original capture predates those defaults; repainting only these small
+    # control regions keeps the real application capture while removing stale
+    # release-to-release UI copy.
+    draw_slider(image, 538, 64 / 180)
+    draw_slider(image, 584, 42 / 96)
+    draw_slider(image, 630, 0)
+
+    draw = ImageDraw.Draw(image)
+    panel_bg = (20, 20, 22)
+    value_font = interface_font(10)
+    control_font = interface_font(11, bold=True)
+    value_color = (148, 148, 151)
+    for center_y, text in ((518, "64.00"), (564, "42.00"), (610, "0.00")):
+        y0 = center_y - 8
+        draw.rectangle((1098, y0, 1140, y0 + 15), fill=panel_bg)
+        width = draw.textlength(text, font=value_font)
+        draw.text((1134 - width, center_y - 6), text, font=value_font, fill=value_color)
+
+    pill_bg = (30, 31, 32)
+    control_color = (225, 225, 227)
+    draw.rectangle((938, 653, 1016, 670), fill=pill_bg)
+    draw.text((941, 654), "Amulet black", font=control_font, fill=control_color)
+    draw.rectangle((954, 689, 1014, 707), fill=pill_bg)
+    draw.text((957, 690), "solid", font=control_font, fill=control_color)
+
+    metadata = PngInfo()
+    metadata.add_text(MARKER_KEY, MARKER_VALUE)
+    metadata.add_text(EMPTY_DEFAULTS_KEY, EMPTY_DEFAULTS_VALUE)
+    image.save(path, pnginfo=metadata)
+
+
 def finish_empty_editor():
     """Remove the obsolete radial preview glow and desktop-edge leakage."""
     path = SCREENSHOTS / "editor-empty.png"
@@ -254,6 +391,8 @@ def main():
         needs_postprocess = path.name in {"editor-empty.png", "recording-draw-controls.png"}
         recolor_chrome(path, path, full_chrome=needs_postprocess, mark=not needs_postprocess)
     finish_empty_editor()
+    upgrade_empty_editor_defaults()
+    upgrade_full_editor_rails()
     refresh_recording_controls()
 
 

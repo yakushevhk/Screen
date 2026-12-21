@@ -4,9 +4,13 @@ on:
   push:
     branches: [ui-probe-experiment]
 
+concurrency:
+  group: ui-probe-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   probe:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Validate SF Symbols

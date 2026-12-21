@@ -12,8 +12,9 @@ enum CameraSyncAnalyzer {
     static func measureTrackOffset(url: URL) async throws -> CameraSyncMeasurement {
         try await Task.detached(priority: .userInitiated) {
             let asset = AVURLAsset(url: url)
-            let videoTracks = asset.tracks(withMediaType: .video)
-            guard videoTracks.count > 1, let audioTrack = asset.tracks(withMediaType: .audio).first else {
+            let videoTracks = try await asset.loadTracks(withMediaType: .video)
+            let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+            guard videoTracks.count > 1, let audioTrack = audioTracks.first else {
                 throw StudioError.invalidProject("Camera sync measurement requires a recording with a camera video track and an audio track.")
             }
             guard let cameraTime = firstPresentationTime(asset: asset, track: videoTracks[1]),

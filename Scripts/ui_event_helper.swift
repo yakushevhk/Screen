@@ -1,0 +1,145 @@
+import AppKit
+import CoreGraphics
+import Foundation
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
+    exit(2)
+}
+
+func jsonString(_ object: Any) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+          let string = String(data: data, encoding: .utf8) else { return "{}" }
+    return string
+}
+
+func windows(pid: pid_t) {
+    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+    guard let raw = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+        print("[]")
+        return
+    }
+    let windows = raw.compactMap { item -> [String: Any]? in
+        guard let ownerPID = item[kCGWindowOwnerPID as String] as? Int, ownerPID == Int(pid) else { return nil }
+        let bounds = item[kCGWindowBounds as String] as? [String: Any] ?? [:]
+        return [
+            "id": item[kCGWindowNumber as String] as? Int ?? 0,
+            "owner": item[kCGWindowOwnerName as String] as? String ?? "",
+            "name": item[kCGWindowName as String] as? String ?? "",
+            "layer": item[kCGWindowLayer as String] as? Int ?? 0,
+            "x": bounds["X"] as? Double ?? 0,
+            "y": bounds["Y"] as? Double ?? 0,
+            "width": bounds["Width"] as? Double ?? 0,
+            "height": bounds["Height"] as? Double ?? 0
+        ]
+    }
+    print(jsonString(windows))
+}
+
+func activate(pid: pid_t) {
+    guard let app = NSRunningApplication(processIdentifier: pid) else { fail("process not found") }
+    print(app.activate(options: [.activateIgnoringOtherApps]))
+}
+
+func eventSource() -> CGEventSource? {
+    CGEventSource(stateID: .hidSystemState)
+}
+
+func post(_ event: CGEvent?) {
+    guard let event else { fail("could not create CGEvent") }
+    event.post(tap: .cghidEventTap)
+}
+
+func click(x: Double, y: Double, doubleClick: Bool = false) {
+    let point = CGPoint(x: x, y: y)
+    let source = eventSource()
+    post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left))
+    usleep(45_000)
+    post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left))
+    usleep(35_000)
+    post(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
+    if doubleClick {
+        usleep(55_000)
+        post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left))
+        usleep(35_000)
+        post(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
+    }
+    print("clicked \(Int(x)),\(Int(y))")
+}
+
+func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
+    let source = eventSource()
+    let start = CGPoint(x: x1, y: y1)
+    post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: start, mouseButton: .left))
+    usleep(50_000)
+    post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: start, mouseButton: .left))
+    let steps = 16
+    for index in 1...steps {
+        let fraction = Double(index) / Double(steps)
+        let point = CGPoint(x: x1 + (x2 - x1) * fraction, y: y1 + (y2 - y1) * fraction)
+        post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left))
+        usleep(18_000)
+    }
+    post(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: CGPoint(x: x2, y: y2), mouseButton: .left))
+    print("dragged \(Int(x1)),\(Int(y1))->\(Int(x2)),\(Int(y2))")
+}
+
+func scroll(x: Double, y: Double, delta: Int32) {
+    let point = CGPoint(x: x, y: y)
+    let source = eventSource()
+    post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left))
+    usleep(40_000)
+    guard let event = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0) else {
+        fail("could not create scroll event")
+    }
+    event.post(tap: .cghidEventTap)
+    print("scrolled \(delta) at \(Int(x)),\(Int(y))")
+}
+
+func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
+    let source = eventSource()
+    var flags = CGEventFlags()
+    if command { flags.insert(.maskCommand) }
+    if shift { flags.insert(.maskShift) }
+    if option { flags.insert(.maskAlternate) }
+    guard let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: true),
+          let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: false) else {
+        fail("could not create key event")
+    }
+    down.flags = flags
+    up.flags = flags
+    post(down)
+    usleep(35_000)
+    post(up)
+    print("key \(keyCode)")
+}
+
+let arguments = CommandLine.arguments
+guard arguments.count >= 2 else { fail("usage: ui-event-helper windows|activate|click|double-click|drag|scroll|key ...") }
+switch arguments[1] {
+case "windows":
+    guard arguments.count >= 3, let pid = pid_t(arguments[2]) else { fail("windows requires pid") }
+    windows(pid: pid)
+case "activate":
+    guard arguments.count >= 3, let pid = pid_t(arguments[2]) else { fail("activate requires pid") }
+    activate(pid: pid)
+case "click", "double-click":
+    guard arguments.count >= 4, let x = Double(arguments[2]), let y = Double(arguments[3]) else { fail("click requires x y") }
+    click(x: x, y: y, doubleClick: arguments[1] == "double-click")
+case "drag":
+    guard arguments.count >= 6, let x1 = Double(arguments[2]), let y1 = Double(arguments[3]), let x2 = Double(arguments[4]), let y2 = Double(arguments[5]) else { fail("drag requires x1 y1 x2 y2") }
+    drag(x1: x1, y1: y1, x2: x2, y2: y2)
+case "scroll":
+    guard arguments.count >= 5, let x = Double(arguments[2]), let y = Double(arguments[3]), let delta = Int32(arguments[4]) else { fail("scroll requires x y delta") }
+    scroll(x: x, y: y, delta: delta)
+case "key":
+    guard arguments.count >= 3, let keyCode = UInt16(arguments[2]) else { fail("key requires keyCode") }
+    key(
+        keyCode: keyCode,
+        command: arguments.contains("command"),
+        shift: arguments.contains("shift"),
+        option: arguments.contains("option")
+    )
+default:
+    fail("unknown command \(arguments[1])")
+}

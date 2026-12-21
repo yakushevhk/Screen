@@ -13,6 +13,18 @@ jobs:
         run: python3 Scripts/validate_sf_symbols.py
       - name: Build app
         run: ./build.sh
+      - name: Try to enlarge virtual display
+        run: |
+          brew install displayplacer >/tmp/displayplacer-brew.log 2>&1 || true
+          cat /tmp/displayplacer-brew.log | tail -20
+          if command -v displayplacer >/dev/null 2>&1; then
+            echo '--- modes before ---'
+            displayplacer list 2>&1 || true
+            displayplacer "id:1 res:1440x900 hz:60 color_depth:8 scaling:off origin:(0,0) degree:0" 2>&1 || true
+            echo '--- modes after ---'
+            displayplacer list 2>&1 || true
+          fi
+          system_profiler SPDisplaysDataType 2>/dev/null | head -80 || true
       - name: Probe native UI
         run: |
           python3 Scripts/ui_probe.py /tmp/openstudio-ui-probe

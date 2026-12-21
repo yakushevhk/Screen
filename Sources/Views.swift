@@ -51,6 +51,9 @@ struct StudioRootView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.86), value: state.showQuickExport)
             .animation(.easeInOut(duration: 0.22), value: state.previewFocusMode)
             .tint(accent)
+            // macOS checkbox toggles still read the application accent color
+            // rather than SwiftUI tint; keep the entire inspector monochrome.
+            .accentColor(accent)
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     // Do not launch with inspector text focus: a first-responder
@@ -1287,7 +1290,7 @@ private struct RecordingModePicker: View {
                 Button {
                     selection = mode
                 } label: {
-                    Text(mode.rawValue)
+                    Text(mode.rawValue.capitalized)
                         .font(.system(size: 10.5, weight: .bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)

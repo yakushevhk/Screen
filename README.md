@@ -39,7 +39,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 
 ## Screenshots
 
-Documentation preview media uses frames from [Big Buck Bunny](https://peach.blender.org/) © Blender Foundation, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The captures use real application layouts and open footage rather than synthetic color-bar test media, then receive a repeatable Amulet-black color/default-alignment pass from `Scripts/recolor_documentation_screenshots.py`; see [asset attribution](assets/ATTRIBUTION.md).
+Documentation preview media uses frames from [Big Buck Bunny](https://peach.blender.org/) © Blender Foundation, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Core editor captures are real macOS application windows recorded by `Scripts/ui_probe.py` and promoted with `Scripts/update_documentation_screenshots.py`; feature renders use the same open footage rather than synthetic color-bar test media. See [asset attribution](assets/ATTRIBUTION.md).
 
 | Empty editor | Window capture | Composition render |
 | --- | --- | --- |

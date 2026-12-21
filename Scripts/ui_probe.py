@@ -265,6 +265,11 @@ class UIProbe:
         self.log.append({"action": "key", "label": label, "output": output})
         time.sleep(0.25)
 
+    def type_text(self, text, label):
+        output = self.helper_cmd("type", text)
+        self.log.append({"action": "type", "label": label, "output": output})
+        time.sleep(0.3)
+
     def scroll_rail(self, amount):
         self.geometry()
         rail_x = 100 if self.width >= 1120 else 39
@@ -707,6 +712,33 @@ class UIProbe:
         self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.window", inspector_left + 158, mode_y, "inspector window mode"), "inspector-window-mode click", ax_query="recording.mode.window")
         self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.area", inspector_left + 229, mode_y, "inspector area mode"), "inspector-area-mode click", ax_query="recording.mode.area")
         self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.display", inspector_left + 74, mode_y, "inspector display mode"), "inspector-display-mode click", ax_query="recording.mode.display")
+
+        # Editable inspector text must receive real key input. Besides proving
+        # the control itself, the trailing space verifies that editor-wide
+        # playback hotkeys remain disabled while a text field has focus.
+        self.click_target("inspector.speaker-notes", inspector_left + 140, 300, "speaker notes field")
+        self.type_text("UI", "speaker notes unicode input")
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            notes_report = self.report(required=True)
+            if "UI" in str(notes_report.get("speakerNotes", "")):
+                break
+            time.sleep(0.2)
+        else:
+            raise AssertionError(f"speaker notes field did not receive typed text: {notes_report}")
+        if "Text" not in str(notes_report.get("firstResponderType", "")):
+            raise AssertionError(f"speaker notes click did not focus a text responder: {notes_report.get('firstResponderType')}")
+        notes_before_space = str(notes_report.get("speakerNotes", ""))
+        self.key(49, label="space inside focused speaker notes")
+        deadline = time.time() + 2
+        while time.time() < deadline:
+            notes_after_space = self.report(required=True)
+            if len(str(notes_after_space.get("speakerNotes", ""))) > len(notes_before_space) and not notes_after_space.get("isPlaying"):
+                break
+            time.sleep(0.15)
+        else:
+            raise AssertionError(f"space did not edit focused speaker notes or triggered playback: {notes_after_space}")
+        self.click(self.central_x(), 150, "leave speaker notes focus")
 
         # Timeline magnification controls are compact icon buttons; use both and
         # require the model value to move in the correct direction.

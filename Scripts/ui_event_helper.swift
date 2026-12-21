@@ -117,6 +117,24 @@ func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
 }
 
 
+
+func typeText(_ text: String) {
+    let source = eventSource()
+    let utf16 = Array(text.utf16)
+    guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
+          let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) else {
+        fail("could not create unicode key event")
+    }
+    utf16.withUnsafeBufferPointer { buffer in
+        CGEventKeyboardSetUnicodeString(down, buffer.count, buffer.baseAddress)
+        CGEventKeyboardSetUnicodeString(up, buffer.count, buffer.baseAddress)
+    }
+    post(down)
+    usleep(30_000)
+    post(up)
+    print("typed \(text.count) characters")
+}
+
 func axAttribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
@@ -267,6 +285,9 @@ case "axmove":
     axMoveWindow(pid: pid, x: x, y: y)
 case "screens":
     displays()
+case "type":
+    guard arguments.count >= 3 else { fail("type requires text") }
+    typeText(arguments[2])
 case "key":
     guard arguments.count >= 3, let keyCode = UInt16(arguments[2]) else { fail("key requires keyCode") }
     key(

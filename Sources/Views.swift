@@ -1408,6 +1408,7 @@ struct RecordingInspector: View {
             Text("Speaker notes").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
             TextField("Teleprompter notes", text: $state.settings.speakerNotes, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("inspector.speaker-notes")
             Stepper("Countdown: \(state.settings.recordingCountdownSeconds)s", value: $state.settings.recordingCountdownSeconds, in: 0...20)
             Picker("Capture FPS", selection: $state.settings.recordingFrameRate) {
                 Text("24").tag(24.0)

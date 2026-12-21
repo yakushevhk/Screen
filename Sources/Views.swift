@@ -51,6 +51,9 @@ struct StudioRootView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.86), value: state.showQuickExport)
             .animation(.easeInOut(duration: 0.22), value: state.previewFocusMode)
             .tint(accent)
+            // macOS checkbox toggles read the application accent color rather
+            // than SwiftUI tint; keep the inspector monochrome as well.
+            .accentColor(accent)
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     // Do not launch with inspector text focus: a first-responder
@@ -515,6 +518,10 @@ struct PlaybackControls: View {
                     .foregroundStyle(.black)
             }
             .buttonStyle(.plain)
+            // Plain image buttons otherwise rely on SwiftUI's visual hit-shape
+            // inference over a layered NSViewRepresentable. Make the circular
+            // transport target explicit so the whole white button is clickable.
+            .contentShape(Circle())
             .accessibilityLabel(Text(state.isPlaying ? "Pause playback" : "Play"))
             .accessibilityIdentifier("playback.toggle")
             Text(formatTime(state.currentTime)).monospacedDigit()

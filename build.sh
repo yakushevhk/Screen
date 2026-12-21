@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-swiftc -O -o OpenStudioNative Sources/*.swift \
+SWIFT_OPTIMIZATION="${SWIFT_OPTIMIZATION:--O}"
+swiftc "$SWIFT_OPTIMIZATION" -o OpenStudioNative Sources/*.swift \
   -framework SwiftUI \
   -framework AppKit \
   -framework AVFoundation \

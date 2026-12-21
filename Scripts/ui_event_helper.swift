@@ -56,7 +56,7 @@ func click(x: Double, y: Double, doubleClick: Bool = false) {
     post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left))
     usleep(45_000)
     post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left))
-    usleep(35_000)
+    usleep(90_000)
     post(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
     if doubleClick {
         usleep(55_000)
@@ -64,7 +64,8 @@ func click(x: Double, y: Double, doubleClick: Bool = false) {
         usleep(35_000)
         post(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
     }
-    print("clicked \(Int(x)),\(Int(y))")
+    let actual = CGEvent(source: nil)?.location ?? .zero
+    print("clicked \(Int(x)),\(Int(y)) cursor=\(Int(actual.x)),\(Int(actual.y))")
 }
 
 func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
@@ -208,6 +209,27 @@ func axPress(pid: pid_t, query: String) {
     print(axPressElement(root, query: query))
 }
 
+func axMoveWindow(pid: pid_t, x: Double, y: Double) {
+    let root = AXUIElementCreateApplication(pid)
+    for child in axChildren(root) {
+        let texts = axTextAttributes(child)
+        guard texts["AXRole"] == "AXWindow" else { continue }
+        var point = CGPoint(x: x, y: y)
+        guard let value = AXValueCreate(.cgPoint, &point) else {
+            print(false)
+            return
+        }
+        print(AXUIElementSetAttributeValue(child, "AXPosition" as CFString, value) == .success)
+        return
+    }
+    print(false)
+}
+
+func displays() {
+    let bounds = CGDisplayBounds(CGMainDisplayID())
+    print(jsonString([["width": bounds.width, "height": bounds.height, "x": bounds.origin.x, "y": bounds.origin.y]]))
+}
+
 let arguments = CommandLine.arguments
 guard arguments.count >= 2 else { fail("usage: ui-event-helper windows|activate|click|double-click|drag|scroll|key ...") }
 switch arguments[1] {
@@ -239,6 +261,11 @@ case "axfind":
 case "axpress":
     guard arguments.count >= 4, let pid = pid_t(arguments[2]) else { fail("axpress requires pid query") }
     axPress(pid: pid, query: arguments[3])
+case "axmove":
+    guard arguments.count >= 5, let pid = pid_t(arguments[2]), let x = Double(arguments[3]), let y = Double(arguments[4]) else { fail("axmove requires pid x y") }
+    axMoveWindow(pid: pid, x: x, y: y)
+case "screens":
+    displays()
 case "key":
     guard arguments.count >= 3, let keyCode = UInt16(arguments[2]) else { fail("key requires keyCode") }
     key(

@@ -1094,9 +1094,9 @@ enum MCPServer {
                 }
                 return [
                     "duration": duration,
-                    "width": size?.width ?? 0,
-                    "height": size?.height ?? 0,
-                    "framesPerSecond": frameRate ?? 0,
+                    "width": Double(size?.width ?? 0),
+                    "height": Double(size?.height ?? 0),
+                    "framesPerSecond": Double(frameRate ?? 0),
                     "hasAudio": !audioTracks.isEmpty
                 ] as [String: Any]
             }

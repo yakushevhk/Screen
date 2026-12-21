@@ -175,6 +175,7 @@ final class StudioState: ObservableObject {
     private var uiProbeReportTimer: Timer?
     private var uiProbeMouseMonitor: Any?
     private var uiProbeLastMouseHitTest = ""
+    private var uiProbeLastKeyEvent = ""
 
     init() {
         recentProjectPaths = UserDefaults.standard.stringArray(forKey: "recentProjectPaths") ?? []
@@ -197,7 +198,10 @@ final class StudioState: ObservableObject {
             }
         }
         localHotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.handleRecordingHotkey(event) || self.handleEditingHotkey(event) else { return event }
+            guard let self else { return event }
+            let semanticModifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            self.uiProbeLastKeyEvent = "keyCode=\(event.keyCode) modifiers=\(semanticModifiers.rawValue)"
+            guard self.handleRecordingHotkey(event) || self.handleEditingHotkey(event) else { return event }
             return nil
         }
         globalHotkeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -323,7 +327,8 @@ final class StudioState: ObservableObject {
             "canvasCornerRadius": settings.cornerRadius,
             "canvasShadow": settings.shadow,
             "backgroundHex": settings.backgroundHex,
-            "lastMouseHitTest": uiProbeLastMouseHitTest
+            "lastMouseHitTest": uiProbeLastMouseHitTest,
+            "lastKeyEvent": uiProbeLastKeyEvent
         ]
         if let window = NSApplication.shared.windows.first(where: { $0.isVisible }) {
             payload["windowKey"] = window.isKeyWindow

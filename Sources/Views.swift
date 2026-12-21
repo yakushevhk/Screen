@@ -65,7 +65,7 @@ struct StudioRootView: View {
                     state.installUIProbeReporting(path: (arguments[index + 1] as NSString).expandingTildeInPath)
                 }
                 if let index = arguments.firstIndex(of: "--ui-size"), arguments.indices.contains(index + 1) {
-                    let parts = arguments[index + 1].split(separator: "x").compactMap(Double.init)
+                    let parts = arguments[index + 1].split(separator: "x").compactMap { Double($0) }
                     if parts.count == 2 {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                             guard let window = NSApplication.shared.windows.first(where: { $0.isVisible }) else { return }
@@ -239,7 +239,7 @@ struct LeftRail: View {
                 RailButton(icon: "cursorarrow", title: "Cursor", subtitle: "Style/hide range", active: false, compact: compact, action: { state.addCursorSegment() }).disabled(!state.canEdit)
                 RailButton(icon: "text.bubble", title: "Caption", subtitle: "Add text", active: false, compact: compact, action: state.addCaption).disabled(!state.canEdit)
                 RailButton(icon: "keyboard", title: "Keys", subtitle: "Shortcut overlay", active: false, compact: compact, action: state.addShortcutOverlay).disabled(!state.canEdit)
-                RailButton(icon: "rectangle.and.text.magnifyingglass", title: "Title", subtitle: "Intro/outro card", active: false, compact: compact, action: { state.addTitleCard(template: .lowerThird) }).disabled(!state.canEdit)
+                RailButton(icon: "textformat", title: "Title", subtitle: "Intro/outro card", active: false, compact: compact, action: { state.addTitleCard(template: .lowerThird) }).disabled(!state.canEdit)
                 RailButton(icon: "text.bubble.fill", title: "Callout", subtitle: "Text annotation", active: false, compact: compact, action: { state.addAnnotation(kind: .text) }).disabled(!state.canEdit)
                 RailButton(icon: "arrow.up.right", title: "Arrow", subtitle: "Point at UI", active: false, compact: compact, action: { state.addAnnotation(kind: .arrow) }).disabled(!state.canEdit)
                 RailButton(icon: "light.max", title: "Spotlight", subtitle: "Focus region", active: false, compact: compact, action: { state.addAnnotation(kind: .spotlight) }).disabled(!state.canEdit)

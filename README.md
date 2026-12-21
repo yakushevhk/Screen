@@ -14,7 +14,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 
 ## Highlights
 
-- Native Swift/SwiftUI editor with a flat total-black Amulet interface, rounded white controls and high-visibility previews plus a full-width Preview Focus mode
+- Native Swift/SwiftUI editor with a flat total-black Amulet interface, rounded white controls, adaptive compact rails/inspector at narrow widths and high-visibility previews plus a full-width Preview Focus mode
 - Display, window and area recording through ScreenCaptureKit
 - Pause/resume/restart/cancel, countdown, markers and crash-resilient fragmented capture files
 - Floating recording controls with speaker notes/teleprompter
@@ -29,7 +29,7 @@ The implementation is original MIT-licensed code. It does **not** include or cop
 - Music/voiceover tracks, automatic narration-aware music ducking, editable volume automation, waveform inspection, click sounds, FFmpeg speech cleanup, configurable noise reduction and LUFS loudness normalization
 - `.cube` LUT grading, flat or perspective/angled device mockups, procedural backgrounds, motion blur and click rings
 - Hardware-accelerated MP4/H.264, HEVC, ProRes MOV, WebM/VP9, APNG, GIF and SRT export with aspect/resolution/fps/bitrate/keyframe controls, true two-pass x264 quality mode and shared-composition batch export
-- Portable `.openstudio` project packages
+- Portable `.openstudio` project packages; automation can preopen one with `OpenStudioNative --open path/to/project.openstudio`
 - Local-network sharing, self-hosted share/preset server, configurable webhook destinations and executable upload plugins
 - Branded intro, lower-third, centered, glass, bold and outro title cards with accent colors/subtitles/backdrop dimming
 - Text, arrow, line, rectangle, ellipse, freehand and spotlight annotations with timing, fades and editable geometry

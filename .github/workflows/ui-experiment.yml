@@ -20,7 +20,7 @@ jobs:
           python3 -m venv /tmp/openstudio-ui-venv
           /tmp/openstudio-ui-venv/bin/pip install pillow
       - name: Build app
-        run: ./build.sh
+        run: SWIFT_OPTIMIZATION=-Onone ./build.sh
       - name: Try to enlarge virtual display
         run: |
           brew install displayplacer >/tmp/displayplacer-brew.log 2>&1 || true

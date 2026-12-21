@@ -228,8 +228,9 @@ class UIProbe:
         self.ensure_local_x_visible(x)
         gx, gy = self.point(x, y)
         output = self.helper_cmd("click", gx, gy)
-        self.log.append({"action": "click", "label": label, "x": round(gx, 1), "y": round(gy, 1), "output": output})
         time.sleep(0.45)
+        hit_test = self.report().get("lastMouseHitTest", "")
+        self.log.append({"action": "click", "label": label, "x": round(gx, 1), "y": round(gy, 1), "output": output, "hitTest": hit_test})
 
 
     def right_click(self, x, y, label):

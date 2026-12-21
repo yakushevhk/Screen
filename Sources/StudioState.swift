@@ -173,6 +173,8 @@ final class StudioState: ObservableObject {
     private var localHotkeyMonitor: Any?
     private var globalHotkeyMonitor: Any?
     private var uiProbeReportTimer: Timer?
+    private var uiProbeMouseMonitor: Any?
+    private var uiProbeLastMouseHitTest = ""
 
     init() {
         recentProjectPaths = UserDefaults.standard.stringArray(forKey: "recentProjectPaths") ?? []
@@ -232,6 +234,27 @@ final class StudioState: ObservableObject {
         if let globalHotkeyMonitor {
             NSEvent.removeMonitor(globalHotkeyMonitor)
         }
+        if let uiProbeMouseMonitor {
+            NSEvent.removeMonitor(uiProbeMouseMonitor)
+        }
+    }
+
+
+    /// Records the exact AppKit hit-test owner for probe-generated mouse-downs.
+    /// This distinguishes a real SwiftUI control defect from an embedded media
+    /// view swallowing events on macOS runners where no human can inspect the UI.
+    private nonisolated static func describeMouseHitTest(_ event: NSEvent) -> String {
+        guard let window = event.window, let contentView = window.contentView else { return "no-window" }
+        let hitPoint = contentView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        guard let hit = contentView.hitTest(hitPoint) else { return "no-hit" }
+        var parts: [String] = []
+        var current: NSView? = hit
+        while let view = current {
+            parts.append(String(describing: type(of: view)))
+            current = view.superview
+        }
+        let screenPoint = window.convertPoint(toScreen: event.locationInWindow)
+        return "screen=\(Int(screenPoint.x)),\(Int(screenPoint.y)) hit=" + parts.joined(separator: " <- ")
     }
 
     /// Writes a compact machine-readable snapshot for the native UI probe.
@@ -239,6 +262,15 @@ final class StudioState: ObservableObject {
     /// editor use has no test harness overhead or file writes.
     func installUIProbeReporting(path: String) {
         uiProbeReportTimer?.invalidate()
+        if uiProbeMouseMonitor == nil {
+            uiProbeMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+                let description = Self.describeMouseHitTest(event)
+                Task { @MainActor in
+                    self?.uiProbeLastMouseHitTest = description
+                }
+                return event
+            }
+        }
         writeUIProbeReport(path: path)
         uiProbeReportTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -287,7 +319,8 @@ final class StudioState: ObservableObject {
             "canvasPadding": settings.padding,
             "canvasCornerRadius": settings.cornerRadius,
             "canvasShadow": settings.shadow,
-            "backgroundHex": settings.backgroundHex
+            "backgroundHex": settings.backgroundHex,
+            "lastMouseHitTest": uiProbeLastMouseHitTest
         ]
         if let window = NSApplication.shared.windows.first(where: { $0.isVisible }) {
             payload["windowKey"] = window.isKeyWindow
@@ -1037,6 +1070,12 @@ final class StudioState: ObservableObject {
             player.pause()
             isPlaying = false
         } else {
+            // Once the playhead reaches the end, the transport's next play
+            // should behave like every mainstream editor and restart the
+            // composition instead of producing a silent zero-length playback.
+            if currentTime >= max(0, duration - 0.08) {
+                seek(0)
+            }
             player.play()
             isPlaying = true
         }

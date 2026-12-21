@@ -17,7 +17,7 @@ private func renderCompositionFreezeFrame(asset: AVAsset?, videoComposition: AVV
     generator.requestedTimeToleranceBefore = CMTime(seconds: 0.06, preferredTimescale: 600)
     generator.requestedTimeToleranceAfter = CMTime(seconds: 0.06, preferredTimescale: 600)
     return await withCheckedContinuation { continuation in
-        generator.generateCGImageAsynchronouslyForTime(time) { image, _, _, _ in
+        generator.generateCGImageAsynchronouslyForTime(time) { image, _, _ in
             if let image {
                 continuation.resume(returning: NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)))
             } else {
@@ -874,6 +874,9 @@ final class StudioState: ObservableObject {
                         item.seek(to: CMTime(seconds: targetTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
                     }
                     lastCompositionCacheKey = cacheKey
+                    // A successful build supersedes stale composition/load errors
+                    // from an earlier damaged or still-probed media state.
+                    lastError = nil
                     compositionFreezeFrame = freezeFrameImage
                     player.replaceCurrentItem(with: item)
                     duration = composition.duration
@@ -1078,8 +1081,8 @@ final class StudioState: ObservableObject {
     }
 
     private func fetchCaptureDevices() -> (microphones: [CapturableDeviceInfo], cameras: [CapturableDeviceInfo]) {
-        let audioSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .externalUnknown], mediaType: .audio, position: .unspecified)
-        let videoSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .continuityCamera, .externalUnknown], mediaType: .video, position: .unspecified)
+        let audioSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified)
+        let videoSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .continuityCamera, .external], mediaType: .video, position: .unspecified)
         return (
             audioSession.devices.map { CapturableDeviceInfo(id: $0.uniqueID, name: $0.localizedName, mediaType: "audio") },
             videoSession.devices.map { CapturableDeviceInfo(id: $0.uniqueID, name: $0.localizedName, mediaType: "video") }

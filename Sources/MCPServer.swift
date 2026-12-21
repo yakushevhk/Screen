@@ -1058,8 +1058,8 @@ enum MCPServer {
                 return "Audio segment removed"
             }
         case "recording_list_inputs":
-            let audioSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .externalUnknown], mediaType: .audio, position: .unspecified)
-            let videoSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .continuityCamera, .externalUnknown], mediaType: .video, position: .unspecified)
+            let audioSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified)
+            let videoSession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .continuityCamera, .external], mediaType: .video, position: .unspecified)
             let content = try runAsync { try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) }
             return textResult(jsonString([
                 "microphones": audioSession.devices.map { ["id": $0.uniqueID, "name": $0.localizedName] },

@@ -550,6 +550,7 @@ class UIProbe:
                 time.sleep(0.2)
             else:
                 raise AssertionError(f"zoom lane body drag did not move timing: {zoom_start} -> {moved_start}")
+            self.screenshot("probe-timeline-overlay-drag.png")
             self.key(6, "command", label="command-z undo zoom lane drag")
             time.sleep(0.7)
 
@@ -564,6 +565,7 @@ class UIProbe:
             time.sleep(0.2)
         else:
             raise AssertionError("timeline clip body drag did not reorder clips")
+        self.screenshot("probe-timeline-reorder.png")
         reordered = self.report(required=True)
         self.assert_change("clipOrder", reordered, lambda: self.key(123, "command", "option", label="command-option-left reorder clip back"), "command-option-left clip reorder")
 
@@ -589,6 +591,7 @@ class UIProbe:
             time.sleep(0.2)
         if self.report(required=True).get("hasUnsavedChanges", True):
             raise AssertionError("rail save click did not clear the dirty project state")
+        self.screenshot("probe-save-overwrite.png")
 
         self.click_target("rail.auto-zoom", rail_x, self.rail_y("auto"), "rail automatic zoom")
         # Reveal the lower rail and click the remaining creation controls. The

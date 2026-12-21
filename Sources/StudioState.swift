@@ -382,6 +382,13 @@ final class StudioState: ObservableObject {
             togglePlayback()
             return true
         }
+        // macOS menu key equivalents involving Option are layout-dependent
+        // (Option-P can produce a composed character before menu matching).
+        // Handle preview focus directly so the documented shortcut is stable.
+        if event.keyCode == 35, modifiers == [.command, .option] {
+            togglePreviewFocusMode()
+            return true
+        }
         if event.keyCode == 6, modifiers == [.command] {
             undo()
             return true

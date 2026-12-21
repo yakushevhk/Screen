@@ -218,7 +218,6 @@ struct LeftRail: View {
     var compact = false
 
     var body: some View {
-        GeometryReader { geometry in
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if !compact { RailSection(title: "CREATE") }
@@ -246,22 +245,8 @@ struct LeftRail: View {
                 RailButton(icon: "light.max", title: "Spotlight", subtitle: "Focus region", active: false, compact: compact, action: { state.addAnnotation(kind: .spotlight) }).disabled(!state.canEdit)
                 RailButton(icon: "waveform.badge.mic", title: "Transcribe", subtitle: "Speech captions", active: state.isTranscribing, compact: compact, action: state.transcribe).disabled(!state.canEdit || state.isTranscribing)
 
-                if !compact && geometry.size.height > 760 {
-                    Spacer(minLength: 20)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Open-source native rebuild")
-                            .font(.system(size: 12, weight: .bold))
-                        Text("SwiftUI • AVFoundation • Core Image • ScreenCaptureKit")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(panel2).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(stroke)))
-                }
             }
             .padding(14)
-        }
         }
         .frame(width: compact ? 78 : 198)
         .background(panel.opacity(0.72))

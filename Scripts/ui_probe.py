@@ -225,7 +225,10 @@ class UIProbe:
         if not self.process or self.process.poll() is not None:
             return
         try:
-            (self.work / "accessibility-trusted.txt").write_text(self.helper_cmd("axtrusted") + "\n")
+            direct_trust = self.helper_cmd("axtrusted")
+            quoted = str(self.helper).replace("'", "'\''")
+            wrapped = subprocess.run(["osascript", "-e", f'do shell script "\'{quoted}\' axtrusted"'], text=True, capture_output=True, timeout=10)
+            (self.work / "accessibility-trusted.txt").write_text("direct: " + direct_trust + "\nvia-osascript: " + wrapped.stdout.strip() + "\nstderr: " + wrapped.stderr)
             tree = self.helper_cmd("axdump", self.process.pid, timeout=30)
             (self.work / "accessibility-tree.json").write_text(tree)
             script = 'tell application "System Events" to tell process "OpenStudioNative" to get name of UI elements of window 1'
@@ -332,8 +335,8 @@ class UIProbe:
         for _ in range(3):
             self.key(124, "shift", label="step one second forward")
         rail_x = 99
-        self.click_and_assert_count("clipCount", rail_x, 466, "rail split")
-        self.click_and_assert_count("clipCount", rail_x, 528, "rail heal")
+        self.click_and_assert_count("clipCount", rail_x, self.rail_y("split"), "rail split")
+        self.click_and_assert_count("clipCount", rail_x, self.rail_y("heal"), "rail heal")
 
         # Direct timeline manipulation: body click seeks/selects, right-edge drag
         # trims as one undoable gesture, and a body drag reorders the two clips.
@@ -407,45 +410,44 @@ class UIProbe:
         # Upper layer controls are visible without scrolling in the deterministic
         # 1440×900 probe window. Fixture already contains one item of several of
         # these kinds, so count increments prove the actual button action ran.
-        self.click_and_assert_count("zoomCount", rail_x, 590, "rail add zoom")
+        self.click_and_assert_count("zoomCount", rail_x, self.rail_y("zoom"), "rail add zoom")
 
         # Save-overwrite is safe in this fixture because --open supplied a real
         # package URL. After the zoom insertion it must clear the dirty state
         # without presenting a save panel.
         before = self.report(required=True)
-        self.click_target("rail.save", rail_x, 312, "rail save")
+        self.click_target("rail.save", rail_x, self.rail_y("save"), "rail save")
         deadline = time.time() + 4
         while time.time() < deadline and self.report(required=True).get("hasUnsavedChanges", True):
             time.sleep(0.2)
         if self.report(required=True).get("hasUnsavedChanges", True):
             raise AssertionError("rail save click did not clear the dirty project state")
 
-        self.click_target("rail.auto-zoom", rail_x, 652, "rail automatic zoom")
+        self.click_target("rail.auto-zoom", rail_x, self.rail_y("auto"), "rail automatic zoom")
         # Reveal the lower rail and click the remaining creation controls. The
         # exact scroll amount is deliberately generous: at the end stop SwiftUI
         # clamps the scroll position, making the bottom layout deterministic.
         for _ in range(14):
             self.scroll_rail(-8)
-        bottom = self.height
         # At the scroll end the upper layer controls are still part of the same
         # rail content; accessibility geometry is preferred, while these fallback
         # rows remain close on both the constrained GitHub runner and larger Macs.
-        self.click_and_assert_count("cameraLayoutCount", rail_x, bottom - 448, "rail camera")
-        self.click_and_assert_count("maskCount", rail_x, bottom - 386, "rail mask")
-        self.click_and_assert_count("cursorSegmentCount", rail_x, bottom - 324, "rail cursor")
+        self.click_and_assert_count("cameraLayoutCount", rail_x, self.rail_y("camera", end=True), "rail camera")
+        self.click_and_assert_count("maskCount", rail_x, self.rail_y("mask", end=True), "rail mask")
+        self.click_and_assert_count("cursorSegmentCount", rail_x, self.rail_y("cursor", end=True), "rail cursor")
         lower_positions = {
-            "captionCount": (bottom - 510, "rail caption"),
-            "shortcutCount": (bottom - 448, "rail shortcut keys"),
-            "titleCardCount": (bottom - 386, "rail title"),
-            "annotationCount": (bottom - 324, "rail callout"),
+            "captionCount": (self.rail_y("caption", end=True), "rail caption"),
+            "shortcutCount": (self.rail_y("keys", end=True), "rail shortcut keys"),
+            "titleCardCount": (self.rail_y("title", end=True), "rail title"),
+            "annotationCount": (self.rail_y("callout", end=True), "rail callout"),
         }
         for key, (y, label) in lower_positions.items():
             self.click_and_assert_count(key, rail_x, y, label)
         # Arrow and spotlight share annotationCount; assert only that the count
         # increases across the pair because either one can consume the first hit.
         before_annotations = self.report(required=True).get("annotationCount", 0)
-        self.click_target("rail.arrow", rail_x, bottom - 262, "rail arrow")
-        self.click_target("rail.spotlight", rail_x, bottom - 200, "rail spotlight")
+        self.click_target("rail.arrow", rail_x, self.rail_y("arrow", end=True), "rail arrow")
+        self.click_target("rail.spotlight", rail_x, self.rail_y("spotlight", end=True), "rail spotlight")
         if self.report(required=True).get("annotationCount", 0) < before_annotations + 2:
             raise AssertionError("arrow/spotlight rail clicks did not add both annotations")
 
@@ -517,6 +519,34 @@ class UIProbe:
         if final.get("lastError"):
             raise AssertionError(f"UI probe surfaced application error: {final['lastError']}")
         return final
+
+    def rail_positions(self):
+        compact = self.width < 1120
+        entries = []
+        if not compact:
+            entries.append(("section", "create"))
+        entries += [("button", name) for name in ["screen", "import", "add", "save", "open"]]
+        if not compact:
+            entries.append(("section", "edit"))
+        entries += [("button", name) for name in ["split", "heal", "zoom", "auto"]]
+        if not compact:
+            entries.append(("section", "layers"))
+        entries += [("button", name) for name in ["camera", "mask", "cursor", "caption", "keys", "title", "callout", "arrow", "spotlight", "transcribe"]]
+        y = 14.0
+        positions = {}
+        button_height = 44.0 if compact else 48.0
+        for kind, name in entries:
+            height = 16.0 if kind == "section" else button_height
+            positions[name] = y + height / 2
+            y += height + 14
+        total = y + 0  # final spacing doubles as bottom padding in the SwiftUI VStack
+        return positions, total
+
+    def rail_y(self, name, end=False):
+        positions, total = self.rail_positions()
+        viewport = max(1, self.height - 58)
+        offset = max(0, total - viewport) if end else 0
+        return positions[name] - offset + 58
 
     def timeline_geometry(self):
         rail = 78 if self.width < 1120 else 198

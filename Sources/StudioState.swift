@@ -150,6 +150,7 @@ final class StudioState: ObservableObject {
     private var redoStack: [ProjectDocument] = []
     private var localHotkeyMonitor: Any?
     private var globalHotkeyMonitor: Any?
+    private var uiProbeReportTimer: Timer?
 
     init() {
         recentProjectPaths = UserDefaults.standard.stringArray(forKey: "recentProjectPaths") ?? []
@@ -209,6 +210,56 @@ final class StudioState: ObservableObject {
         if let globalHotkeyMonitor {
             NSEvent.removeMonitor(globalHotkeyMonitor)
         }
+    }
+
+    /// Writes a compact machine-readable snapshot for the native UI probe.
+    /// The probe is intentionally opt-in through a launch argument so normal
+    /// editor use has no test harness overhead or file writes.
+    func installUIProbeReporting(path: String) {
+        uiProbeReportTimer?.invalidate()
+        writeUIProbeReport(path: path)
+        uiProbeReportTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.writeUIProbeReport(path: path)
+            }
+        }
+    }
+
+    private func writeUIProbeReport(path: String) {
+        var payload: [String: Any] = [
+            "canEdit": canEdit,
+            "isPlaying": isPlaying,
+            "isExporting": isExporting,
+            "isTranscribing": isTranscribing,
+            "previewFocusMode": previewFocusMode,
+            "currentTime": currentTime,
+            "duration": duration,
+            "timelineMagnification": timelineMagnification,
+            "clipCount": clips.count,
+            "selectedClip": selectedClipID?.uuidString ?? "",
+            "zoomCount": zooms.count,
+            "cameraLayoutCount": cameraLayouts.count,
+            "maskCount": masks.count,
+            "captionCount": captions.count,
+            "cursorSegmentCount": cursorSegments.count,
+            "shortcutCount": shortcuts.count,
+            "titleCardCount": titleCards.count,
+            "annotationCount": annotations.count,
+            "canUndo": canUndo,
+            "canRedo": canRedo,
+            "statusMessage": statusMessage,
+            "lastError": lastError ?? "",
+            "projectPath": projectURL?.path ?? ""
+        ]
+        if let window = NSApplication.shared.windows.first(where: { $0.isVisible }) {
+            payload["windowWidth"] = Double(window.frame.width)
+            payload["windowHeight"] = Double(window.frame.height)
+            payload["contentWidth"] = Double(window.contentView?.frame.width ?? 0)
+            payload["contentHeight"] = Double(window.contentView?.frame.height ?? 0)
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
+        try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try? data.write(to: URL(fileURLWithPath: path), options: [.atomic])
     }
 
     private func handleEditingHotkey(_ event: NSEvent) -> Bool {

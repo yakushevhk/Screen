@@ -52,12 +52,28 @@ struct StudioRootView: View {
             .animation(.easeInOut(duration: 0.22), value: state.previewFocusMode)
             .tint(accent)
             .onAppear {
-                guard !didOpenLaunchProject else { return }
-                didOpenLaunchProject = true
-                guard let flagIndex = CommandLine.arguments.firstIndex(of: "--open"),
-                      CommandLine.arguments.indices.contains(flagIndex + 1) else { return }
-                let path = (CommandLine.arguments[flagIndex + 1] as NSString).expandingTildeInPath
-                state.openProject(at: URL(fileURLWithPath: path))
+                let arguments = CommandLine.arguments
+                if !didOpenLaunchProject {
+                    didOpenLaunchProject = true
+                    if let flagIndex = arguments.firstIndex(of: "--open"),
+                       arguments.indices.contains(flagIndex + 1) {
+                        let path = (arguments[flagIndex + 1] as NSString).expandingTildeInPath
+                        state.openProject(at: URL(fileURLWithPath: path))
+                    }
+                }
+                if let index = arguments.firstIndex(of: "--ui-probe-report"), arguments.indices.contains(index + 1) {
+                    state.installUIProbeReporting(path: (arguments[index + 1] as NSString).expandingTildeInPath)
+                }
+                if let index = arguments.firstIndex(of: "--ui-size"), arguments.indices.contains(index + 1) {
+                    let parts = arguments[index + 1].split(separator: "x").compactMap(Double.init)
+                    if parts.count == 2 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            guard let window = NSApplication.shared.windows.first(where: { $0.isVisible }) else { return }
+                            window.setContentSize(NSSize(width: parts[0], height: parts[1]))
+                            window.center()
+                        }
+                    }
+                }
             }
             .alert("OpenStudio Native", isPresented: Binding(
                 get: { state.lastError != nil },
@@ -135,6 +151,7 @@ struct TopBar: View {
             }
             Button(action: state.importMedia) { Label("Import", systemImage: "square.and.arrow.down") }
                 .buttonStyle(StudioButtonStyle())
+                .accessibilityIdentifier("top.import")
             Button(action: state.togglePreviewFocusMode) {
                 Image(systemName: state.previewFocusMode ? "eye.fill" : "eye")
                     .font(.system(size: 13, weight: .semibold))
@@ -143,6 +160,7 @@ struct TopBar: View {
             .buttonStyle(StudioButtonStyle(compact: true))
             .help(state.previewFocusMode ? "Show editing panels" : "Focus preview")
             .accessibilityLabel(Text(state.previewFocusMode ? "Show editing panels" : "Focus preview"))
+            .accessibilityIdentifier("preview.focus")
             if state.isRecording {
                 Button(action: state.toggleRecordingPause) {
                     Label(state.isRecordingPaused ? "Resume" : "Pause", systemImage: state.isRecordingPaused ? "play.circle" : "pause.circle")
@@ -163,8 +181,10 @@ struct TopBar: View {
                 Label(state.isRecording ? "Stop" : "Record", systemImage: state.isRecording ? "stop.circle.fill" : "record.circle")
             }
             .buttonStyle(StudioButtonStyle(prominent: true, danger: state.isRecording))
+            .accessibilityIdentifier("top.record")
             Button(action: state.export) { Label("Export", systemImage: "arrow.up.forward.app") }
                 .buttonStyle(StudioButtonStyle(prominent: true))
+                .accessibilityIdentifier("top.export")
                 .disabled(!state.canEdit || state.isExporting)
         }
         .padding(.horizontal, 16)
@@ -291,6 +311,7 @@ struct RailButton: View {
         .buttonStyle(.plain)
         .help("\(title) — \(subtitle)")
         .accessibilityLabel(Text(title))
+        .accessibilityIdentifier("rail." + title.lowercased().replacingOccurrences(of: " ", with: "-"))
     }
 }
 
@@ -470,8 +491,11 @@ struct PlaybackControls: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(state.isPlaying ? "Pause playback" : "Play"))
+            .accessibilityIdentifier("playback.toggle")
             Text(formatTime(state.currentTime)).monospacedDigit()
             Slider(value: Binding(get: { state.currentTime }, set: { state.seek($0) }), in: 0...max(state.duration, 0.01))
+                .accessibilityLabel(Text("Playback position"))
+                .accessibilityIdentifier("playback.position")
             Text(formatTime(state.duration)).monospacedDigit()
         }
         .font(.system(size: 11, weight: .medium))
@@ -540,6 +564,7 @@ struct TimelineHeader: View {
                     .foregroundStyle(.secondary)
                     .help("Zoom timeline out")
                     .accessibilityLabel(Text("Zoom timeline out"))
+                    .accessibilityIdentifier("timeline.zoom-out")
                 Text(String(format: "%.1f×", state.timelineMagnification))
                     .font(.system(size: 8.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)
@@ -551,6 +576,8 @@ struct TimelineHeader: View {
                     .frame(width: 48)
                     .controlSize(.mini)
                     .help("Timeline magnification")
+                    .accessibilityLabel(Text("Timeline magnification"))
+                    .accessibilityIdentifier("timeline.magnification")
                 Button {
                     state.adjustTimelineMagnification(multiplying: 1.35)
                 } label: { Image(systemName: "plus.magnifyingglass") }
@@ -558,6 +585,7 @@ struct TimelineHeader: View {
                     .foregroundStyle(.secondary)
                     .help("Zoom timeline in")
                     .accessibilityLabel(Text("Zoom timeline in"))
+                    .accessibilityIdentifier("timeline.zoom-in")
             }
         }
     }

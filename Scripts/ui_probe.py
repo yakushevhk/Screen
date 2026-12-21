@@ -887,6 +887,8 @@ def main():
         probe.launch(project=project, width=980, height=640)
         probe.wait_for_editable(timeout=30)
         probe.geometry()
+        if abs(probe.width - 980) > 4 or abs(probe.height - 640) > 4:
+            raise AssertionError(f"compact adaptive window did not reach requested dimensions: {probe.width}x{probe.height}")
         probe.screenshot("probe-compact.png")
         compact_before = probe.report(required=True)
         probe.assert_change("previewFocusMode", compact_before, lambda: probe.click_target("preview.focus", 980 - 235, 61, "compact focus preview"), "compact-focus-preview click", ax_query="preview.focus")
@@ -899,12 +901,17 @@ def main():
         probe.launch(project=project, width=1240, height=760)
         probe.wait_for_editable(timeout=30)
         probe.geometry()
+        if abs(probe.width - 1240) > 4 or abs(probe.height - 760) > 4:
+            raise AssertionError(f"medium adaptive window did not reach requested dimensions: {probe.width}x{probe.height}")
         probe.screenshot("probe-medium.png")
         probe.stop()
 
         probe.launch(project=None, width=1440, height=900, empty=True)
         time.sleep(1.0)
         probe.geometry()
+        empty_report = probe.report(required=True)
+        if empty_report.get("canEdit") or empty_report.get("duration") != 0:
+            raise AssertionError(f"empty launch unexpectedly exposed editing state: {empty_report}")
         probe.screenshot("probe-empty.png")
         probe.stop()
 

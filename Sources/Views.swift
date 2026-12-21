@@ -208,7 +208,7 @@ struct BrandBlock: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(accent)
                 .frame(width: 28, height: 28)
-                .overlay(Image(systemName: "rectangle.inset.filled.and.person.filled").font(.system(size: 13, weight: .bold)).foregroundStyle(.black))
+                .overlay(Image(systemName: "film.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(.black))
             VStack(alignment: .leading, spacing: 1) {
                 Text("OpenStudio Native").font(.system(size: 13, weight: .bold))
                 if !compact {
@@ -230,7 +230,7 @@ struct LeftRail: View {
                 RailButton(icon: "record.circle", title: "Screen", subtitle: "Capture display", active: state.isRecording, compact: compact, action: state.toggleRecording)
                 RailButton(icon: "video", title: "Import", subtitle: "Open video", active: false, compact: compact, action: state.importMedia)
                 RailButton(icon: "plus.rectangle.on.rectangle", title: "Add clip", subtitle: "Append media", active: false, compact: compact, action: state.appendMedia).disabled(!state.canEdit)
-                RailButton(icon: "externaldrive", title: "Save", subtitle: "OpenStudio package", active: false, compact: compact, action: state.saveProject).disabled(!state.canEdit)
+                RailButton(icon: "tray.and.arrow.down", title: "Save", subtitle: "OpenStudio package", active: false, compact: compact, action: state.saveProject).disabled(!state.canEdit)
                 RailButton(icon: "folder", title: "Open", subtitle: "Project package", active: false, compact: compact, action: state.openProject)
 
                 if !compact { RailSection(title: "EDIT") }

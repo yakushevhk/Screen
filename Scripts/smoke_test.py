@@ -369,7 +369,17 @@ def main():
         restored_duplicate_document = json.loads(client.tool("project_get_contents", {"projectPath": str(duplicate_project)}))
         restored_duplicate_zoom = restored_duplicate_document["zooms"][0]
         require(len(restored_duplicate_document["clips"]) == 2 and abs(restored_duplicate_zoom["start"] - 1.8) < 0.04 and abs(restored_duplicate_zoom["end"] - 2.1) < 0.04, f"ripple delete did not restore overlay timing: {restored_duplicate_zoom}")
-        print("clip-duplicate/ripple-delete ok (MCP duplication, transition ownership, overlay restoration)")
+
+        client.tool("zoom_add", {"projectPath": str(duplicate_project), "start": 1.0, "end": 1.8, "scale": 1.6}, 10)
+        client.tool("clip_update", {"projectPath": str(duplicate_project), "index": 0, "sourceEnd": 1.2}, 10)
+        trimmed_document = json.loads(client.tool("project_get_contents", {"projectPath": str(duplicate_project)}))
+        crossing_zoom = next((zoom for zoom in trimmed_document.get("zooms", []) if abs(zoom.get("scale", 0) - 1.6) < 0.01), None)
+        require(crossing_zoom and abs(crossing_zoom.get("start", 0) - 1.0) < 0.04 and abs(crossing_zoom.get("end", 0) - 1.5) < 0.04, f"crossing zoom did not ripple with source-end trim: {crossing_zoom}")
+        client.tool("clip_update", {"projectPath": str(duplicate_project), "index": 0, "sourceEnd": 1.5}, 10)
+        untrimmed_document = json.loads(client.tool("project_get_contents", {"projectPath": str(duplicate_project)}))
+        crossing_zoom = next((zoom for zoom in untrimmed_document.get("zooms", []) if abs(zoom.get("scale", 0) - 1.6) < 0.01), None)
+        require(crossing_zoom and abs(crossing_zoom.get("end", 0) - 1.8) < 0.04, f"crossing zoom did not restore after trim revert: {crossing_zoom}")
+        print("clip-duplicate/ripple-delete ok (MCP duplication, transition ownership, overlay restoration, trim ripple)")
 
         detected_silence = json.loads(client.tool("audio_detect_silence", {"mediaPath": str(pause_source), "thresholdDB": -38, "minimumDuration": 0.5}, 20))
         require(len(detected_silence) == 2, f"expected two silence ranges, got {detected_silence}")

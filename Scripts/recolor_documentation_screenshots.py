@@ -6,15 +6,31 @@ footage. This script is intentionally a color/compose pass, not a fake UI
 renderer: it preserves the original layout, footage, text and control geometry,
 while mapping the former indigo accent treatment to the current white-on-black
 design system. Keeping the transformation in code makes future screenshot
-refreshes repeatable instead of relying on one-off image editor state.
+refreshes repeatable instead of relying on one-off image editor state. Written
+PNG metadata marks completed files, so rerunning the utility cannot gradually
+double-darken the published captures.
 """
 
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+from PIL.PngImagePlugin import PngInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 SCREENSHOTS = ROOT / "assets" / "screenshots"
+MARKER_KEY = "openstudio-amulet-recolor"
+MARKER_VALUE = "1"
+
+
+def already_recolored(image: Image.Image) -> bool:
+    return image.info.get(MARKER_KEY) == MARKER_VALUE
+
+
+def save_recolored(image: Image.Image, path: Path):
+    metadata = PngInfo()
+    metadata.add_text(MARKER_KEY, MARKER_VALUE)
+    image.save(path, pnginfo=metadata)
+
 
 # Full-editor captures share the same broad chrome geometry. Restricting the
 # chrome recolor to these areas protects the real footage in the preview.
@@ -59,8 +75,10 @@ def label_components(mask):
     return labels, objects
 
 
-def recolor_chrome(path: Path, output: Path, full_chrome: bool = False):
+def recolor_chrome(path: Path, output: Path, full_chrome: bool = False, mark: bool = True):
     image = Image.open(path).convert("RGB")
+    if already_recolored(image):
+        return
     original = np.array(image).astype(np.float32)
     arr = original.copy()
     height, width = arr.shape[:2]
@@ -169,13 +187,18 @@ def recolor_chrome(path: Path, output: Path, full_chrome: bool = False):
         arr = arr * (1 - amount) + np.array([235, 235, 235], dtype=np.float32) * amount
 
     result = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
-    result.save(output)
+    if mark:
+        save_recolored(result, output)
+    else:
+        result.save(output)
 
 
 def finish_empty_editor():
     """Remove the obsolete radial preview glow and desktop-edge leakage."""
     path = SCREENSHOTS / "editor-empty.png"
     image = Image.open(path).convert("RGB")
+    if already_recolored(image):
+        return
     arr = np.array(image)
     # Force the obsolete radial preview backdrop to true black while preserving
     # the elevated empty-state card. Coordinates are in the original 1180px-wide
@@ -189,13 +212,15 @@ def finish_empty_editor():
     image = Image.fromarray(arr)
     # The original capture included a few desktop pixels beside the rounded
     # macOS window. Cropping those columns keeps the black presentation clean.
-    image.crop((9, 0, 1171, image.height)).save(path)
+    save_recolored(image.crop((9, 0, 1171, image.height)), path)
 
 
 def refresh_recording_controls():
     """Put the floating HUD over darkened real footage instead of a blue desktop."""
     path = SCREENSHOTS / "recording-draw-controls.png"
     source = Image.open(path).convert("RGB")
+    if already_recolored(source):
+        return
     recolored_path = Path("/tmp/recording-hud-recolored.png")
     recolor_chrome(path, recolored_path, full_chrome=True)
     hud_image = Image.open(recolored_path).convert("RGB")
@@ -216,7 +241,7 @@ def refresh_recording_controls():
     draw = ImageDraw.Draw(mask)
     draw.rounded_rectangle((0, 0, hud.width - 1, hud.height - 1), radius=32, fill=255)
     backdrop.paste(hud, box[:2], mask)
-    backdrop.save(path)
+    save_recolored(backdrop, path)
 
 
 def main():
@@ -226,7 +251,8 @@ def main():
         # rendering rather than editor chrome. Leave their pixels untouched.
         if path.name in {"neon-backdrop.png", "window-capture-frame.png", "clip-transition-flash.png", "cursor-halo-preview.png"}:
             continue
-        recolor_chrome(path, path, full_chrome=path.name in {"editor-empty.png", "recording-draw-controls.png"})
+        needs_postprocess = path.name in {"editor-empty.png", "recording-draw-controls.png"}
+        recolor_chrome(path, path, full_chrome=needs_postprocess, mark=not needs_postprocess)
     finish_empty_editor()
     refresh_recording_controls()
 

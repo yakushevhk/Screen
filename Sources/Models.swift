@@ -701,7 +701,7 @@ struct InteractionEvent: Identifiable, Codable, Hashable {
     }
 }
 
-struct ScreenTextMatch: Identifiable, Codable, Hashable {
+struct ScreenTextMatch: Identifiable, Codable, Hashable, Sendable {
     var id = UUID()
     var time: Double
     var text: String

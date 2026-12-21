@@ -73,7 +73,7 @@ Drag the left/right edge of a clip to trim it. Edges snap within a small spatial
 The timeline is clip-based rather than destructive.
 
 - Trim clip edges to remove dead time.
-- Split at the playhead, delete mistakes, reorder segments and heal adjacent compatible segments. Drag the body of a clip horizontally to reorder it directly: the clip follows the pointer, an accent insertion guide marks the target edge, and the whole gesture is one undoable edit. Zooms/captions/callouts are remapped with their source scene so they do not land on the wrong footage after reordering. Empty timeline background still scrubs the playhead; edge strips remain reserved for trimming.
+- Split at the playhead, delete mistakes, reorder segments and heal adjacent compatible segments. Drag the body of a clip horizontally to reorder it directly: the clip follows the pointer, a white insertion guide marks the target edge, and the whole gesture is one undoable edit. Zooms/captions/callouts are remapped with their source scene so they do not land on the wrong footage after reordering. Empty timeline background still scrubs the playhead; edge strips remain reserved for trimming.
 - Change speed for slow-motion or fast-forward sections.
 - Set clip volume plus fade in/out.
 - Use undo/redo freely; project mutations are checkpointed.

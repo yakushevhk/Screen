@@ -504,6 +504,7 @@ class UIProbe:
             time.sleep(0.3)
         else:
             raise AssertionError(f"editor window did not become key/active: {activation_state}")
+        self.log.append({"action": "activation-state", "windowKey": activation_state.get("windowKey"), "applicationActive": activation_state.get("applicationActive"), "firstResponderType": activation_state.get("firstResponderType")})
         self.click(self.central_x(), 150, "activate editor window")
         self.helper_cmd("activate", self.process.pid)
 

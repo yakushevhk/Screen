@@ -132,8 +132,8 @@ func typeText(_ text: String) {
         fail("could not create unicode key event")
     }
     utf16.withUnsafeBufferPointer { buffer in
-        CGEventKeyboardSetUnicodeString(down, buffer.count, buffer.baseAddress)
-        CGEventKeyboardSetUnicodeString(up, buffer.count, buffer.baseAddress)
+        down.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: buffer.baseAddress)
+        up.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: buffer.baseAddress)
     }
     post(down)
     usleep(30_000)

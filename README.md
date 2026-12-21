@@ -45,6 +45,10 @@ Documentation preview media uses frames from [Big Buck Bunny](https://peach.blen
 | --- | --- | --- |
 | ![Empty editor](assets/screenshots/editor-empty.png) | ![Window capture](assets/screenshots/window-capture-frame.png) | ![Composition render](assets/renders/composition-frame.png) |
 
+| Compact 980×640 layout | Intermediate 1180×720 layout |
+| --- | --- |
+| ![Compact adaptive editor](assets/screenshots/editor-compact.png) | ![Intermediate adaptive editor](assets/screenshots/editor-medium.png) |
+
 ### Floating capture controls
 
 ![Floating recording and drawing controls](assets/screenshots/recording-draw-controls.png)

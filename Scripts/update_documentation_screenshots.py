@@ -25,6 +25,8 @@ def main():
     mapping = {
         "probe-after-clicks-external.png": ["editor-main.png", "release-canvas-regression.png"],
         "probe-empty-external.png": ["editor-empty.png"],
+        "probe-compact-external.png": ["editor-compact.png"],
+        "probe-medium-external.png": ["editor-medium.png"],
         "probe-timeline-context-menu-external.png": ["timeline-context-menu.png"],
         "probe-timeline-overlay-drag-external.png": ["timeline-overlay-lanes.png"],
         "probe-timeline-reorder-external.png": ["timeline-drag-reorder.png"],

@@ -728,11 +728,11 @@ class UIProbe:
         # the control itself, the trailing space verifies that editor-wide
         # playback hotkeys remain disabled while a text field has focus.
         self.click_target("inspector.speaker-notes", inspector_left + 140, 300, "speaker notes field")
-        self.type_text("UI", "speaker notes unicode input")
+        self.type_text("Demo notes", "speaker notes unicode input")
         deadline = time.time() + 3
         while time.time() < deadline:
             notes_report = self.report(required=True)
-            if "UI" in str(notes_report.get("speakerNotes", "")):
+            if "Demo notes" in str(notes_report.get("speakerNotes", "")):
                 break
             time.sleep(0.2)
         else:
@@ -787,8 +787,17 @@ class UIProbe:
         # End-to-end export through the real toolbar and save panel. The panel
         # already defaults beside the fixture package; Enter accepts that output.
         export_x = self.width - 60
+        windows_before_export = self.raw_window_count()
         self.click_target("top.export", export_x, 61, "toolbar export")
-        time.sleep(1.0)
+        deadline = time.time() + 6
+        while time.time() < deadline:
+            windows_with_panel = self.raw_window_count()
+            if windows_before_export >= 0 and windows_with_panel > windows_before_export:
+                break
+            time.sleep(0.25)
+        else:
+            raise AssertionError(f"export save panel did not appear: {windows_before_export} -> {windows_with_panel}")
+        time.sleep(0.3)
         self.key(36, label="accept export save panel")
         deadline = time.time() + 120
         exported_path = ""
@@ -906,13 +915,16 @@ def main():
         probe.screenshot("probe-compact-focus.png")
         compact_focused = probe.report(required=True)
         probe.assert_change("previewFocusMode", compact_focused, lambda: probe.click_target("preview.focus", 980 - 235, 61, "compact leave focus preview"), "compact-leave-focus-preview click", ax_query="preview.focus")
+        # Compact mode collapses the rail to icons; prove those smaller adaptive
+        # targets still perform the same editing action rather than merely fit.
+        probe.click_and_assert_count("zoomCount", 39, probe.rail_y("zoom"), "rail add zoom")
         compact = probe.report(required=True)
         probe.stop()
 
-        probe.launch(project=project, width=1240, height=760)
+        probe.launch(project=project, width=1180, height=720)
         probe.wait_for_editable(timeout=30)
         probe.geometry()
-        if abs(probe.width - 1240) > 4 or abs(probe.height - 760) > 4:
+        if abs(probe.width - 1180) > 4 or abs(probe.height - 720) > 4:
             raise AssertionError(f"medium adaptive window did not reach requested dimensions: {probe.width}x{probe.height}")
         probe.screenshot("probe-medium.png")
         probe.stop()

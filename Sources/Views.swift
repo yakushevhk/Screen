@@ -52,6 +52,12 @@ struct StudioRootView: View {
             .animation(.easeInOut(duration: 0.22), value: state.previewFocusMode)
             .tint(accent)
             .onAppear {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    // Do not launch with inspector text focus: a first-responder
+                    // text field silently disables editor hotkeys until the user
+                    // clicks elsewhere. Explicit field clicks still focus normally.
+                    NSApplication.shared.windows.first(where: { $0.isVisible })?.makeFirstResponder(nil)
+                }
                 let arguments = CommandLine.arguments
                 if !didOpenLaunchProject {
                     didOpenLaunchProject = true

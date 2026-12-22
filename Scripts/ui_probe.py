@@ -365,6 +365,22 @@ class UIProbe:
         candidates = controls or candidates
         return min(candidates, key=lambda m: m.get("width", 9999) * m.get("height", 9999))
 
+    def assert_key_change(self, key, before, action, assertion, timeout=5):
+        expected = before.get(key)
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            action()
+            poll_deadline = time.time() + 1.5
+            while time.time() < poll_deadline:
+                current = self.report(required=True)
+                if current.get(key) != expected:
+                    self.log.append({"assertion": assertion, "key": key, "before": expected, "after": current.get(key), "passed": True, "windowKey": current.get("windowKey"), "firstResponderType": current.get("firstResponderType")})
+                    return current
+                time.sleep(0.15)
+        current = self.report(required=True)
+        self.log.append({"assertion": assertion, "key": key, "before": expected, "after": current.get(key), "passed": False})
+        raise AssertionError(f"{assertion}: {key} did not change ({expected!r} -> {current.get(key)!r})")
+
     def click_target(self, query, fallback_x, fallback_y, label, depth=0):
         self.geometry()
         queries = [query]
@@ -776,9 +792,9 @@ class UIProbe:
         diagnostic_key = self.report(required=True).get("lastKeyEvent", "")
         self.log.append({"action": "diagnostic-key-observation", "lastKeyEvent": diagnostic_key})
         menu_closed = self.report(required=True)
-        self.assert_change("previewFocusMode", menu_closed, lambda: self.key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
+        self.assert_key_change("previewFocusMode", menu_closed, lambda: self.key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
         hotkey_focused = self.report(required=True)
-        self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(3, "command", "option", label="command-option-f leave focus preview"), "leave-focus-preview hotkey")
+        self.assert_key_change("previewFocusMode", hotkey_focused, lambda: self.key(3, "command", "option", label="command-option-f leave focus preview"), "leave-focus-preview hotkey")
         self.assert_change("previewFocusMode", unfocused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview"), "preview-menu-focus-preview click")
         menu_focused = self.report(required=True)
         self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview"), "preview-menu-leave-focus-preview click")

@@ -593,6 +593,28 @@ class UIProbe:
         self.helper_cmd("activate", self.process.pid)
         time.sleep(0.8)
 
+        # Cmd+I has no editor-local fallback, so opening and dismissing the
+        # import panel is a pure native menu key-equivalent probe. It separates
+        # menu delivery problems from individual shortcut definitions without
+        # changing the project.
+        windows_before_import = self.raw_window_count()
+        self.key(34, "command", label="command-i import panel")
+        deadline = time.time() + 4
+        import_panel_opened = False
+        while time.time() < deadline:
+            if windows_before_import >= 0 and self.raw_window_count() > windows_before_import:
+                import_panel_opened = True
+                break
+            time.sleep(0.2)
+        self.log.append({"action": "menu-key-equivalent-probe", "shortcut": "command-i", "opened": import_panel_opened, "windowsBefore": windows_before_import, "windowsAfter": self.raw_window_count()})
+        if import_panel_opened:
+            self.key(53, label="escape dismiss import panel")
+            deadline = time.time() + 3
+            while time.time() < deadline:
+                if self.raw_window_count() <= windows_before_import:
+                    break
+                time.sleep(0.2)
+
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.

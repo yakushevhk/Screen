@@ -224,7 +224,7 @@ func axChildren(_ element: AXUIElement) -> [AXUIElement] {
 
 func axTextAttributes(_ element: AXUIElement) -> [String: String] {
     var values: [String: String] = [:]
-    for key in ["AXIdentifier", "AXRole", "AXRoleDescription", "AXTitle", "AXDescription", "AXHelp", "AXValue"] {
+    for key in ["AXIdentifier", "AXRole", "AXRoleDescription", "AXTitle", "AXDescription", "AXHelp", "AXValue", "AXMenuItemCmdChar", "AXMenuItemCmdModifiers", "AXMenuItemCmdVirtualKey", "AXMenuItemCmdGlyph"] {
         if let value = axAttribute(element, key) {
             if let string = value as? String {
                 values[key] = string

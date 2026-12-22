@@ -282,8 +282,8 @@ class UIProbe:
         # mouse click without performing the item. The menu itself is opened by
         # the physical menu-bar click above; complete selection through real
         # navigation keys, which use the same user-visible menu command path.
-        self.key(125, label=label + " menu arrow down")
-        self.key(36, label=label + " menu return")
+        self.helper_key(125, label=label + " menu arrow down")
+        self.helper_key(36, label=label + " menu return")
         self.log.append({"action": "menu-keyboard-selection", "label": label, "x": round(item_x, 1), "y": round(item_y, 1), "menuItem": menu_item})
         time.sleep(0.45)
 

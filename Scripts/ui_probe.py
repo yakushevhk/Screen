@@ -750,8 +750,10 @@ class UIProbe:
         # If delayed input meant the short fixture already finished, restart it
         # through the keyboard path; the physical pause click below is then still
         # measured against a live player instead of racing natural end-of-media.
-        if not playback_state.get("isPlaying"):
-            self.assert_change("isPlaying", playback_state, lambda: self.helper_key(49, label="restart playback after delayed play click"), "restart-after-play-click", timeout=8)
+        if not playback_state.get("isPlaying") and float(playback_state.get("playerRate", 0) or 0) <= 0.01 and float(playback_state.get("currentTime", 0)) >= float(playback_state.get("duration", 0)) - 0.25:
+            restarted = self.assert_key_counter("playbackToggleCount", playback_state, lambda: self.helper_key(49, label="restart playback after delayed play click"), "restart-after-play-click", timeout=8)
+            if not restarted.get("isPlaying"):
+                raise AssertionError(f"restart after end-of-media incremented the transport but did not resume playback: {restarted}")
         playing = self.report(required=True)
         self.assert_change("playbackToggleCount", playing, lambda: self.click(self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=8, ax_query="playback.toggle")
         pause_deadline = time.time() + 3

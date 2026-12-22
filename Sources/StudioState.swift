@@ -41,6 +41,7 @@ private func loadMediaDurations(paths: [String]) async -> [String: Double] {
 
 @MainActor
 final class StudioState: ObservableObject {
+    nonisolated(unsafe) static var previewFocusToggleCount = 0
     let player = AVPlayer()
 
     @Published var mediaURL: URL?
@@ -306,6 +307,7 @@ final class StudioState: ObservableObject {
             "recordingMarkerCount": interactionEvents.filter { $0.type == .marker }.count,
             "isTranscribing": isTranscribing,
             "previewFocusMode": previewFocusMode,
+            "previewFocusToggleCount": Self.previewFocusToggleCount,
             "currentTime": currentTime,
             "duration": duration,
             "timelineMagnification": timelineMagnification,
@@ -661,6 +663,7 @@ final class StudioState: ObservableObject {
     }
 
     func togglePreviewFocusMode() {
+        Self.previewFocusToggleCount += 1
         previewFocusMode.toggle()
     }
 

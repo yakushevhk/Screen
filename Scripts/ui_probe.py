@@ -1573,6 +1573,10 @@ def main():
         # layout rather than relying on static width calculations.
         probe.launch(project=project, width=980, height=640)
         probe.wait_for_editable(timeout=30)
+        # Relaunches start with empty in-process filmstrip caches. Let the three
+        # asynchronous frame decodes finish so adaptive documentation proves the
+        # real thumbnail previews rather than a still-loading dark clip shell.
+        time.sleep(2.0)
         probe.geometry()
         compact_layout = probe.report(required=True)
         assert_adaptive_launch_size(compact_layout, 980, 640, "compact", probe)
@@ -1590,6 +1594,7 @@ def main():
 
         probe.launch(project=project, width=1180, height=720)
         probe.wait_for_editable(timeout=30)
+        time.sleep(2.0)
         probe.geometry()
         medium_layout = probe.report(required=True)
         assert_adaptive_launch_size(medium_layout, 1180, 720, "medium", probe)

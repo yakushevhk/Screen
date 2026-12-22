@@ -10,6 +10,7 @@ private let accent = StudioTheme.accent
 private let violet = StudioTheme.secondaryAccent
 private let orange = StudioTheme.tertiaryAccent
 private let red = StudioTheme.danger
+private let maskAccent = Color(white: 0.34)
 private let timelineTrackHeight: CGFloat = 132
 private let timelineTotalHeight: CGFloat = 162
 
@@ -746,7 +747,7 @@ struct TimelineTracks: View {
                 }
             }
             ForEach(state.masks) { mask in
-                EditableLanePill(color: red, x: xPosition(mask.start), width: laneWidth(for: mask.end - mask.start), y: 28, label: "M", overlayID: mask.id, start: mask.start, end: mask.end, trackWidth: width, inspectorAnchor: "inspector-mask") { start, end in
+                EditableLanePill(color: maskAccent, x: xPosition(mask.start), width: laneWidth(for: mask.end - mask.start), y: 28, label: "M", overlayID: mask.id, start: mask.start, end: mask.end, trackWidth: width, inspectorAnchor: "inspector-mask") { start, end in
                     state.updateOverlayTiming(kind: "mask", id: mask.id, start: start, end: end)
                 }
             }
@@ -761,7 +762,7 @@ struct TimelineTracks: View {
                 }
             }
             ForEach(state.interactionEvents.filter { $0.type == .marker }) { marker in
-                LanePill(color: red, x: xPosition(TimelineMapper.playbackTime(forSourceTime: marker.time, in: state.clips) ?? marker.time), width: 12, y: -14, label: "!")
+                LanePill(color: accent, x: xPosition(TimelineMapper.playbackTime(forSourceTime: marker.time, in: state.clips) ?? marker.time), width: 12, y: -14, label: "!")
             }
         }
     }
@@ -1862,7 +1863,7 @@ struct MaskInspector: View {
             } else {
                 ForEach($state.masks) { $mask in
                     VStack(alignment: .leading, spacing: 8) {
-                        InspectorItemHeader(icon: "eye.slash", color: red, title: "\(formatTime(mask.start)) – \(formatTime(mask.end))") {
+                        InspectorItemHeader(icon: "eye.slash", color: maskAccent, title: "\(formatTime(mask.start)) – \(formatTime(mask.end))") {
                             state.masks.removeAll { $0.id == mask.id }
                             state.refreshComposition()
                         }

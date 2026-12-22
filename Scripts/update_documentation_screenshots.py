@@ -84,6 +84,14 @@ def main():
             target = output_dir / destination
             cropped.save(target)
             written.append(destination)
+        if source_name == "probe-timeline-overlay-drag-external.png":
+            # The verified drag capture contains the same white alignment guide
+            # and monochrome lane geometry used for trimming. Keep the wide
+            # close-up repeatable instead of preserving a stale full-window
+            # capture from an older interface revision.
+            guide = cropped.crop((198, 707, 1131, 891))
+            guide.save(output_dir / "timeline-snap-guide.png")
+            written.append("timeline-snap-guide.png")
     print("updated", len(written), "documentation screenshots")
     if missing:
         print("missing optional captures:", ", ".join(missing))

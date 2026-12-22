@@ -39,16 +39,9 @@ private func loadMediaDurations(paths: [String]) async -> [String: Double] {
     return loaded
 }
 
-final class StudioMenuActionTarget: NSObject {
-    let action: () -> Void
-    init(action: @escaping () -> Void) { self.action = action }
-    @objc func performMenuAction() { action() }
-}
-
 @MainActor
 final class StudioState: ObservableObject {
     nonisolated(unsafe) static var previewFocusToggleCount = 0
-    nonisolated(unsafe) static var previewFocusMenuActionCount = 0
     nonisolated(unsafe) static var playbackToggleCount = 0
     let player = AVPlayer()
 
@@ -187,7 +180,6 @@ final class StudioState: ObservableObject {
     private var uiProbeMouseUpCount = 0
     private var uiProbeLastMouseUpHitTest = ""
     private var uiProbeLastKeyEvent = ""
-    private var previewFocusMenuTarget: StudioMenuActionTarget?
 
     init() {
         recentProjectPaths = UserDefaults.standard.stringArray(forKey: "recentProjectPaths") ?? []
@@ -325,8 +317,6 @@ final class StudioState: ObservableObject {
             "isTranscribing": isTranscribing,
             "previewFocusMode": previewFocusMode,
             "previewFocusToggleCount": Self.previewFocusToggleCount,
-            "previewFocusMenuActionCount": Self.previewFocusMenuActionCount,
-            "previewFocusMenuInstalled": isPreviewFocusMenuInstalled(),
             "playbackToggleCount": Self.playbackToggleCount,
             "currentTime": currentTime,
             "duration": duration,
@@ -690,43 +680,6 @@ final class StudioState: ObservableObject {
         preloadMediaDurations(for: clips.map(\.mediaPath))
         statusMessage = projectURL?.lastPathComponent ?? mediaURL?.lastPathComponent ?? "Project opened"
         refreshComposition(preserveTime: preserveTime)
-    }
-
-    func isPreviewFocusMenuInstalled() -> Bool {
-        guard let mainMenu = NSApplication.shared.mainMenu,
-              let previewMenu = mainMenu.items.first(where: { $0.title == "Preview" })?.submenu else { return false }
-        return previewMenu.items.contains { $0.title == "Preview Focus" }
-    }
-
-    @discardableResult
-    func installPreviewFocusMenuCommand() -> Bool {
-        guard let mainMenu = NSApplication.shared.mainMenu,
-              let previewMenu = mainMenu.items.first(where: { $0.title == "Preview" })?.submenu else { return false }
-        let target = StudioMenuActionTarget { [weak self] in
-            Self.previewFocusMenuActionCount += 1
-            MainActor.assumeIsolated { self?.togglePreviewFocusMode() }
-        }
-        let item: NSMenuItem
-        if let existing = previewMenu.items.first(where: { $0.title == "Preview Focus" }) {
-            item = existing
-        } else {
-            item = NSMenuItem(title: "Preview Focus", action: nil, keyEquivalent: "")
-            previewMenu.insertItem(item, at: 0)
-        }
-        // SwiftUI's command bridge can register this key equivalent without
-        // invoking the Button closure on macOS 15. Rebind the visible item to a
-        // plain target/action pair; AppKit then uses one native path for menu
-        // clicks while the shortcut stays on the editor hotkey path.
-        item.target = target
-        item.action = #selector(StudioMenuActionTarget.performMenuAction)
-        // Bind the shortcut here as well as in the SwiftUI command so both the
-        // visible menu item and its Command-Option-F key equivalent share this
-        // native target/action path.
-        item.keyEquivalent = "f"
-        item.keyEquivalentModifierMask = NSEvent.ModifierFlags([.command, .option])
-        item.isEnabled = true
-        previewFocusMenuTarget = target
-        return true
     }
 
     func togglePreviewFocusMode() {

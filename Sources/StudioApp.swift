@@ -23,15 +23,17 @@ struct OpenStudioNativeApp: App {
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1440, height: 900)
         .commands {
+            // Shifted letter key-equivalents must use the uppercase character:
+            // macOS menu matching compares against the shifted event character.
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo", action: state.undo).keyboardShortcut("z", modifiers: [.command]).disabled(!state.canUndo)
-                Button("Redo", action: state.redo).keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!state.canRedo)
+                Button("Redo", action: state.redo).keyboardShortcut("Z", modifiers: [.command, .shift]).disabled(!state.canRedo)
             }
             CommandGroup(after: .newItem) {
                 Button("Import Media…", action: state.importMedia).keyboardShortcut("i", modifiers: [.command])
                 Button("Open Project…", action: state.openProject).keyboardShortcut("o", modifiers: [.command])
                 Button("Save Project", action: state.saveProject).keyboardShortcut("s", modifiers: [.command]).disabled(!state.canEdit)
-                Button("Save Project As…", action: state.saveProjectAs).keyboardShortcut("s", modifiers: [.command, .shift]).disabled(!state.canEdit)
+                Button("Save Project As…", action: state.saveProjectAs).keyboardShortcut("S", modifiers: [.command, .shift]).disabled(!state.canEdit)
                 Divider()
                 Button("Export…", action: state.export).keyboardShortcut("e", modifiers: [.command]).disabled(!state.canEdit)
             }
@@ -60,7 +62,7 @@ struct OpenStudioNativeApp: App {
             }
             CommandGroup(after: .sidebar) {
                 Button(state.previewFocusMode ? "Show Editing Panels" : "Focus Preview", action: state.togglePreviewFocusMode)
-                    .keyboardShortcut("f", modifiers: [.command, .shift])
+                    .keyboardShortcut("F", modifiers: [.command, .shift])
             }
         }
     }

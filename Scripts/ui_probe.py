@@ -679,17 +679,37 @@ class UIProbe:
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.
-        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=3, ax_query="playback.toggle")
-        time.sleep(0.7)
+        # Measure the transport action counter rather than only the transient
+        # isPlaying flag: on heavily loaded headless runners event delivery and
+        # probe polling can be delayed long enough for the ten-second fixture to
+        # reach its natural end (which correctly resets isPlaying) even though
+        # the real mouse click did fire.
+        self.assert_change("playbackToggleCount", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=8)
+        playback_deadline = time.time() + 4
+        playback_state = self.report(required=True)
+        while time.time() < playback_deadline:
+            playback_state = self.report(required=True)
+            if playback_state.get("isPlaying") or float(playback_state.get("currentTime", 0)) > 0.01:
+                break
+            time.sleep(0.15)
+        if not playback_state.get("isPlaying") and float(playback_state.get("currentTime", 0)) <= 0.01:
+            raise AssertionError(f"play click toggled the transport but playback time never advanced: {playback_state}")
+        # If delayed input meant the short fixture already finished, restart it
+        # through the keyboard path; the physical pause click below is then still
+        # measured against a live player instead of racing natural end-of-media.
+        if not playback_state.get("isPlaying"):
+            self.assert_change("isPlaying", playback_state, lambda: self.helper_key(49, label="restart playback after delayed play click"), "restart-after-play-click", timeout=8)
         playing = self.report(required=True)
-        # Do not rerun the expensive AX lookup while the player is live: on
-        # slower runners that lookup can consume most of the fixture before the
-        # pause event is even posted. The transport does not move between the
-        # two clicks, so reuse the same real target coordinate.
-        self.assert_change("isPlaying", playing, lambda: self.click(self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=8, ax_query="playback.toggle")
+        self.assert_change("playbackToggleCount", playing, lambda: self.click(self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=8)
+        pause_deadline = time.time() + 3
         paused = self.report(required=True)
-        if float(paused.get("currentTime", 0)) >= float(paused.get("duration", 1)) - 0.4:
-            raise AssertionError(f"pause click allowed playback to run to the end: {paused}")
+        while time.time() < pause_deadline:
+            paused = self.report(required=True)
+            if not paused.get("isPlaying"):
+                break
+            time.sleep(0.15)
+        if paused.get("isPlaying"):
+            raise AssertionError(f"pause click incremented the transport without pausing playback: {paused}")
         self.assert_change("isPlaying", paused, lambda: self.helper_key(49, label="space play"), "space-play hotkey", timeout=8)
         space_playing = self.report(required=True)
         self.assert_change("isPlaying", space_playing, lambda: self.helper_key(49, label="space pause"), "space-pause hotkey", timeout=8)

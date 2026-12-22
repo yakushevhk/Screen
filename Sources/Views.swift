@@ -1671,7 +1671,7 @@ struct RecordingInspector: View {
             if state.settings.semanticUIElementCaptureEnabled && !AccessibilityElementInspector.isTrusted(prompt: false) {
                 Text("Accessibility access is off; recording falls back to pixel hover analysis.")
                     .font(.system(size: 9.5))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.secondary)
                     .lineLimit(2...4)
                 Button("Enable Accessibility access") {
                     _ = AccessibilityElementInspector.isTrusted(prompt: true)
@@ -2433,7 +2433,7 @@ struct AudioInspector: View {
                                         Spacer()
                                         Button("Remove") { state.removeAudioVolumeKeyframe(segmentID: segment.id, keyframeID: key.id) }
                                             .font(.system(size: 9.5, weight: .semibold))
-                                            .foregroundStyle(.orange)
+                                            .foregroundStyle(.primary)
                                             .buttonStyle(.plain)
                                     }
                                     SliderRow(title: "Time", value: $key.time, range: 0...max(0.1, (segment.sourceEnd - segment.sourceStart) / max(0.1, segment.speed)))

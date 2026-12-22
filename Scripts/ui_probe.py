@@ -1173,6 +1173,14 @@ class UIProbe:
         else:
             raise AssertionError(f"space did not edit focused speaker notes or triggered playback: {notes_after_space}")
         self.click(self.central_x(), 150, "leave speaker notes focus")
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            unfocused_report = self.report(required=True)
+            if "Text" not in str(unfocused_report.get("firstResponderType", "")):
+                break
+            time.sleep(0.15)
+        else:
+            raise AssertionError(f"clicking the preview canvas did not resign speaker-notes text focus: {unfocused_report.get('firstResponderType')}")
 
         # Timeline magnification controls are compact icon buttons; use both and
         # require the model value to move in the correct direction.

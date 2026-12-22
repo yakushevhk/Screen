@@ -518,67 +518,6 @@ struct EmptyPreview: View {
     }
 }
 
-final class ImmediateTransportNSButton: NSButton {
-    override func mouseDown(with event: NSEvent) {
-        guard isEnabled else { return }
-        // Transport controls are safe to activate on mouse-down and doing so is
-        // materially more reliable in a composited video editor: an async frame,
-        // thumbnail, or waveform refresh cannot orphan the mouse-up half of a
-        // click while AVFoundation is rebuilding the preview underneath it.
-        alphaValue = 0.68
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) { [weak self] in
-            self?.alphaValue = 1
-        }
-        sendAction(action, to: target)
-    }
-}
-
-struct NativeTransportButton: NSViewRepresentable {
-    let isPlaying: Bool
-    let action: () -> Void
-
-    final class Coordinator: NSObject {
-        var action: () -> Void
-        init(action: @escaping () -> Void) { self.action = action }
-        @objc func performAction() { action() }
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(action: action)
-    }
-
-    private func symbol(for playing: Bool) -> NSImage? {
-        NSImage(systemSymbolName: playing ? "pause.fill" : "play.fill", accessibilityDescription: nil)
-    }
-
-    func makeNSView(context: Context) -> NSButton {
-        let button = ImmediateTransportNSButton()
-        button.isBordered = false
-        button.setButtonType(.momentaryChange)
-        button.imagePosition = .imageOnly
-        button.imageScaling = .scaleProportionallyDown
-        button.image = symbol(for: isPlaying)
-        button.contentTintColor = .black
-        button.wantsLayer = true
-        button.layer?.backgroundColor = NSColor.white.cgColor
-        button.layer?.cornerRadius = 17
-        button.layer?.masksToBounds = true
-        button.focusRingType = .none
-        button.refusesFirstResponder = true
-        button.target = context.coordinator
-        button.action = #selector(Coordinator.performAction)
-        button.setAccessibilityLabel(isPlaying ? "Pause playback" : "Play")
-        button.setAccessibilityIdentifier("playback.toggle")
-        return button
-    }
-
-    func updateNSView(_ nsView: NSButton, context: Context) {
-        context.coordinator.action = action
-        nsView.image = symbol(for: isPlaying)
-        nsView.setAccessibilityLabel(isPlaying ? "Pause playback" : "Play")
-    }
-}
-
 struct TransportButton: View, Equatable {
     let isPlaying: Bool
     let action: () -> Void
@@ -588,12 +527,20 @@ struct TransportButton: View, Equatable {
     }
 
     var body: some View {
-        // A real AppKit control activates on mouse-down, so asynchronous video
-        // compositing work cannot orphan the mouse-up half of a transport click.
-        NativeTransportButton(isPlaying: isPlaying, action: action)
-            .frame(width: 34, height: 34)
-            .accessibilityLabel(Text(isPlaying ? "Pause playback" : "Play"))
-            .accessibilityIdentifier("playback.toggle")
+        Button(action: action) {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: 14, weight: .bold))
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(accent))
+                .foregroundStyle(.black)
+        }
+        .buttonStyle(.plain)
+        // Make the circular target explicit and keep the view identity stable;
+        // the parent tree is now permanent, so SwiftUI does not need to rediscover
+        // this hit target when media first becomes editable.
+        .contentShape(Circle())
+        .accessibilityLabel(Text(isPlaying ? "Pause playback" : "Play"))
+        .accessibilityIdentifier("playback.toggle")
     }
 }
 

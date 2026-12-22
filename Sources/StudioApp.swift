@@ -1,25 +1,6 @@
 import SwiftUI
 import Darwin
 
-/// Principal application object used to give the editor's text-field-safe
-/// hotkey layer first chance at keyDown events. macOS evaluates menu key
-/// equivalents inside NSApplication.sendEvent, before local event monitors;
-/// unhandled events continue through super and therefore through normal menus.
-@objc(OpenStudioApplication)
-final class OpenStudioApplication: NSApplication {
-    @MainActor static weak var hotkeyState: StudioState?
-
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown {
-            let handled = MainActor.assumeIsolated {
-                Self.hotkeyState?.consumeApplicationKeyDown(event) ?? false
-            }
-            if handled { return }
-        }
-        super.sendEvent(event)
-    }
-}
-
 @main
 struct OpenStudioNativeApp: App {
     @StateObject private var state = StudioState()
@@ -57,7 +38,7 @@ struct OpenStudioNativeApp: App {
                 Button("Export…", action: state.export).keyboardShortcut("e", modifiers: [.command]).disabled(!state.canEdit)
             }
             CommandMenu("Timeline") {
-                Button("Play/Pause", action: state.togglePlayback).keyboardShortcut(.space, modifiers: []).disabled(!state.canEdit)
+                Button("Play/Pause", action: state.togglePlayback).disabled(!state.canEdit)
                 Button("Split at Playhead", action: state.splitClipAtPlayhead).keyboardShortcut("b", modifiers: [.command]).disabled(!state.canEdit)
                 Button("Duplicate Selected Clip") {
                     if let selectedClipID = state.selectedClipID {

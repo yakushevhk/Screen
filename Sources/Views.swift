@@ -506,6 +506,21 @@ struct EmptyPreview: View {
     }
 }
 
+final class ImmediateTransportNSButton: NSButton {
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
+        // Transport controls are safe to activate on mouse-down and doing so is
+        // materially more reliable in a composited video editor: an async frame,
+        // thumbnail, or waveform refresh cannot orphan the mouse-up half of a
+        // click while AVFoundation is rebuilding the preview underneath it.
+        alphaValue = 0.68
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) { [weak self] in
+            self?.alphaValue = 1
+        }
+        sendAction(action, to: target)
+    }
+}
+
 struct NativeTransportButton: NSViewRepresentable {
     let isPlaying: Bool
     let action: () -> Void
@@ -525,7 +540,7 @@ struct NativeTransportButton: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSButton {
-        let button = NSButton()
+        let button = ImmediateTransportNSButton()
         button.isBordered = false
         button.setButtonType(.momentaryChange)
         button.imagePosition = .imageOnly
@@ -561,9 +576,8 @@ struct TransportButton: View, Equatable {
     }
 
     var body: some View {
-        // A real AppKit button keeps native mouse tracking independent of the
-        // 10 Hz playback-time redraws around it; SwiftUI image buttons could
-        // occasionally lose the mouse-up on slower Macs even with stable layout.
+        // A real AppKit control activates on mouse-down, so asynchronous video
+        // compositing work cannot orphan the mouse-up half of a transport click.
         NativeTransportButton(isPlaying: isPlaying, action: action)
             .frame(width: 34, height: 34)
             .accessibilityLabel(Text(isPlaying ? "Pause playback" : "Play"))
@@ -575,10 +589,9 @@ struct PlaybackControls: View {
     @EnvironmentObject private var state: StudioState
     var body: some View {
         HStack(spacing: 12) {
-            // Keep the transport outside the per-tick time-label redraw path.
-            // On slower Macs a constantly invalidated Button can lose a mouse-up
-            // between mouse-down and release; Equatable preserves its hit target
-            // while the timestamp and slider continue updating normally.
+            // Keep the transport outside the per-tick time-label redraw path;
+            // only the playing glyph needs to update while time text and the
+            // slider continue to refresh around it.
             TransportButton(isPlaying: state.isPlaying, action: state.togglePlayback)
                 .equatable()
             Text(formatTime(state.currentTime)).monospacedDigit()

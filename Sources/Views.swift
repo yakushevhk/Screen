@@ -872,6 +872,13 @@ struct ClipBlock: View {
     @State private var hoverFraction: CGFloat = 0.5
     @State private var bodyCursorPushed = false
     @State private var trimCursorPushed = false
+    @State private var activeDragMode: ClipDragMode?
+
+    private enum ClipDragMode {
+        case body
+        case leftTrim
+        case rightTrim
+    }
 
     var body: some View {
         RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -893,47 +900,6 @@ struct ClipBlock: View {
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(selected ? accent.opacity(0.95) : Color.white.opacity(0.16), lineWidth: selected ? 1.5 : 0.7))
             .overlay(alignment: .leading) { trimHandle(isLeft: true) }
             .overlay(alignment: .trailing) { trimHandle(isLeft: false) }
-            // Direct body manipulation lives only in the center inset. Edge
-            // presses must remain owned by the trim handles; a zero-distance
-            // high-priority gesture on the whole clip otherwise captures the
-            // mouse before either handle can begin trimming.
-            .overlay {
-                Color.clear
-                    .frame(width: max(1, width - 48), height: 42)
-                    .contentShape(Rectangle())
-            .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { value in
-                UIProbeTimelineDiagnostics.clipBodyDragCount += 1
-                let distance = hypot(value.translation.width, value.translation.height)
-                guard distance >= 8 else { return }
-                if !reorderBegan {
-                    state.beginTimelineEdit()
-                    state.selectClip(clip.id)
-                    reorderBegan = true
-                    NSCursor.closedHand.push()
-                }
-                reorderOffset = value.translation.width
-                updateReorderFeedback(translationX: value.translation.width)
-            }.onEnded { value in
-                if !reorderBegan {
-                    state.selectClip(clip.id)
-                    if let range = TimelineMapper.ranges(for: state.clips).first(where: { $0.clip.id == clip.id }) {
-                        let fraction = max(0, min(1, (value.location.x + 24) / max(width, 1)))
-                        let length = max(0.01, range.end - range.start)
-                        state.seek(range.start + Double(fraction) * length)
-                    }
-                    return
-                }
-                updateReorderFeedback(translationX: value.translation.width)
-                if let center = proposedReorderCenter(translationX: value.translation.width),
-                   let insertion = state.reorderInsertionIndex(for: clip.id, proposedCenter: center) {
-                    state.moveClip(clip.id, toReorderInsertionIndex: insertion)
-                }
-                reorderBegan = false
-                reorderOffset = 0
-                NSCursor.pop()
-                state.clipReorderIndicatorTime = nil
-            })
-            }
             .offset(x: reorderOffset)
             .opacity(reorderBegan ? 0.84 : 1)
 
@@ -941,14 +907,34 @@ struct ClipBlock: View {
                 switch phase {
                 case .active(let location):
                     hoverFraction = max(0, min(1, location.x / max(width, 1)))
-                    if !bodyCursorPushed {
-                        NSCursor.openHand.push()
-                        bodyCursorPushed = true
+                    let nearTrimEdge = location.x <= 24 || location.x >= max(24, width - 24)
+                    if nearTrimEdge {
+                        if bodyCursorPushed {
+                            NSCursor.pop()
+                            bodyCursorPushed = false
+                        }
+                        if !trimCursorPushed {
+                            NSCursor.resizeLeftRight.push()
+                            trimCursorPushed = true
+                        }
+                    } else {
+                        if trimCursorPushed {
+                            NSCursor.pop()
+                            trimCursorPushed = false
+                        }
+                        if !bodyCursorPushed {
+                            NSCursor.openHand.push()
+                            bodyCursorPushed = true
+                        }
                     }
                 case .ended:
                     if bodyCursorPushed {
                         NSCursor.pop()
                         bodyCursorPushed = false
+                    }
+                    if trimCursorPushed {
+                        NSCursor.pop()
+                        trimCursorPushed = false
                     }
                 }
             }
@@ -988,6 +974,78 @@ struct ClipBlock: View {
                 Button("Delete Clip", role: .destructive) { state.deleteClip(clip.id) }
                     .disabled(state.clips.count <= 1)
             }
+            // One zero-distance recognizer owns the whole clip and chooses its
+            // mode from the initial press location. Separate overlapping child
+            // recognizers are unreliable inside a horizontal ScrollView: either
+            // the body steals edge drags or the scroll container wins the press.
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { value in
+                if activeDragMode == nil {
+                    if value.startLocation.x <= 24 {
+                        activeDragMode = .leftTrim
+                        state.beginClipTimingGesture(clipID: clip.id)
+                        leftDragInitial = clip
+                        dragWidth = max(1, width)
+                    } else if value.startLocation.x >= max(24, width - 24) {
+                        activeDragMode = .rightTrim
+                        state.beginClipTimingGesture(clipID: clip.id)
+                        rightDragInitial = clip
+                        dragWidth = max(1, width)
+                    } else {
+                        activeDragMode = .body
+                    }
+                }
+                switch activeDragMode {
+                case .leftTrim:
+                    UIProbeTimelineDiagnostics.clipTrimDragCount += 1
+                    dragLeftTrim(translationX: value.translation.width)
+                case .rightTrim:
+                    UIProbeTimelineDiagnostics.clipTrimDragCount += 1
+                    dragRightTrim(translationX: value.translation.width)
+                case .body:
+                    UIProbeTimelineDiagnostics.clipBodyDragCount += 1
+                    let distance = hypot(value.translation.width, value.translation.height)
+                    guard distance >= 8 else { return }
+                    if !reorderBegan {
+                        state.beginTimelineEdit()
+                        state.selectClip(clip.id)
+                        reorderBegan = true
+                        NSCursor.closedHand.push()
+                    }
+                    reorderOffset = value.translation.width
+                    updateReorderFeedback(translationX: value.translation.width)
+                case nil:
+                    break
+                }
+            }.onEnded { value in
+                let mode = activeDragMode
+                if mode == .body {
+                    if !reorderBegan {
+                        state.selectClip(clip.id)
+                        if let range = TimelineMapper.ranges(for: state.clips).first(where: { $0.clip.id == clip.id }) {
+                            let fraction = max(0, min(1, value.location.x / max(width, 1)))
+                            let length = max(0.01, range.end - range.start)
+                            state.seek(range.start + Double(fraction) * length)
+                        }
+                    } else {
+                        updateReorderFeedback(translationX: value.translation.width)
+                        if let center = proposedReorderCenter(translationX: value.translation.width),
+                           let insertion = state.reorderInsertionIndex(for: clip.id, proposedCenter: center) {
+                            state.moveClip(clip.id, toReorderInsertionIndex: insertion)
+                        }
+                        reorderBegan = false
+                        reorderOffset = 0
+                        NSCursor.pop()
+                        state.clipReorderIndicatorTime = nil
+                    }
+                } else if mode == .leftTrim || mode == .rightTrim {
+                    leftDragInitial = nil
+                    rightDragInitial = nil
+                    state.endClipTimingGesture(clipID: clip.id)
+                    state.clearSnappingGuide()
+                }
+                activeDragMode = nil
+            })
             .onDisappear {
                 if reorderBegan {
                     NSCursor.pop()
@@ -1046,6 +1104,30 @@ struct ClipBlock: View {
         state.clipReorderIndicatorTime = state.reorderIndicatorTime(for: clip.id, insertion: insertion)
     }
 
+    private func dragLeftTrim(translationX: CGFloat) {
+        guard let initial = leftDragInitial else { return }
+        let delta = Double(translationX / max(1, dragWidth)) * initial.sourceDuration
+        let proposed = min(max(0, initial.sourceStart + delta), initial.sourceEnd - 0.05)
+        let clipWidth = Double(max(CGFloat(1), dragWidth))
+        let threshold = min(0.22, max(0.035, 8 * initial.sourceDuration / clipWidth))
+        let snapped = state.snapClipEdge(clipID: clip.id, proposedSourceTime: proposed, threshold: threshold)
+        state.updateClip(clip.id) { editable in
+            editable.sourceStart = snapped
+        }
+    }
+
+    private func dragRightTrim(translationX: CGFloat) {
+        guard let initial = rightDragInitial else { return }
+        let delta = Double(translationX / max(1, dragWidth)) * initial.sourceDuration
+        let proposed = max(initial.sourceStart + 0.05, initial.sourceEnd + delta)
+        let clipWidth = Double(max(CGFloat(1), dragWidth))
+        let threshold = min(0.22, max(0.035, 8 * initial.sourceDuration / clipWidth))
+        let snapped = state.snapClipEdge(clipID: clip.id, proposedSourceTime: proposed, threshold: threshold)
+        state.updateClip(clip.id) { editable in
+            editable.sourceEnd = snapped
+        }
+    }
+
     private func trimHandle(isLeft: Bool) -> some View {
         ZStack(alignment: isLeft ? .leading : .trailing) {
             Color.clear
@@ -1075,45 +1157,7 @@ struct ClipBlock: View {
                 }
             }
         }
-        .highPriorityGesture(DragGesture(minimumDistance: 1).onChanged { value in
-                UIProbeTimelineDiagnostics.clipTrimDragCount += 1
-                if isLeft {
-                    if leftDragInitial == nil {
-                        state.beginClipTimingGesture(clipID: clip.id)
-                        leftDragInitial = clip
-                        dragWidth = max(1, width)
-                    }
-                    guard let initial = leftDragInitial else { return }
-                    let delta = Double(value.translation.width / dragWidth) * initial.sourceDuration
-                    let proposed = min(max(0, initial.sourceStart + delta), initial.sourceEnd - 0.05)
-                    let clipWidth = Double(max(CGFloat(1), dragWidth))
-                    let threshold = min(0.22, max(0.035, 8 * initial.sourceDuration / clipWidth))
-                    let snapped = state.snapClipEdge(clipID: clip.id, proposedSourceTime: proposed, threshold: threshold)
-                    state.updateClip(clip.id) { editable in
-                        editable.sourceStart = snapped
-                    }
-                } else {
-                    if rightDragInitial == nil {
-                        state.beginClipTimingGesture(clipID: clip.id)
-                        rightDragInitial = clip
-                        dragWidth = max(1, width)
-                    }
-                    guard let initial = rightDragInitial else { return }
-                    let delta = Double(value.translation.width / dragWidth) * initial.sourceDuration
-                    let proposed = max(initial.sourceStart + 0.05, initial.sourceEnd + delta)
-                    let clipWidth = Double(max(CGFloat(1), dragWidth))
-                    let threshold = min(0.22, max(0.035, 8 * initial.sourceDuration / clipWidth))
-                    let snapped = state.snapClipEdge(clipID: clip.id, proposedSourceTime: proposed, threshold: threshold)
-                    state.updateClip(clip.id) { editable in
-                        editable.sourceEnd = snapped
-                    }
-                }
-            }.onEnded { _ in
-                leftDragInitial = nil
-                rightDragInitial = nil
-                state.endClipTimingGesture(clipID: clip.id)
-                state.clearSnappingGuide()
-            })
+        .allowsHitTesting(false)
     }
 
     private var clipLabel: String {

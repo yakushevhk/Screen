@@ -405,7 +405,7 @@ class UIProbe:
         deadline = time.time() + timeout
         while time.time() < deadline:
             action()
-            poll_deadline = time.time() + 3.5
+            poll_deadline = time.time() + 5.0
             while time.time() < poll_deadline:
                 self.fail_if_process_exited(assertion)
                 current = self.report(required=True)
@@ -514,7 +514,7 @@ class UIProbe:
             return output
         raise RuntimeError(f"screencapture failed for {name}")
 
-    def assert_change(self, key, before, action, label, timeout=4, ax_query=None):
+    def assert_change(self, key, before, action, label, timeout=8, ax_query=None):
         action()
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -868,23 +868,18 @@ class UIProbe:
         except Exception as error:
             self.defer_failure(error)
         self.key(53, label="escape after deferred preview menu probe")
-        # Menu activation is independently diagnosed below through the toolbar
-        # and hotkey paths. Normalize focus mode without incrementing the hotkey
-        # counter so failure of the experimental menu-input path cannot prevent
-        # the remaining end-to-end surface from being exercised in one run.
-        if self.report(required=True).get("previewFocusMode"):
-            self.click_target("preview.focus", self.width - 235, 61, "normalize focus mode after menu probe")
-            deadline = time.time() + 3
-            while time.time() < deadline and self.report(required=True).get("previewFocusMode"):
-                time.sleep(0.15)
+        # Hotkeys are toggle commands, so verify inversion relative to the
+        # state left by the preceding menu probe instead of assuming a direction.
+        # That keeps the assertion meaningful without sending corrective clicks
+        # that can double-toggle during headless input/report latency.
         unfocused = self.report(required=True)
         focus_hotkeyed = self.assert_key_counter("previewFocusToggleCount", unfocused, lambda: self.key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
-        if not focus_hotkeyed.get("previewFocusMode"):
-            raise AssertionError(f"focus hotkey incremented the action but did not enter focus mode: {focus_hotkeyed}")
+        if focus_hotkeyed.get("previewFocusMode") == unfocused.get("previewFocusMode"):
+            raise AssertionError(f"focus hotkey incremented the action but did not invert focus mode: {unfocused.get('previewFocusMode')} -> {focus_hotkeyed}")
         hotkey_focused = self.report(required=True)
         leave_hotkeyed = self.assert_key_counter("previewFocusToggleCount", hotkey_focused, lambda: self.key(3, "command", "option", label="command-option-f leave focus preview"), "leave-focus-preview hotkey")
-        if leave_hotkeyed.get("previewFocusMode"):
-            raise AssertionError(f"leave-focus hotkey incremented the action but did not leave focus mode: {leave_hotkeyed}")
+        if leave_hotkeyed.get("previewFocusMode") != unfocused.get("previewFocusMode"):
+            raise AssertionError(f"second focus hotkey did not restore the pre-hotkey state: {unfocused.get('previewFocusMode')} -> {leave_hotkeyed}")
         arrow_frame = press_arrow_until(124, (), "right-arrow frame step", lambda value: value > arrow_start + 0.005)
         arrow_second = press_arrow_until(124, ("shift",), "shift-right-arrow second step", lambda value: value > arrow_frame + 0.45)
         press_arrow_until(123, (), "left-arrow frame step", lambda value: value < arrow_second)

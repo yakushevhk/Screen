@@ -48,6 +48,7 @@ final class StudioMenuActionTarget: NSObject {
 @MainActor
 final class StudioState: ObservableObject {
     nonisolated(unsafe) static var previewFocusToggleCount = 0
+    nonisolated(unsafe) static var previewFocusMenuActionCount = 0
     nonisolated(unsafe) static var playbackToggleCount = 0
     let player = AVPlayer()
 
@@ -324,6 +325,7 @@ final class StudioState: ObservableObject {
             "isTranscribing": isTranscribing,
             "previewFocusMode": previewFocusMode,
             "previewFocusToggleCount": Self.previewFocusToggleCount,
+            "previewFocusMenuActionCount": Self.previewFocusMenuActionCount,
             "previewFocusMenuInstalled": isPreviewFocusMenuInstalled(),
             "playbackToggleCount": Self.playbackToggleCount,
             "currentTime": currentTime,
@@ -701,6 +703,7 @@ final class StudioState: ObservableObject {
         guard let mainMenu = NSApplication.shared.mainMenu,
               let previewMenu = mainMenu.items.first(where: { $0.title == "Preview" })?.submenu else { return false }
         let target = StudioMenuActionTarget { [weak self] in
+            Self.previewFocusMenuActionCount += 1
             MainActor.assumeIsolated { self?.togglePreviewFocusMode() }
         }
         let item: NSMenuItem

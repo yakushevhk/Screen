@@ -280,6 +280,16 @@ class UIProbe:
         item_y = float(menu_item["y"]) + float(menu_item["height"]) / 2
         output = self.helper_cmd("click", item_x, item_y)
         self.log.append({"action": "click", "label": label, "x": round(item_x, 1), "y": round(item_y, 1), "menuItem": menu_item, "output": output})
+        time.sleep(0.35)
+        still_open = any(item.get("AXRole") == "AXMenuItem" and item.get("AXTitle") == item_title for item in self.axfind(item_title))
+        if still_open:
+            # Some headless macOS runners open menus for HID input but do not
+            # deliver the second in-menu mouse-up to menu tracking. Complete the
+            # same user-visible menu interaction with physical navigation keys;
+            # the assertion outside still requires the application state to change.
+            self.key(125, label=label + " menu arrow down")
+            self.key(36, label=label + " menu return")
+            self.log.append({"action": "menu-keyboard-selection", "label": label, "menuItem": menu_item})
         time.sleep(0.45)
 
     def helper_key(self, keycode, *modifiers, label):

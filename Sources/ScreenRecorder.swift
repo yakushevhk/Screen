@@ -153,9 +153,11 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptur
         let bitrate = max(1_500_000, Int(Double(configuration.width * configuration.height) * captureFPS * bitsPerPixelFrame))
         var compression: [String: Any] = [
             AVVideoAverageBitRateKey: bitrate,
-            AVVideoMaxKeyFrameIntervalKey: max(1, Int(captureFPS * 2)),
-            AVVideoQualityKey: normalizedQuality
+            AVVideoMaxKeyFrameIntervalKey: max(1, Int(captureFPS * 2))
         ]
+        // AVVideoQualityKey is intentionally omitted: software H.264 rejects
+        // it with an uncatchable Objective-C exception, while hardware encoders
+        // accept it. Quality is already represented by the bitrate calculation.
         if !isHEVC {
             compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel
         }

@@ -929,8 +929,14 @@ struct ClipBlock: View {
             .frame(width: width, height: 42)
             .overlay {
                 ClipThumbnailStrip(clip: clip)
+                    // The thumbnail images are decorative hit-test-transparent
+                    // content. Pinning them to the exact clip frame keeps their
+                    // decoded NSImage intrinsic size from expanding the 42pt
+                    // lane and stealing edge gestures on dense timelines.
+                    .frame(width: width, height: 42)
                     .opacity(0.78)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .allowsHitTesting(false)
             }
             .overlay(alignment: .leading) {
                 Text(clipLabel)
@@ -939,6 +945,7 @@ struct ClipBlock: View {
                     .shadow(color: .black.opacity(0.85), radius: 3)
                     .lineLimit(1)
                     .padding(.leading, 10)
+                    .allowsHitTesting(false)
             }
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(selected ? accent.opacity(0.95) : Color.white.opacity(0.16), lineWidth: selected ? 1.5 : 0.7))
             .overlay(alignment: .leading) { trimHandle(isLeft: true) }

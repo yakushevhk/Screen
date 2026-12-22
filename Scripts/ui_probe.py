@@ -1294,7 +1294,7 @@ class UIProbe:
     def timeline_x(self, time_value):
         left, track_width, _, _ = self.timeline_geometry()
         duration = max(0.01, float(self.report(required=True).get("duration", 1)))
-        return left + track_width * max(0, min(1, time_value / duration))
+        return left + 6 + max(1, track_width - 12) * max(0, min(1, time_value / duration))
 
     def central_x(self):
         rail = 78 if self.width < 1120 else 198

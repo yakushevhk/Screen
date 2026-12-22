@@ -12,9 +12,15 @@ def draw_icon(size):
     inset = int(100 * scale)
     radius = int(215 * scale)
     d.rounded_rectangle((inset, inset, size - inset, size - inset), radius=radius, fill=(5, 5, 8, 255))
-    # Subtle raised inner bezel, still monochrome.
+    # Subtle raised inner bezel, still monochrome. Build it from two filled
+    # squircles rather than a stroked rounded rectangle: Pillow's stroke joins
+    # can leave one-pixel gaps at large corner radii, which reads as a broken
+    # icon outline at Dock size.
     inset2 = int(114 * scale)
-    d.rounded_rectangle((inset2, inset2, size - inset2, size - inset2), radius=int(198 * scale), outline=(255, 255, 255, 22), width=max(1, int(5 * scale)))
+    bezel_width = max(1, int(5 * scale))
+    d.rounded_rectangle((inset2, inset2, size - inset2, size - inset2), radius=int(198 * scale), fill=(255, 255, 255, 22))
+    inner = inset2 + bezel_width
+    d.rounded_rectangle((inner, inner, size - inner, size - inner), radius=max(1, int(198 * scale) - bezel_width), fill=(5, 5, 8, 255))
     # White film frame.
     x0 = int(285 * scale)
     y0 = int(380 * scale)

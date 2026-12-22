@@ -1322,7 +1322,7 @@ class UIProbe:
         # not open file pickers or start analysis/recording actions.
         self.capture_inspector_section("Show re-rendered cursor", "cursor inspector", "probe-inspector-cursor.png")
         self.capture_inspector_section("Click effects", "click-effects inspector", "probe-inspector-click-effects.png")
-        self.capture_inspector_section("Click sounds", "click-sound inspector", "probe-inspector-click-sounds.png")
+        self.capture_inspector_section("Click color", "click-sound inspector", "probe-inspector-click-sounds.png")
         self.capture_inspector_section("Apply title cards", "title-card inspector", "probe-inspector-title.png")
         self.capture_inspector_section("Apply annotations", "annotation inspector", "probe-inspector-annotations.png")
         self.capture_inspector_section("Auto duck music", "audio mastering inspector", "probe-inspector-audio.png")

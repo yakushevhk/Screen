@@ -178,7 +178,6 @@ final class StudioState: ObservableObject {
     private var uiProbeLastKeyEvent = ""
 
     init() {
-        OpenStudioApplication.hotkeyState = self
         recentProjectPaths = UserDefaults.standard.stringArray(forKey: "recentProjectPaths") ?? []
         customPresetNames = ((try? PresetStore.load()) ?? [:]).keys.sorted()
         refreshShareDestinations()
@@ -474,14 +473,6 @@ final class StudioState: ObservableObject {
             return true
         }
         return false
-    }
-
-    func consumeApplicationKeyDown(_ event: NSEvent) -> Bool {
-        let semanticModifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        let probeCharacters = event.charactersIgnoringModifiers ?? ""
-        let probeScalars = probeCharacters.unicodeScalars.map { String(format: "U+%04X", $0.value) }.joined(separator: ",")
-        uiProbeLastKeyEvent = "keyCode=\(event.keyCode) modifiers=\(semanticModifiers.rawValue) chars=\(probeCharacters) scalars=\(probeScalars)"
-        return handleRecordingHotkey(event) || handleEditingHotkey(event)
     }
 
     private func handleRecordingHotkey(_ event: NSEvent) -> Bool {

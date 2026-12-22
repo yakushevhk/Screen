@@ -263,6 +263,23 @@ class UIProbe:
         current = report or self.report(required=True)
         return float(current.get("timelineDocumentDuration") or current.get("duration", 0))
 
+    def wait_for_composition_settled(self, label, timeout=8):
+        # Timeline model mutations are immediate, while the AV composition and
+        # SwiftUI lane layout catch up asynchronously. Starting the next small
+        # 12px lane drag during that rebuild can cancel the gesture before the
+        # first callback. Wait for the player duration to converge back to the
+        # document duration, then allow one layout frame to settle.
+        deadline = time.time() + timeout
+        last = self.report(required=True)
+        while time.time() < deadline:
+            last = self.report(required=True)
+            expected = self.document_duration(last)
+            if expected > 0 and abs(float(last.get("duration", 0)) - expected) < 0.08:
+                time.sleep(0.35)
+                return last
+            time.sleep(0.2)
+        raise AssertionError(f"composition did not settle after {label}: player duration {last.get('duration')}, document duration {self.document_duration(last)}")
+
     def ax_center_local(self, query, occurrence=0):
         elements = self.axfind(query)
         if not elements:
@@ -689,6 +706,14 @@ class UIProbe:
             raise AssertionError(f"recorded media did not open in the editor: {current}")
         if int(current.get("recordingMarkerCount", 0)) < 2:
             raise AssertionError(f"recording marker click/hotkey were not both captured into interaction events: {current}")
+        capture_source = Path(str(current.get("mediaPath", "")))
+        if not capture_source.exists() or capture_source.stat().st_size < 20_000:
+            raise AssertionError(f"recorded capture is missing or implausibly small: {capture_source}")
+        # Keep the real finalized capture in the artifact bundle. The editor
+        # opening it proves AV validity, while the artifact lets release QA
+        # inspect exactly what ScreenCaptureKit wrote instead of inferring that
+        # from a preview screenshot alone.
+        shutil.copy2(capture_source, self.work / ("recorded-capture" + capture_source.suffix))
         self.screenshot("probe-recording-roundtrip.png")
 
     def probe_editor(self):
@@ -994,6 +1019,7 @@ class UIProbe:
             time.sleep(0.2)
         else:
             raise AssertionError(f"undo did not restore left trim before the right-edge probe: {before_duration} -> {restored_left}")
+        self.wait_for_composition_settled("undo left trim")
 
         edge_x = self.timeline_x(first_end)
         before_duration = self.document_duration()
@@ -1016,6 +1042,7 @@ class UIProbe:
             time.sleep(0.2)
         else:
             raise AssertionError(f"undo did not restore trim duration: {before_duration} -> {restored}")
+        self.wait_for_composition_settled("undo right trim")
 
         zoom_state = self.report(required=True)
         zoom_start = float(zoom_state.get("firstZoomStart", -1))
@@ -1041,6 +1068,7 @@ class UIProbe:
                 time.sleep(0.2)
             else:
                 raise AssertionError(f"undo did not restore zoom lane timing before edge resize: {restored_zoom}")
+            self.wait_for_composition_settled("undo zoom lane drag")
 
             zoom_right_edge = self.timeline_x(zoom_end)
             self.drag(zoom_right_edge - 10, zoom_y, zoom_right_edge + 40, zoom_y, "timeline zoom edge resize")
@@ -1053,7 +1081,7 @@ class UIProbe:
             else:
                 raise AssertionError(f"zoom lane edge drag did not resize timing: {zoom_end} -> {resized_end}")
             self.key(6, "command", label="command-z undo zoom edge resize")
-            time.sleep(0.7)
+            self.wait_for_composition_settled("undo zoom edge resize")
 
         order_before = self.report(required=True).get("clipOrder", [])
         body_x = self.timeline_x(first_center)

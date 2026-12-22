@@ -531,7 +531,13 @@ enum ExportEngine {
             AVVideoAverageBitRateKey: rates.video,
             AVVideoMaxKeyFrameIntervalKey: max(1, Int((fps * max(0.5, settings.exportKeyframeSeconds)).rounded())),
             AVVideoMaxKeyFrameIntervalDurationKey: max(0.5, settings.exportKeyframeSeconds),
-            AVVideoQualityKey: quality,
+            // Do not pass AVVideoQualityKey here. On macOS the property is
+            // encoder-dependent and software H.264 (which virtualized or older
+            // Macs can select even when hardware encoding is requested) raises
+            // an uncatchable Objective-C exception during input creation. The
+            // user's quality choice is already encoded in the calculated
+            // bitrate, so dropping the redundant key preserves the intended
+            // output while keeping export portable.
             AVVideoExpectedSourceFrameRateKey: Int(fps.rounded()),
             AVVideoAllowFrameReorderingKey: true
         ]

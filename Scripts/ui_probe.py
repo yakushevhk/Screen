@@ -1201,11 +1201,11 @@ class UIProbe:
         # Capture the lower inspector as documentation evidence too: export,
         # audio and sharing controls are otherwise below the fold even in a
         # large editor window.
-        for _ in range(18):
-            self.scroll_inspector(-8)
+        for _ in range(14):
+            self.scroll_inspector(-50)
         self.screenshot("probe-inspector-bottom.png")
-        for _ in range(18):
-            self.scroll_inspector(8)
+        for _ in range(14):
+            self.scroll_inspector(50)
 
         # End-to-end export through the real toolbar and save panel. The panel
         # already defaults beside the fixture package; Enter accepts that output.
@@ -1225,6 +1225,8 @@ class UIProbe:
         deadline = time.time() + 120
         exported_path = ""
         while time.time() < deadline:
+            if self.process.poll() is not None:
+                raise AssertionError(f"application exited during export (exit {self.process.returncode})")
             current = self.report(required=True)
             exported_path = current.get("lastExportedPath", "")
             if exported_path and not current.get("isExporting"):

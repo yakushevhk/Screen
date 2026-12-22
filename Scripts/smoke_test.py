@@ -791,6 +791,10 @@ def main():
         client.tool("project_config_update", {
             "projectPath": str(project), "deviceFrame": "macBook",
             "deviceFrameRotation": -8, "deviceFrameYaw": 0.45, "deviceFramePitch": 0.22,
+            # Force the AVAssetWriter software-H.264 path in one real export.
+            # Encoder validation differs from hardware VideoToolbox and has
+            # rejected compression keys that the hardware path accepts.
+            "exportHardwareAcceleration": False,
         }, 10)
         perspective_output = work / "export-perspective.mp4"
         client.tool("project_export", {"projectPath": str(project), "outputPath": str(perspective_output)}, 60)
@@ -801,8 +805,9 @@ def main():
         client.tool("project_config_update", {
             "projectPath": str(project), "deviceFrame": "none",
             "deviceFrameRotation": 0, "deviceFrameYaw": 0, "deviceFramePitch": 0,
+            "exportHardwareAcceleration": True,
         }, 10)
-        print("perspective-device-export ok (MacBook rotated in real export)")
+        print("perspective-device-export ok (MacBook rotated through software H.264 in real export)")
 
         batch_dir = work / "batch"
         batch = json.loads(client.tool("export_batch", {"projectPath": str(project), "outputDirectory": str(batch_dir), "baseName": "smoke", "formats": ["mp4", "hevc", "webm", "apng"]}, 180))

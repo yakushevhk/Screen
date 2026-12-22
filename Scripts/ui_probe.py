@@ -257,6 +257,10 @@ class UIProbe:
         except Exception:
             return -1
 
+    def document_duration(self, report=None):
+        current = report or self.report(required=True)
+        return float(current.get("timelineDocumentDuration") or current.get("duration", 0))
+
     def ax_center_local(self, query, occurrence=0):
         elements = self.axfind(query)
         if not elements:
@@ -933,6 +937,7 @@ class UIProbe:
             self.key(53, label="escape dismiss context menu")
             raise AssertionError(f"clip context menu did not expose a clickable Duplicate Clip item: windows {windows_before_menu} -> {windows_with_menu}, items={menu_items}")
         menu_count_before = int(self.report(required=True).get("clipCount", 0))
+        menu_duration_before = self.document_duration()
         menu_x = float(menu_target["x"]) + float(menu_target["width"]) / 2
         menu_y = float(menu_target["y"]) + float(menu_target["height"]) / 2
         output = self.helper_cmd("click", menu_x, menu_y)
@@ -947,17 +952,18 @@ class UIProbe:
         self.key(51, label="delete context-menu duplicate")
         deadline = time.time() + 4
         while time.time() < deadline:
-            if int(self.report(required=True).get("clipCount", 0)) == menu_count_before:
+            current_after_delete = self.report(required=True)
+            if int(current_after_delete.get("clipCount", 0)) == menu_count_before and abs(self.document_duration(current_after_delete) - menu_duration_before) < 0.08:
                 break
             time.sleep(0.2)
         else:
-            raise AssertionError("delete did not remove the context-menu duplicate")
+            raise AssertionError(f"delete did not remove the context-menu duplicate cleanly: count {menu_count_before}, duration {menu_duration_before} -> {self.report(required=True)}")
         # Headless menu tracking can leave an invisible mouse shield after the
         # command already fired. Escape is what a user would press to dismiss a
         # stuck menu; it is harmless when the menu closed normally.
         self.key(53, label="escape after context menu duplicate")
         left_edge_x = self.timeline_x(0)
-        before_duration = float(self.report(required=True).get("duration", 0))
+        before_duration = self.document_duration()
         ax_left_trim = self.ax_center_local("timeline.clip.trim-left") or (left_edge_x + 12, clip_y)
         self.drag(ax_left_trim[0], ax_left_trim[1], ax_left_trim[0] + 60, ax_left_trim[1], "timeline left-edge trim")
         # Synthetic HID delivery on the virtualized runner is asynchronous. As
@@ -966,7 +972,7 @@ class UIProbe:
         left_trimmed_duration = before_duration
         trim_deadline = time.time() + 5
         while time.time() < trim_deadline:
-            left_trimmed_duration = float(self.report(required=True).get("duration", 0))
+            left_trimmed_duration = self.document_duration()
             if left_trimmed_duration < before_duration - 0.25:
                 break
             time.sleep(0.2)
@@ -975,7 +981,7 @@ class UIProbe:
         self.key(6, "command", label="command-z undo left trim")
         deadline = time.time() + 5
         while time.time() < deadline:
-            restored_left = float(self.report(required=True).get("duration", 0))
+            restored_left = self.document_duration()
             if abs(restored_left - before_duration) < 0.08:
                 break
             time.sleep(0.2)
@@ -983,12 +989,12 @@ class UIProbe:
             raise AssertionError(f"undo did not restore left trim before the right-edge probe: {before_duration} -> {restored_left}")
 
         edge_x = self.timeline_x(first_end)
-        before_duration = float(self.report(required=True).get("duration", 0))
+        before_duration = self.document_duration()
         self.drag(edge_x - 12, clip_y, edge_x - 92, clip_y, "timeline right-edge trim")
         trimmed_duration = before_duration
         trim_deadline = time.time() + 5
         while time.time() < trim_deadline:
-            trimmed_duration = float(self.report(required=True).get("duration", 0))
+            trimmed_duration = self.document_duration()
             if trimmed_duration < before_duration - 0.25:
                 break
             time.sleep(0.2)
@@ -997,7 +1003,7 @@ class UIProbe:
         self.key(6, "command", label="command-z undo trim")
         deadline = time.time() + 3
         while time.time() < deadline:
-            restored = float(self.report(required=True).get("duration", 0))
+            restored = self.document_duration()
             if abs(restored - before_duration) < 0.08:
                 break
             time.sleep(0.2)

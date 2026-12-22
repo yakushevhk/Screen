@@ -38,13 +38,11 @@ struct OpenStudioNativeApp: App {
                 Button("Export…", action: state.export).keyboardShortcut("e", modifiers: [.command]).disabled(!state.canEdit)
             }
             CommandMenu("Preview") {
-                // System View-menu placement is rebuilt by SwiftUI on macOS 15
-                // and can disconnect or discard imperative items. The app-owned
-                // Preview menu keeps the command discoverable; the native
-                // target rebind below makes its Command-Option-F shortcut use
-                // one reliable action path.
+                // Option-modified key-equivalents use the transformed character
+                // produced by the key on a US keyboard: Option-F is U+0192 (ƒ).
+                // Supplying plain "f" leaves the menu shortcut unmatched.
                 Button("Preview Focus", action: state.togglePreviewFocusMode)
-                    .keyboardShortcut("f", modifiers: [.command, .option])
+                    .keyboardShortcut("ƒ", modifiers: [.command, .option])
             }
             CommandMenu("Timeline") {
                 Button("Play/Pause", action: state.togglePlayback).disabled(!state.canEdit)

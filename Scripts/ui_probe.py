@@ -391,6 +391,24 @@ class UIProbe:
         self.log.append({"assertion": assertion, "key": key, "before": expected, "after": current.get(key), "passed": False})
         raise AssertionError(f"{assertion}: {key} did not change ({expected!r} -> {current.get(key)!r})")
 
+    def assert_key_counter(self, counter_key, before, action, assertion, timeout=5):
+        expected_count = int(before.get(counter_key, 0) or 0)
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            action()
+            poll_deadline = time.time() + 1.6
+            while time.time() < poll_deadline:
+                current = self.report(required=True)
+                count = int(current.get(counter_key, 0) or 0)
+                if count > expected_count:
+                    self.log.append({"assertion": assertion, "key": counter_key, "before": expected_count, "after": count, "passed": True, "windowKey": current.get("windowKey"), "firstResponderType": current.get("firstResponderType")})
+                    return current
+                time.sleep(0.15)
+        current = self.report(required=True)
+        count = int(current.get(counter_key, 0) or 0)
+        self.log.append({"assertion": assertion, "key": counter_key, "before": expected_count, "after": count, "passed": False})
+        raise AssertionError(f"{assertion}: {counter_key} did not increase ({expected_count} -> {count})")
+
     def click_target(self, query, fallback_x, fallback_y, label, depth=0):
         self.geometry()
         queries = [query]
@@ -755,9 +773,12 @@ class UIProbe:
             time.sleep(0.15)
         else:
             raise AssertionError(f"timeline click did not reset playback near the start: {paused}")
-        self.assert_key_change("isPlaying", paused, lambda: self.helper_key(49, label="space play"), "space-play hotkey", timeout=8)
-        space_playing = self.report(required=True)
-        self.assert_key_change("isPlaying", space_playing, lambda: self.helper_key(49, label="space pause"), "space-pause hotkey", timeout=8)
+        space_playing = self.assert_key_counter("playbackToggleCount", paused, lambda: self.helper_key(49, label="space play"), "space-play hotkey", timeout=8)
+        if not space_playing.get("isPlaying"):
+            raise AssertionError(f"space play incremented the transport action but did not start playback: {space_playing}")
+        space_paused = self.assert_key_counter("playbackToggleCount", space_playing, lambda: self.helper_key(49, label="space pause"), "space-pause hotkey", timeout=8)
+        if space_paused.get("isPlaying"):
+            raise AssertionError(f"space pause incremented the transport action but did not pause playback: {space_paused}")
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 
@@ -801,9 +822,13 @@ class UIProbe:
         self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview"), "preview-menu-focus-preview click")
         menu_focused = self.report(required=True)
         self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview"), "preview-menu-leave-focus-preview click")
-        self.assert_key_change("previewFocusMode", unfocused, lambda: self.key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
+        focus_hotkeyed = self.assert_key_counter("previewFocusToggleCount", unfocused, lambda: self.key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
+        if not focus_hotkeyed.get("previewFocusMode"):
+            raise AssertionError(f"focus hotkey incremented the action but did not enter focus mode: {focus_hotkeyed}")
         hotkey_focused = self.report(required=True)
-        self.assert_key_change("previewFocusMode", hotkey_focused, lambda: self.key(3, "command", "option", label="command-option-f leave focus preview"), "leave-focus-preview hotkey")
+        leave_hotkeyed = self.assert_key_counter("previewFocusToggleCount", hotkey_focused, lambda: self.key(3, "command", "option", label="command-option-f leave focus preview"), "leave-focus-preview hotkey")
+        if leave_hotkeyed.get("previewFocusMode"):
+            raise AssertionError(f"leave-focus hotkey incremented the action but did not leave focus mode: {leave_hotkeyed}")
         arrow_frame = press_arrow_until(124, (), "right-arrow frame step", lambda value: value > arrow_start + 0.005)
         arrow_second = press_arrow_until(124, ("shift",), "shift-right-arrow second step", lambda value: value > arrow_frame + 0.45)
         press_arrow_until(123, (), "left-arrow frame step", lambda value: value < arrow_second)

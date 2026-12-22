@@ -741,7 +741,7 @@ class UIProbe:
         # Capture the live floating control surface while recording is active;
         # post-stop editor screenshots cannot prove that its compact monochrome
         # icons/controls render correctly.
-        self.screenshot("probe-recording-active.png")
+        self.screenshot("probe-recording-active.png", full_screen=True)
         # Live recorder events are private until capture finalization, so the
         # click and hotkey are both injected now and the final imported count
         # below proves that each path contributed one marker.

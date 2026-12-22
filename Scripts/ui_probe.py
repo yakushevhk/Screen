@@ -950,7 +950,9 @@ class UIProbe:
         magnification_before_hotkey = self.report(required=True)
         self.assert_change("timelineMagnification", magnification_before_hotkey, lambda: self.key(24, "command", "shift", label="command-shift-equals timeline zoom in"), "command-plus timeline magnification")
         magnification_enlarged_hotkey = self.report(required=True)
-        self.assert_change("timelineMagnification", magnification_enlarged_hotkey, lambda: self.key(27, "command", label="command-minus timeline zoom out"), "command-minus timeline magnification")
+        self.assert_change("timelineMagnification", magnification_enlarged_hotkey, lambda: self.key(24, "command", label="command-equals timeline zoom in"), "command-equals timeline magnification")
+        magnification_equals_hotkey = self.report(required=True)
+        self.assert_change("timelineMagnification", magnification_equals_hotkey, lambda: self.key(27, "command", label="command-minus timeline zoom out"), "command-minus timeline magnification")
 
         # Keyboard coverage: split uses Cmd+B and undo/redo use the native menu
         # equivalents, while remaining safe outside text fields.

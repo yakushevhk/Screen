@@ -412,8 +412,23 @@ final class StudioState: ObservableObject {
             togglePreviewFocusMode()
             return true
         }
+        if event.keyCode == 1, modifiers == [.command, .shift] {
+            saveProjectAs()
+            return true
+        }
         if event.keyCode == 1, modifiers == [.command] {
             saveProject()
+            return true
+        }
+        // US keyboards put + on Shift-=; accept both the shifted plus gesture
+        // and the common unshifted Command-= spelling as a resilient fallback
+        // to the menu key equivalent.
+        if event.keyCode == 24, modifiers == [.command] || modifiers == [.command, .shift] {
+            adjustTimelineMagnification(multiplying: 1.35)
+            return true
+        }
+        if event.keyCode == 27, modifiers == [.command] {
+            adjustTimelineMagnification(multiplying: 1 / 1.35)
             return true
         }
         if event.keyCode == 6, modifiers == [.command] {

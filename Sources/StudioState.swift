@@ -317,6 +317,8 @@ final class StudioState: ObservableObject {
             "isTranscribing": isTranscribing,
             "previewFocusMode": previewFocusMode,
             "previewFocusToggleCount": Self.previewFocusToggleCount,
+            "previewFocusMenuDebug": menuItemDebug(menuTitle: "Preview", itemTitle: "Preview Focus"),
+            "timelineZoomMenuDebug": menuItemDebug(menuTitle: "Timeline", itemTitle: "Zoom Timeline In"),
             "playbackToggleCount": Self.playbackToggleCount,
             "currentTime": currentTime,
             "duration": duration,
@@ -685,6 +687,23 @@ final class StudioState: ObservableObject {
     func togglePreviewFocusMode() {
         Self.previewFocusToggleCount += 1
         previewFocusMode.toggle()
+    }
+
+    private func menuItemDebug(menuTitle: String, itemTitle: String) -> [String: Any] {
+        guard let menu = NSApplication.shared.mainMenu?.items.first(where: { $0.title == menuTitle })?.submenu,
+              let item = menu.items.first(where: { $0.title == itemTitle }) else {
+            return ["installed": false]
+        }
+        return [
+            "installed": true,
+            "enabled": item.isEnabled,
+            "hidden": item.isHidden,
+            "keyEquivalent": item.keyEquivalent,
+            "keyEquivalentModifierMask": item.keyEquivalentModifierMask.rawValue,
+            "targetClass": item.target.map { String(describing: type(of: $0)) } ?? "nil",
+            "action": item.action.map(NSStringFromSelector) ?? "nil",
+            "representedObject": item.representedObject.map { String(describing: type(of: $0)) } ?? "nil",
+        ]
     }
 
     func canvasSliderBinding(_ keyPath: WritableKeyPath<ProjectSettings, Double>) -> Binding<Double> {

@@ -281,6 +281,11 @@ class UIProbe:
         self.log.append({"action": "click", "label": label, "x": round(x, 1), "y": round(y, 1), "output": output})
         time.sleep(0.45)
 
+    def helper_key(self, keycode, *modifiers, label):
+        output = self.helper_cmd("key", str(keycode), *modifiers)
+        self.log.append({"action": "key", "label": label, "output": output, "route": "cg-event"})
+        time.sleep(0.45)
+
     def key(self, keycode, *modifiers, label):
         # System Events owns macOS's accessibility input path and generates the
         # complete physical modifier/key sequence. Use it for plain keys too so
@@ -680,7 +685,7 @@ class UIProbe:
         # Arrow-key editor navigation is part of the text-field-safe hotkey
         # layer: frame step, one-second step, then reverse direction.
         arrow_start = float(self.report(required=True).get("currentTime", 0))
-        self.key(124, label="right-arrow frame step")
+        self.helper_key(124, label="right-arrow frame step")
         deadline = time.time() + 2
         while time.time() < deadline:
             arrow_frame = float(self.report(required=True).get("currentTime", 0))
@@ -689,7 +694,7 @@ class UIProbe:
             time.sleep(0.15)
         else:
             raise AssertionError(f"right arrow did not frame-step forward: {arrow_start}")
-        self.key(124, "shift", label="shift-right-arrow second step")
+        self.helper_key(124, "shift", label="shift-right-arrow second step")
         deadline = time.time() + 2
         while time.time() < deadline:
             arrow_second = float(self.report(required=True).get("currentTime", 0))
@@ -698,7 +703,7 @@ class UIProbe:
             time.sleep(0.15)
         else:
             raise AssertionError(f"shift-right arrow did not step one second: {arrow_frame} -> {arrow_second}")
-        self.key(123, label="left-arrow frame step")
+        self.helper_key(123, label="left-arrow frame step")
         deadline = time.time() + 2
         while time.time() < deadline:
             arrow_back = float(self.report(required=True).get("currentTime", 0))

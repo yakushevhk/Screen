@@ -35,11 +35,11 @@ struct StudioRootView: View {
                         VStack(spacing: 0) {
                             ZStack(alignment: .bottom) {
                                 PreviewCanvas()
-                                    // The editing preview surface is passive: playback position
-                                    // is manipulated through the transport/timeline controls.
-                                    // Keeping every compositing/stroke layer out of hit-testing
-                                    // prevents invisible media chrome from swallowing clicks.
-                                    .allowsHitTesting(!state.canEdit)
+                                    // The AVPlayer surface itself is passive, but the preview
+                                    // container must remain hit-testable: clicking the canvas is
+                                    // also the standard macOS way to resign an inspector text
+                                    // field. Transport controls stay layered above it.
+                                    .allowsHitTesting(true)
                                 PlaybackControls()
                                     .zIndex(20)
                                     .padding(.horizontal, 30)
@@ -860,7 +860,8 @@ struct ClipThumbnailStrip: View {
         // for every intermediate pixel of a drag.
         .task(id: Self.cacheKey(for: clip)) {
             let loaded = await Self.load(clip: clip)
-            if !loaded.isEmpty {
+            let unchanged = loaded.count == images.count && zip(loaded, images).allSatisfy { $0 === $1 }
+            if !loaded.isEmpty && !unchanged {
                 images = loaded
             }
         }
@@ -1093,14 +1094,20 @@ struct ClipBlock: View {
             }.onEnded { value in
                 let mode = activeDragMode
                 if mode == .body {
-                    if !reorderBegan {
-                        state.selectClip(clip.id)
-                        if let range = TimelineMapper.ranges(for: state.clips).first(where: { $0.clip.id == clip.id }) {
-                            let fraction = max(0, min(1, value.location.x / max(width, 1)))
-                            let length = max(0.01, range.end - range.start)
-                            state.seek(range.start + Double(fraction) * length)
+                    let dragDistance = hypot(value.translation.width, value.translation.height)
+                    // A fast/coalesced drag can legitimately produce too few
+                    // intermediate callbacks to cross the visual threshold, yet
+                    // its ended translation still describes the user's drag.
+                    // Treat that as reordering instead of misinterpreting it as
+                    // a click-to-seek. The undo checkpoint is still before any
+                    // mutation because clip order is untouched until here.
+                    let shouldReorder = reorderBegan || dragDistance >= 8
+                    if shouldReorder {
+                        let cursorWasPushed = reorderBegan
+                        if !reorderBegan {
+                            state.beginTimelineEdit()
+                            state.selectClip(clip.id)
                         }
-                    } else {
                         updateReorderFeedback(translationX: value.translation.width)
                         if let center = proposedReorderCenter(translationX: value.translation.width),
                            let insertion = state.reorderInsertionIndex(for: clip.id, proposedCenter: center) {
@@ -1108,8 +1115,17 @@ struct ClipBlock: View {
                         }
                         reorderBegan = false
                         reorderOffset = 0
-                        NSCursor.pop()
+                        if cursorWasPushed {
+                            NSCursor.pop()
+                        }
                         state.clipReorderIndicatorTime = nil
+                    } else {
+                        state.selectClip(clip.id)
+                        if let range = TimelineMapper.ranges(for: state.clips).first(where: { $0.clip.id == clip.id }) {
+                            let fraction = max(0, min(1, value.location.x / max(width, 1)))
+                            let length = max(0.01, range.end - range.start)
+                            state.seek(range.start + Double(fraction) * length)
+                        }
                     }
                 } else if mode == .leftTrim || mode == .rightTrim {
                     leftDragInitial = nil

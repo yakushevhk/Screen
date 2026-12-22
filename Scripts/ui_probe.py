@@ -584,6 +584,8 @@ class UIProbe:
             "rail shortcut keys": "rail.keys",
             "rail title": "rail.title",
             "rail callout": "rail.callout",
+            "rail arrow": "rail.arrow",
+            "rail spotlight": "rail.spotlight",
         }.get(label, "")
         if query:
             action = lambda: self.click_target(query, x, y, label)

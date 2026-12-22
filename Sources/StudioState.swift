@@ -398,57 +398,24 @@ final class StudioState: ObservableObject {
             return false
         }
         // Arrow keys can also carry numericPad/function bits on real keyboards;
-        // compare only the semantic modifiers users intentionally hold.
+        // compare only the semantic modifiers users intentionally hold. Commands
+        // already bound in the menu are deliberately excluded here: AppKit would
+        // otherwise be able to perform the menu action and this fallback for one
+        // key press, producing duplicate playback/edit operations.
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         if event.keyCode == 49, modifiers.isEmpty {
             togglePlayback()
-            return true
-        }
-        // Option-P can be consumed by composed-character translation, while
-        // ⇧⌘P is an established Page Setup/Preview-pane shortcut. Keep Preview
-        // Focus on the unclaimed ⇧⌘F combination and handle it directly as
-        // well as through the menu.
-        if event.keyCode == 3, modifiers == [.command, .shift] {
-            togglePreviewFocusMode()
-            return true
-        }
-        if event.keyCode == 1, modifiers == [.command, .shift] {
-            saveProjectAs()
-            return true
-        }
-        if event.keyCode == 1, modifiers == [.command] {
-            saveProject()
-            return true
-        }
-        // US keyboards put + on Shift-=; accept both the shifted plus gesture
-        // and the common unshifted Command-= spelling as a resilient fallback
-        // to the menu key equivalent.
-        if event.keyCode == 24, modifiers == [.command] || modifiers == [.command, .shift] {
-            adjustTimelineMagnification(multiplying: 1.35)
-            return true
-        }
-        if event.keyCode == 27, modifiers == [.command] {
-            adjustTimelineMagnification(multiplying: 1 / 1.35)
-            return true
-        }
-        if event.keyCode == 6, modifiers == [.command] {
-            undo()
-            return true
-        }
-        if event.keyCode == 6, modifiers == [.command, .shift] {
-            redo()
             return true
         }
         if event.keyCode == 51, modifiers.isEmpty, let selectedClipID {
             deleteClip(selectedClipID)
             return true
         }
-        if event.keyCode == 123, modifiers == [.command, .option] {
-            moveSelectedClip(by: -1)
-            return true
-        }
-        if event.keyCode == 124, modifiers == [.command, .option] {
-            moveSelectedClip(by: 1)
+        // The menu owns the canonical Shift-Command-+ zoom-in shortcut. Accept
+        // the common unshifted Command-= spelling here as an alternate key, not
+        // as a duplicate of the menu-bound shifted gesture.
+        if event.keyCode == 24, modifiers == [.command] {
+            adjustTimelineMagnification(multiplying: 1.35)
             return true
         }
         if event.keyCode == 123, modifiers.isEmpty || modifiers == [.shift] {
@@ -457,19 +424,6 @@ final class StudioState: ObservableObject {
         }
         if event.keyCode == 124, modifiers.isEmpty || modifiers == [.shift] {
             seek(min(duration, currentTime + (modifiers.contains(.shift) ? 1 : 1.0 / 30.0)))
-            return true
-        }
-        // Key code 11 is B. Keep the fallback editor shortcut aligned with
-        // the menu command; intercepting Cmd+S here would split the clip and
-        // swallow the standard Save shortcut before the menu can handle it.
-        if event.keyCode == 11, modifiers == [.command] {
-            splitClipAtPlayhead()
-            return true
-        }
-        // Key code 2 is D. CapCut-style duplication is intentionally editor-only
-        // and remains text-field-safe through the responder check above.
-        if event.keyCode == 2, modifiers == [.command], let selectedClipID {
-            duplicateClip(selectedClipID)
             return true
         }
         return false

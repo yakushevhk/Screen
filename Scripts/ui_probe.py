@@ -1037,7 +1037,7 @@ class UIProbe:
                 raise AssertionError(f"undo did not restore zoom lane timing before edge resize: {restored_zoom}")
 
             zoom_right_edge = self.timeline_x(zoom_end)
-            self.drag(zoom_right_edge - 7, zoom_y, zoom_right_edge + 43, zoom_y, "timeline zoom edge resize")
+            self.drag(zoom_right_edge - 10, zoom_y, zoom_right_edge + 40, zoom_y, "timeline zoom edge resize")
             deadline = time.time() + 3
             while time.time() < deadline:
                 resized_end = float(self.report(required=True).get("firstZoomEnd", -1))

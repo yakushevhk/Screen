@@ -1315,7 +1315,7 @@ struct EditableLanePill: View {
             switch phase {
             case .active(let location):
                 let controlWidth = max(CGFloat(18), width)
-                let nearEdge = location.x <= 12 || location.x >= controlWidth - 12
+                let nearEdge = location.x <= 20 || location.x >= controlWidth - 20
                 if nearEdge {
                     if bodyCursorPushed {
                         NSCursor.pop()
@@ -1352,12 +1352,12 @@ struct EditableLanePill: View {
         .highPriorityGesture(DragGesture(minimumDistance: 1).onChanged { value in
             if activeDragMode == nil {
                 let controlWidth = max(CGFloat(18), width)
-                if value.startLocation.x <= 12 {
+                if value.startLocation.x <= 20 {
                     activeDragMode = .leftEdge
                     state.beginTimelineEdit()
                     edgeInitial = (start, end)
                     NSCursor.resizeLeftRight.push()
-                } else if value.startLocation.x >= controlWidth - 12 {
+                } else if value.startLocation.x >= controlWidth - 20 {
                     activeDragMode = .rightEdge
                     state.beginTimelineEdit()
                     edgeInitial = (start, end)
@@ -1446,7 +1446,7 @@ struct EditableLanePill: View {
                 .fill(.white.opacity(0.45))
                 .frame(width: 3, height: 7)
         }
-        .frame(width: 12, height: 12)
+        .frame(width: 20, height: 12)
         .contentShape(Rectangle())
         .onContinuousHover(coordinateSpace: .local) { phase in
             switch phase {

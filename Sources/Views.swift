@@ -1134,6 +1134,16 @@ struct ClipBlock: View {
                         }
                     }
                 } else if mode == .leftTrim || mode == .rightTrim {
+                    // Trim callbacks can be coalesced on slower/remote macs.
+                    // Reapply the absolute final translation before closing the
+                    // undoable gesture; because the drag uses its initial clip
+                    // range this is idempotent when all intermediate events did
+                    // arrive, but preserves the full distance when they did not.
+                    if mode == .leftTrim {
+                        dragLeftTrim(translationX: value.translation.width)
+                    } else {
+                        dragRightTrim(translationX: value.translation.width)
+                    }
                     leftDragInitial = nil
                     rightDragInitial = nil
                     state.endClipTimingGesture(clipID: clip.id)
@@ -1382,52 +1392,15 @@ struct EditableLanePill: View {
         // gestures look correct but the parent pill otherwise wins the initial
         // mouse-down, making lane resizing physically unreachable in real use.
         .highPriorityGesture(DragGesture(minimumDistance: 1).onChanged { value in
-            if activeDragMode == nil {
-                let controlWidth = max(CGFloat(18), width)
-                if value.startLocation.x <= 20 {
-                    activeDragMode = .leftEdge
-                    state.beginTimelineEdit()
-                    edgeInitial = (start, end)
-                    NSCursor.resizeLeftRight.push()
-                } else if value.startLocation.x >= controlWidth - 20 {
-                    activeDragMode = .rightEdge
-                    state.beginTimelineEdit()
-                    edgeInitial = (start, end)
-                    NSCursor.resizeLeftRight.push()
-                } else {
-                    activeDragMode = .move
-                    state.beginTimelineEdit()
-                    moveInitial = (start, end)
-                    NSCursor.closedHand.push()
-                }
-            }
-            let delta = Double(value.translation.width / max(1, trackWidth)) * state.duration
-            switch activeDragMode {
-            case .move:
-                UIProbeTimelineDiagnostics.overlayMoveDragCount += 1
-                guard let initial = moveInitial else { return }
-                let length = max(0.05, initial.end - initial.start)
-                let maximumStart = max(0, state.duration - length)
-                let proposedStart = max(0, min(initial.start + delta, maximumStart))
-                let snapped = state.snapMovingOverlayRange(id: overlayID, start: proposedStart, end: proposedStart + length, threshold: snapThreshold)
-                let clampedStart = max(0, min(snapped.start, maximumStart))
-                update(clampedStart, clampedStart + length)
-            case .leftEdge:
-                UIProbeTimelineDiagnostics.overlayEdgeDragCount += 1
-                guard let initial = edgeInitial else { return }
-                let proposed = max(0, min(initial.start + delta, initial.end - minimumLength))
-                let snapped = state.snapOverlayEdge(id: overlayID, proposedTime: proposed, threshold: snapThreshold)
-                update(snapped, initial.end)
-            case .rightEdge:
-                UIProbeTimelineDiagnostics.overlayEdgeDragCount += 1
-                guard let initial = edgeInitial else { return }
-                let proposed = max(initial.start + minimumLength, min(initial.end + delta, state.duration))
-                let snapped = state.snapOverlayEdge(id: overlayID, proposedTime: proposed, threshold: snapThreshold)
-                update(initial.start, snapped)
-            case nil:
-                break
-            }
-        }.onEnded { _ in
+            beginLaneDragIfNeeded(startLocation: value.startLocation)
+            applyLaneDrag(translationX: value.translation.width, countProbeEvent: true)
+        }.onEnded { value in
+            // A physical drag can deliver only mouse-down/up plus its final
+            // position when macOS coalesces the intermediate stream. Initialize
+            // and apply that final absolute translation here as well; otherwise
+            // fast real-world drags undershoot even though the pill was hit.
+            beginLaneDragIfNeeded(startLocation: value.startLocation)
+            applyLaneDrag(translationX: value.translation.width, countProbeEvent: false)
             let mode = activeDragMode
             if moveInitial != nil || edgeInitial != nil {
                 NSCursor.pop()
@@ -1459,6 +1432,56 @@ struct EditableLanePill: View {
             }
         }
         .offset(x: x, y: y)
+    }
+
+    private func beginLaneDragIfNeeded(startLocation: CGPoint) {
+        guard activeDragMode == nil else { return }
+        let controlWidth = max(CGFloat(18), width)
+        if startLocation.x <= 20 {
+            activeDragMode = .leftEdge
+            state.beginTimelineEdit()
+            edgeInitial = (start, end)
+            NSCursor.resizeLeftRight.push()
+        } else if startLocation.x >= controlWidth - 20 {
+            activeDragMode = .rightEdge
+            state.beginTimelineEdit()
+            edgeInitial = (start, end)
+            NSCursor.resizeLeftRight.push()
+        } else {
+            activeDragMode = .move
+            state.beginTimelineEdit()
+            moveInitial = (start, end)
+            NSCursor.closedHand.push()
+        }
+    }
+
+    private func applyLaneDrag(translationX: CGFloat, countProbeEvent: Bool) {
+        let delta = Double(translationX / max(1, trackWidth)) * state.duration
+        switch activeDragMode {
+        case .move:
+            if countProbeEvent { UIProbeTimelineDiagnostics.overlayMoveDragCount += 1 }
+            guard let initial = moveInitial else { return }
+            let length = max(0.05, initial.end - initial.start)
+            let maximumStart = max(0, state.duration - length)
+            let proposedStart = max(0, min(initial.start + delta, maximumStart))
+            let snapped = state.snapMovingOverlayRange(id: overlayID, start: proposedStart, end: proposedStart + length, threshold: snapThreshold)
+            let clampedStart = max(0, min(snapped.start, maximumStart))
+            update(clampedStart, clampedStart + length)
+        case .leftEdge:
+            if countProbeEvent { UIProbeTimelineDiagnostics.overlayEdgeDragCount += 1 }
+            guard let initial = edgeInitial else { return }
+            let proposed = max(0, min(initial.start + delta, initial.end - minimumLength))
+            let snapped = state.snapOverlayEdge(id: overlayID, proposedTime: proposed, threshold: snapThreshold)
+            update(snapped, initial.end)
+        case .rightEdge:
+            if countProbeEvent { UIProbeTimelineDiagnostics.overlayEdgeDragCount += 1 }
+            guard let initial = edgeInitial else { return }
+            let proposed = max(initial.start + minimumLength, min(initial.end + delta, state.duration))
+            let snapped = state.snapOverlayEdge(id: overlayID, proposedTime: proposed, threshold: snapThreshold)
+            update(initial.start, snapped)
+        case nil:
+            break
+        }
     }
 
     private var snapThreshold: Double {

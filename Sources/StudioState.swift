@@ -42,7 +42,7 @@ private func loadMediaDurations(paths: [String]) async -> [String: Double] {
 final class StudioMenuActionTarget: NSObject {
     let action: () -> Void
     init(action: @escaping () -> Void) { self.action = action }
-    @objc func perform() { action() }
+    @objc func performMenuAction() { action() }
 }
 
 @MainActor
@@ -687,19 +687,19 @@ final class StudioState: ObservableObject {
         if let existing = viewMenu.items.first(where: { $0.title == "Preview Focus" }) {
             previewFocusMenuTarget = StudioMenuActionTarget { [weak self] in MainActor.assumeIsolated { self?.togglePreviewFocusMode() } }
             existing.target = previewFocusMenuTarget
-            existing.action = #selector(StudioMenuActionTarget.perform)
+            existing.action = #selector(StudioMenuActionTarget.performMenuAction)
             existing.keyEquivalent = "f"
-            existing.keyEquivalentModifierMask = [.command, .shift]
+            existing.keyEquivalentModifierMask = NSEvent.ModifierFlags([.command, .shift])
             existing.isEnabled = true
             return
         }
         let target = StudioMenuActionTarget { [weak self] in MainActor.assumeIsolated { self?.togglePreviewFocusMode() } }
-        let item = NSMenuItem(title: "Preview Focus", action: #selector(StudioMenuActionTarget.perform), keyEquivalent: "f")
+        let item = NSMenuItem(title: "Preview Focus", action: #selector(StudioMenuActionTarget.performMenuAction), keyEquivalent: "f")
         // SwiftUI command placement in the system View menu visibly registered
         // this shortcut on macOS 15 but did not reliably invoke its closure.
         // A plain AppKit NSMenuItem has a single stable target/action path for
         // both real menu clicks and the Shift-Command-F key equivalent.
-        item.keyEquivalentModifierMask = [.command, .shift]
+        item.keyEquivalentModifierMask = NSEvent.ModifierFlags([.command, .shift])
         item.target = target
         viewMenu.insertItem(item, at: 0)
         previewFocusMenuTarget = target

@@ -137,6 +137,12 @@ Smart pause tightening uses FFmpeg silence detection to remove configurable dead
 
 Title cards are editable timeline segments rather than flattened video. Intro/outro templates can dim the underlying frame, while lower-third, centered, minimal, glass and bold templates carry title/subtitle/accent-color/placement/size controls through preview, export, project packages and MCP automation.
 
+### Annotation controls
+
+![Annotation timing and geometry controls](assets/screenshots/annotation-controls.png)
+
+Text, arrow, line, rectangle, ellipse, freehand and spotlight annotations remain editable timing/geometry objects after creation or capture-time drawing. The inspector exposes placement, endpoints, size, fade and timing controls without flattening them into the source media.
+
 ### Clip transitions
 
 | Per-boundary transition controls | True overlapping crossfade | Flash at split boundary |
@@ -163,9 +169,9 @@ Studio, Forest, Neon, Monochrome, Paper and Waves are generated at render time: 
 
 ### Cursor emphasis and click sounds
 
-| Cursor spotlight render | Emphasis controls | Click sound library |
+| Cursor spotlight render | Emphasis controls | Click sound controls |
 | --- | --- | --- |
-| ![Cursor spotlight render](assets/renders/cursor-spotlight-frame.png) | ![Cursor emphasis controls](assets/screenshots/cursor-emphasis-controls.png) | ![Click sound library](assets/screenshots/click-sound-library.png) |
+| ![Cursor spotlight render](assets/renders/cursor-spotlight-frame.png) | ![Cursor emphasis controls](assets/screenshots/cursor-emphasis-controls.png) | ![Click sound controls](assets/screenshots/click-sound-controls.png) |
 
 The cursor can carry a colored halo (also manually verified in preview) or an attention spotlight that dims everything outside a configurable radius. Click feedback supports eight synthesized sound styles or a short custom audio sample packaged with the project.
 

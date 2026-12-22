@@ -56,6 +56,13 @@ jobs:
         run: |
           echo '--- processes ---'
           osascript -e 'tell application "System Events" to return name of processes' 2>&1 || true
+      - name: Collect application crash reports
+        if: always()
+        run: |
+          mkdir -p /tmp/openstudio-ui-probe/crash-reports
+          cp ~/Library/Logs/DiagnosticReports/OpenStudioNative* /tmp/openstudio-ui-probe/crash-reports/ 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/*.ips /tmp/openstudio-ui-probe/crash-reports/ 2>/dev/null || true
+          ls -la /tmp/openstudio-ui-probe/crash-reports
       - uses: actions/upload-artifact@v4
         if: always()
         with:

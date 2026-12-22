@@ -19,6 +19,8 @@ jobs:
         run: |
           python3 -m venv /tmp/openstudio-ui-venv
           /tmp/openstudio-ui-venv/bin/pip install pillow
+      - name: Typecheck UI event helper
+        run: swiftc -typecheck Scripts/ui_event_helper.swift
       - name: Build app
         run: ./build.sh
       - name: Try to enlarge virtual display

@@ -92,14 +92,14 @@ func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false,
     print("\(right ? "right-clicked" : "clicked") \(Int(x)),\(Int(y)) cursor=\(Int(actual.x)),\(Int(actual.y))")
 }
 
-func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
+func drag(x1: Double, y1: Double, x2: Double, y2: Double, targetPID: pid_t? = nil) {
     let source = eventSource()
     let start = CGPoint(x: x1, y: y1)
-    post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: start, mouseButton: .left))
+    postMouse(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: start, mouseButton: .left), targetPID: targetPID)
     usleep(50_000)
     if let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: start, mouseButton: .left) {
         down.setIntegerValueField(.mouseEventClickState, value: 1)
-        post(down)
+        postMouse(down, targetPID: targetPID)
     }
     // Real users pause on the knob before moving. That initial tracking window
     // matters on headless/virtualized macOS, where a fast synthetic stream can
@@ -109,12 +109,12 @@ func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
     for index in 1...steps {
         let fraction = Double(index) / Double(steps)
         let point = CGPoint(x: x1 + (x2 - x1) * fraction, y: y1 + (y2 - y1) * fraction)
-        post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left))
+        postMouse(CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left), targetPID: targetPID)
         usleep(24_000)
     }
     if let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: CGPoint(x: x2, y: y2), mouseButton: .left) {
         up.setIntegerValueField(.mouseEventClickState, value: 1)
-        post(up)
+        postMouse(up, targetPID: targetPID)
     }
     usleep(70_000)
     print("dragged \(Int(x1)),\(Int(y1))->\(Int(x2)),\(Int(y2))")
@@ -347,7 +347,8 @@ case "click", "double-click", "right-click":
     click(x: x, y: y, doubleClick: arguments[1] == "double-click", right: arguments[1] == "right-click", targetPID: targetPID)
 case "drag":
     guard arguments.count >= 6, let x1 = Double(arguments[2]), let y1 = Double(arguments[3]), let x2 = Double(arguments[4]), let y2 = Double(arguments[5]) else { fail("drag requires x1 y1 x2 y2") }
-    drag(x1: x1, y1: y1, x2: x2, y2: y2)
+    let targetPID = arguments.count >= 7 ? pid_t(arguments[6]) : nil
+    drag(x1: x1, y1: y1, x2: x2, y2: y2, targetPID: targetPID)
 case "scroll":
     guard arguments.count >= 5, let x = Double(arguments[2]), let y = Double(arguments[3]), let delta = Int32(arguments[4]) else { fail("scroll requires x y delta") }
     scroll(x: x, y: y, delta: delta)

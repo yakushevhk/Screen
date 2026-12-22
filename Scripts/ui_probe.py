@@ -498,6 +498,53 @@ class UIProbe:
         self.log.append({"action": "click", "label": label, "query": query, "x": round(gx, 1), "y": round(gy, 1), "accessibility": element, "output": output})
         time.sleep(0.45)
 
+    def click_export_format_picker(self, label):
+        self.geometry()
+        element = self.choose_visible_control("top.format")
+        if not element:
+            current = str(self.report(required=True).get("exportFormat", "mp4"))
+            display_value = "PRORES" if current == "proRes" else current.upper()
+            matches = self.axfind(display_value)
+            candidates = []
+            for match in matches:
+                if match.get("AXRole") != "AXPopUpButton" or not match.get("enabled", True):
+                    continue
+                center_y = float(match.get("y", 0)) + float(match.get("height", 0)) / 2
+                # The export inspector contains the same value in a second popup.
+                # Only the top toolbar control lives in this narrow global-Y band;
+                # offscreen scroll children can otherwise sort before it.
+                if self.content_top <= center_y <= self.content_top + 100:
+                    candidates.append(match)
+            element = sorted(candidates, key=lambda item: float(item.get("x", 0)))[0] if candidates else None
+        if not element:
+            raise AssertionError(f"accessibility target for {label} was not found: top.format")
+        gx = float(element["x"]) + float(element["width"]) / 2
+        gy = float(element["y"]) + float(element["height"]) / 2
+        output = self.helper_cmd("click", gx, gy)
+        self.log.append({"action": "click", "label": label, "query": "top.format", "x": round(gx, 1), "y": round(gy, 1), "accessibility": element, "output": output})
+        time.sleep(0.45)
+
+    def choose_export_format(self, target, display_value, arrow_keycode, steps, label):
+        self.click_export_format_picker(label + " open")
+        for _ in range(steps):
+            self.helper_key(arrow_keycode, label=label + " menu navigation")
+        self.helper_key(36, label=label + " accept")
+        time.sleep(0.5)
+        if str(self.report(required=True).get("exportFormat", "")) == target:
+            return
+        # If the headless window server routed the arrows around the open popup,
+        # the menu is still visible and exposes the same target as a real item.
+        # Click that item physically rather than falling back to AXPress.
+        matches = self.axfind(display_value)
+        items = [m for m in matches if m.get("AXRole") == "AXMenuItem" and m.get("width", 0) > 3 and m.get("height", 0) > 3 and m.get("enabled", True)]
+        if items:
+            item = sorted(items, key=lambda m: (float(m.get("y", 0)), float(m.get("x", 0))))[0]
+            gx = float(item["x"]) + float(item["width"]) / 2
+            gy = float(item["y"]) + float(item["height"]) / 2
+            output = self.helper_cmd("click", gx, gy)
+            self.log.append({"action": "click", "label": label + " menu item", "x": round(gx, 1), "y": round(gy, 1), "accessibility": item, "output": output})
+            time.sleep(0.45)
+
     def choose_visible_control(self, query, occurrence=0):
         matches = self.axfind(query)
         candidates = [m for m in matches if m.get("width", 0) > 3 and m.get("height", 0) > 3 and m.get("enabled", True)]
@@ -1342,10 +1389,7 @@ class UIProbe:
         # with hardware key events and capture the codec-specific inspector state.
         format_before = self.report(required=True)
         def choose_webm():
-            self.click_ax_control_global("top.format", "export format picker open")
-            for _ in range(4):
-                self.helper_key(125, label="export format menu down")
-            self.helper_key(36, label="export format choose webm")
+            self.choose_export_format("webm", "WEBM", 125, 4, "export format choose webm")
         webm_state = self.assert_change("exportFormat", format_before, choose_webm, "export-format-picker webm")
         if webm_state.get("exportFormat") != "webm":
             raise AssertionError(f"format picker landed on the wrong value: {webm_state.get('exportFormat')}")
@@ -1356,10 +1400,7 @@ class UIProbe:
         self.scroll_ax_into_view("WebM uses", "webm export controls")
         self.screenshot("probe-export-webm-controls.png")
         def choose_mp4():
-            self.click_ax_control_global("top.format", "export format picker reopen")
-            for _ in range(4):
-                self.helper_key(126, label="export format menu up")
-            self.helper_key(36, label="export format choose mp4")
+            self.choose_export_format("mp4", "MP4", 126, 4, "export format choose mp4")
         mp4_state = self.assert_change("exportFormat", webm_state, choose_mp4, "export-format-picker mp4")
         if mp4_state.get("exportFormat") != "mp4":
             raise AssertionError(f"format picker did not restore MP4: {mp4_state.get('exportFormat')}")

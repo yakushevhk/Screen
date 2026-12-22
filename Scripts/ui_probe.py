@@ -97,13 +97,6 @@ class UIProbe:
         self.configure_event_permission_route()
 
     def helper_cmd(self, *args, timeout=10):
-        args = list(args)
-        if args and args[0] in {"click", "double-click", "right-click"} and self.process is not None:
-            # Mouse events posted only to the HID tap can lose their mouse-up on
-            # headless runner displays. Process-targeted events still enter the
-            # app's real AppKit event loop and hit-testing path, but do not depend
-            # on a physical window-server cursor being present.
-            args.append(str(self.process.pid))
         if getattr(self, "events_via_osascript", False) and args and args[0] in {"click", "double-click", "drag", "scroll", "key", "type"}:
             return self.helper_cmd_via_osascript(*args, timeout=timeout)
         return run([str(self.helper), *map(str, args)], timeout).stdout.strip()

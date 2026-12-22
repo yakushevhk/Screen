@@ -608,13 +608,9 @@ class UIProbe:
         focused = self.report(required=True)
         self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
         unfocused = self.report(required=True)
-        for diagnostic_modifiers in [("command", "shift"), ("command",)]:
-            diagnostic_label = "diagnostic " + "+".join(diagnostic_modifiers) + "+p delivery"
-            self.key(35, *diagnostic_modifiers, label=diagnostic_label)
-            self.log.append({"action": "hotkey-delivery-diagnostic", "modifiers": diagnostic_modifiers, "lastKeyEvent": self.report(required=True).get("lastKeyEvent", "")})
-        self.assert_change("previewFocusMode", unfocused, lambda: self.key(35, "command", "option", label="command-option-p focus preview"), "focus-preview hotkey")
+        self.assert_change("previewFocusMode", unfocused, lambda: self.key(35, "command", "shift", label="command-shift-p focus preview"), "focus-preview hotkey")
         hotkey_focused = self.report(required=True)
-        self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(35, "command", "option", label="command-option-p leave focus preview"), "leave-focus-preview hotkey")
+        self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(35, "command", "shift", label="command-shift-p leave focus preview"), "leave-focus-preview hotkey")
 
         # Move the playhead deterministically into the first clip, split through
         # the rail, then heal the boundary through the adjacent rail command.

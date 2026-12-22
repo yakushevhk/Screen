@@ -1065,7 +1065,7 @@ struct ClipBlock: View {
                 }
             }
         }
-        .gesture(DragGesture(minimumDistance: 1).onChanged { value in
+        .highPriorityGesture(DragGesture(minimumDistance: 1).onChanged { value in
                 if isLeft {
                     if leftDragInitial == nil {
                         state.beginClipTimingGesture(clipID: clip.id)
@@ -1201,7 +1201,7 @@ struct EditableLanePill: View {
                 }
             }
         }
-        .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
+        .highPriorityGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
             if moveInitial == nil {
                 state.beginTimelineEdit()
                 moveInitial = (start, end)
@@ -1275,7 +1275,7 @@ struct EditableLanePill: View {
                 }
             }
         }
-        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { value in
+        .highPriorityGesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { value in
             if edgeInitial == nil {
                 state.beginTimelineEdit()
                 edgeInitial = (start, end)

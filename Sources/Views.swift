@@ -1162,7 +1162,6 @@ struct ClipBlock: View {
                 }
             }
         }
-        .allowsHitTesting(false)
     }
 
     private var clipLabel: String {

@@ -812,9 +812,15 @@ class UIProbe:
             raise AssertionError(f"{label} did not move the playhead after direct and System Events input")
 
         # Preview focus is icon-only, so this is both an icon/accessibility and
-        # layout-state test. The hotkey runs before any direct state toggles:
-        # that ordering also diagnoses whether dynamic menu-title rebuilding is
-        # what invalidates the menu key equivalent.
+        # layout-state test. Exercise the direct toolbar button before menu
+        # diagnostics: it independently determines whether focus mode itself is
+        # stable or the failure belongs to headless menu command delivery.
+        before = self.report(required=True)
+        focus_x = self.width - 235
+        self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 61, "focus preview"), "focus-preview click", ax_query="preview.focus")
+        self.screenshot("probe-focus.png")
+        focused = self.report(required=True)
+        self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
         unfocused = self.report(required=True)
         # ⇧⌘G is intentionally unbound: it proves that System Events can deliver
         # a shifted letter keyDown to the application independently of menu
@@ -834,7 +840,7 @@ class UIProbe:
         except Exception as error:
             self.defer_failure(error)
         if self.process and self.process.poll() is not None:
-            raise AssertionError("application exited immediately after the Preview Focus menu command")
+            raise AssertionError(f"application exited immediately after the Preview Focus menu command (exit {self.process.returncode})")
         menu_focused = self.report(required=True)
         try:
             self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview", counter_key="previewFocusToggleCount"), "preview-menu-leave-focus-preview click")
@@ -860,13 +866,6 @@ class UIProbe:
         arrow_frame = press_arrow_until(124, (), "right-arrow frame step", lambda value: value > arrow_start + 0.005)
         arrow_second = press_arrow_until(124, ("shift",), "shift-right-arrow second step", lambda value: value > arrow_frame + 0.45)
         press_arrow_until(123, (), "left-arrow frame step", lambda value: value < arrow_second)
-
-        before = self.report(required=True)
-        focus_x = self.width - 235
-        self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 61, "focus preview"), "focus-preview click", ax_query="preview.focus")
-        self.screenshot("probe-focus.png")
-        focused = self.report(required=True)
-        self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
 
         # Move the playhead deterministically into the first clip, split through
         # the rail, then heal the boundary through the adjacent rail command.

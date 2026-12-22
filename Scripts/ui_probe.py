@@ -897,6 +897,8 @@ class UIProbe:
         # by merging the right-hand piece into the following original clip.
         _, _, split_clip_y, _ = self.timeline_geometry()
         self.click(self.timeline_x(1.0), split_clip_y, "select left split piece")
+        self.screenshot("probe-before-heal.png", full_screen=True)
+        self.log.append({"action": "heal-accessibility-diagnostic", "exact": self.axfind("rail.heal"), "description": self.axfind("Heal")})
         self.click_and_assert_count("clipCount", rail_x, self.rail_y("heal"), "rail heal")
         healed = self.report(required=True)
         starts_after_heal = [float(v) for v in healed.get("clipSourceStarts", [])]

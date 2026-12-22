@@ -577,33 +577,34 @@ class UIProbe:
 
 
     def seek_with_playback_slider(self, seconds):
-        self.geometry()
-        matches = self.axfind("playback.position")
-        element = self.choose_ax_element(matches, "playback.position")
-        if not element:
-            # Fallback to the timeline ruler, which also scrubs on mouse drag.
-            x = self.timeline_x(seconds)
-            _, _, clip_y, _ = self.timeline_geometry()
-            self.drag(self.timeline_x(float(self.report(required=True).get("currentTime", 0))), clip_y - 28, x, clip_y - 28, "timeline ruler seek")
-        else:
-            duration = max(0.01, float(self.report(required=True).get("duration", 1)))
-            current = max(0, min(1, float(self.report(required=True).get("currentTime", 0)) / duration))
-            target = max(0, min(1, seconds / duration))
-            x = float(element["x"])
-            y = float(element["y"]) + float(element["height"]) / 2
-            width = float(element["width"])
-            # Keep the synthetic drag inside the knob's hit area at the endpoints;
-            # macOS sliders do not necessarily capture a mouse-down exactly on the
-            # final fractional track pixel.
-            output = self.helper_cmd("drag", x + 5 + (width - 10) * current, y, x + 5 + (width - 10) * target, y, timeout=15)
-            self.log.append({"action": "drag", "label": "playback slider seek", "target": seconds, "output": output})
-            time.sleep(0.55)
-        deadline = time.time() + 4
-        while time.time() < deadline:
-            current_time = float(self.report(required=True).get("currentTime", -1))
-            if abs(current_time - seconds) < 0.45:
-                return
-            time.sleep(0.2)
+        for attempt in range(3):
+            self.geometry()
+            matches = self.axfind("playback.position")
+            element = self.choose_ax_element(matches, "playback.position")
+            if not element:
+                # Fallback to the timeline ruler, which also scrubs on mouse drag.
+                x = self.timeline_x(seconds)
+                _, _, clip_y, _ = self.timeline_geometry()
+                self.drag(self.timeline_x(float(self.report(required=True).get("currentTime", 0))), clip_y - 28, x, clip_y - 28, "timeline ruler seek")
+            else:
+                duration = max(0.01, float(self.report(required=True).get("duration", 1)))
+                current = max(0, min(1, float(self.report(required=True).get("currentTime", 0)) / duration))
+                target = max(0, min(1, seconds / duration))
+                x = float(element["x"])
+                y = float(element["y"]) + float(element["height"]) / 2
+                width = float(element["width"])
+                # Keep the synthetic drag inside the knob's hit area at the endpoints;
+                # macOS sliders do not necessarily capture a mouse-down exactly on the
+                # final fractional track pixel.
+                output = self.helper_cmd("drag", x + 5 + (width - 10) * current, y, x + 5 + (width - 10) * target, y, timeout=15)
+                self.log.append({"action": "drag", "label": "playback slider seek", "target": seconds, "attempt": attempt + 1, "output": output})
+                time.sleep(0.55)
+            deadline = time.time() + 4
+            while time.time() < deadline:
+                current_time = float(self.report(required=True).get("currentTime", -1))
+                if abs(current_time - seconds) < 0.45:
+                    return
+                time.sleep(0.2)
         raise AssertionError(f"playback slider seek did not reach {seconds}: {self.report(required=True)}")
 
 

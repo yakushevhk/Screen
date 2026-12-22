@@ -101,12 +101,16 @@ func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
         down.setIntegerValueField(.mouseEventClickState, value: 1)
         post(down)
     }
-    let steps = 16
+    // Real users pause on the knob before moving. That initial tracking window
+    // matters on headless/virtualized macOS, where a fast synthetic stream can
+    // lose the final drag events before AppKit has entered slider tracking.
+    usleep(120_000)
+    let steps = 28
     for index in 1...steps {
         let fraction = Double(index) / Double(steps)
         let point = CGPoint(x: x1 + (x2 - x1) * fraction, y: y1 + (y2 - y1) * fraction)
         post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left))
-        usleep(18_000)
+        usleep(24_000)
     }
     if let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: CGPoint(x: x2, y: y2), mouseButton: .left) {
         up.setIntegerValueField(.mouseEventClickState, value: 1)

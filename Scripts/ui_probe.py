@@ -506,12 +506,12 @@ class UIProbe:
         # Exercise the real ScreenCaptureKit path through the same toolbar a
         # user clicks. The fixture disables countdown so this remains a bounded
         # CI test; pause/resume and marker capture are part of the round trip.
-        try:
-            screen_access = self.helper_cmd("screenaccess") == "true"
-        except Exception:
-            screen_access = False
-        if not screen_access:
-            self.log.append({"action": "recording-roundtrip", "skipped": "macOS Screen Recording permission is unavailable in this runner"})
+        capture_inputs = self.report(required=True)
+        # CGPreflightScreenCaptureAccess in the helper measures the unsigned
+        # helper binary, not the app under test. ScreenCaptureKit display/window
+        # enumeration in the app is the meaningful permission signal here.
+        if int(capture_inputs.get("availableDisplayCount", 0)) < 1 and int(capture_inputs.get("availableWindowCount", 0)) < 1:
+            self.log.append({"action": "recording-roundtrip", "skipped": "the app could not enumerate any ScreenCaptureKit inputs in this runner"})
             return
         self.click_target("top.record", self.width - 130, 61, "toolbar record")
         deadline = time.time() + 20

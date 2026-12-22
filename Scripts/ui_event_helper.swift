@@ -120,11 +120,18 @@ func scroll(x: Double, y: Double, delta: Int32) {
     print("scrolled \(delta) at \(Int(x)),\(Int(y))")
 }
 
-func postKey(_ keyCode: UInt16, down isDown: Bool, flags: CGEventFlags, source: CGEventSource?) {
+func postKey(_ keyCode: UInt16, down isDown: Bool, flags: CGEventFlags, source: CGEventSource?, flagsChanged: Bool = false) {
     guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: isDown) else {
         fail("could not create key event")
     }
     event.flags = flags
+    event.timestamp = CGEventTimestamp(DispatchTime.now().uptimeNanoseconds)
+    if let source {
+        event.setIntegerValueField(.keyboardEventKeyboardType, value: Int64(source.keyboardType))
+    }
+    if flagsChanged {
+        event.type = .flagsChanged
+    }
     post(event)
 }
 
@@ -135,39 +142,35 @@ func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
     if shift { flags.insert(.maskShift) }
     if option { flags.insert(.maskAlternate) }
 
-    // AppKit key-equivalent matching consults the HID keyboard state as well as
-    // the flags field. Reproduce the physical modifier progression for modified
-    // shortcuts; a target-letter event with only synthetic flags is not reliably
-    // recognized as Command/Option combinations by macOS 15 menu dispatch.
+    // Modifier keys are .flagsChanged events and carry device-specific bits in
+    // addition to the generic Command/Shift/Option masks. Menu key-equivalent
+    // matching follows that hardware-like state; ordinary key events with only
+    // synthetic flags are ignored by macOS 15 for combinations such as ⌘⌥P.
     var activeFlags = CGEventFlags()
-    var pressedModifiers: [(keyCode: UInt16, flag: CGEventFlags)] = []
-    if command {
-        activeFlags.insert(.maskCommand)
-        pressedModifiers.append((55, .maskCommand))
-        postKey(55, down: true, flags: activeFlags, source: source)
-        usleep(25_000)
-    }
-    if shift {
-        activeFlags.insert(.maskShift)
-        pressedModifiers.append((56, .maskShift))
-        postKey(56, down: true, flags: activeFlags, source: source)
-        usleep(25_000)
-    }
-    if option {
-        activeFlags.insert(.maskAlternate)
-        pressedModifiers.append((58, .maskAlternate))
-        postKey(58, down: true, flags: activeFlags, source: source)
+    var pressedModifiers: [(keyCode: UInt16, genericFlag: CGEventFlags, deviceFlag: CGEventFlags)] = []
+
+    func pressModifier(_ keyCode: UInt16, genericFlag: CGEventFlags, deviceMask: UInt64) {
+        let deviceFlag = CGEventFlags(rawValue: deviceMask)
+        activeFlags.insert(genericFlag)
+        activeFlags.insert(deviceFlag)
+        pressedModifiers.append((keyCode, genericFlag, deviceFlag))
+        postKey(keyCode, down: true, flags: activeFlags, source: source, flagsChanged: true)
         usleep(25_000)
     }
 
-    postKey(keyCode, down: true, flags: flags, source: source)
+    if command { pressModifier(55, .maskCommand, UInt64(NX_DEVICELCMDKEYMASK)) }
+    if shift { pressModifier(56, .maskShift, UInt64(NX_DEVICELSHIFTKEYMASK)) }
+    if option { pressModifier(58, .maskAlternate, UInt64(NX_DEVICELALTKEYMASK)) }
+
+    postKey(keyCode, down: true, flags: activeFlags.isEmpty ? flags : activeFlags, source: source)
     usleep(35_000)
-    postKey(keyCode, down: false, flags: flags, source: source)
+    postKey(keyCode, down: false, flags: activeFlags.isEmpty ? flags : activeFlags, source: source)
     usleep(35_000)
 
     for modifier in pressedModifiers.reversed() {
-        activeFlags.remove(modifier.flag)
-        postKey(modifier.keyCode, down: false, flags: activeFlags, source: source)
+        activeFlags.remove(modifier.genericFlag)
+        activeFlags.remove(modifier.deviceFlag)
+        postKey(modifier.keyCode, down: false, flags: activeFlags, source: source, flagsChanged: true)
         usleep(20_000)
     }
     usleep(90_000)

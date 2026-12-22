@@ -795,10 +795,6 @@ class UIProbe:
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 
-        # Arrow-key editor navigation is part of the text-field-safe hotkey
-        # layer: frame step, one-second step, then reverse direction.
-        arrow_start = float(self.report(required=True).get("currentTime", 0))
-
         def press_arrow_until(keycode, modifiers, label, predicate):
             # Input-injection paths have different failure modes on headless
             # runners: CGEvent is hardware-like but can be dropped for keyboard
@@ -880,6 +876,10 @@ class UIProbe:
         leave_hotkeyed = self.assert_key_counter("previewFocusToggleCount", hotkey_focused, lambda: self.key(3, "command", "option", label="command-option-f leave focus preview"), "leave-focus-preview hotkey")
         if leave_hotkeyed.get("previewFocusMode") != unfocused.get("previewFocusMode"):
             raise AssertionError(f"second focus hotkey did not restore the pre-hotkey state: {unfocused.get('previewFocusMode')} -> {leave_hotkeyed}")
+        # Capture the arrow baseline only after playback/menu/focus diagnostics:
+        # those sections intentionally seek and toggle state and must not make
+        # the navigation predicate depend on stale time.
+        arrow_start = float(self.report(required=True).get("currentTime", 0))
         arrow_frame = press_arrow_until(124, (), "right-arrow frame step", lambda value: value > arrow_start + 0.005)
         arrow_second = press_arrow_until(124, ("shift",), "shift-right-arrow second step", lambda value: value > arrow_frame + 0.45)
         press_arrow_until(123, (), "left-arrow frame step", lambda value: value < arrow_second)

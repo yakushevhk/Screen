@@ -38,11 +38,11 @@ struct OpenStudioNativeApp: App {
                 Button("Export…", action: state.export).keyboardShortcut("e", modifiers: [.command]).disabled(!state.canEdit)
             }
             CommandMenu("Preview") {
-                // Option-modified key-equivalents use the transformed character
-                // produced by the key on a US keyboard: Option-F is U+0192 (ƒ).
-                // Supplying plain "f" leaves the menu shortcut unmatched.
+                // AppKit key equivalents are specified as the unmodified key:
+                // Option is represented only in the modifier mask, not by the
+                // transformed Option-F character.
                 Button("Preview Focus", action: state.togglePreviewFocusMode)
-                    .keyboardShortcut("ƒ", modifiers: [.command, .option])
+                    .keyboardShortcut("f", modifiers: [.command, .option])
             }
             CommandMenu("Timeline") {
                 Button("Play/Pause", action: state.togglePlayback).disabled(!state.canEdit)

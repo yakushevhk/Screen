@@ -1,25 +1,6 @@
 import SwiftUI
 import Darwin
 
-/// Principal application object used when a menu key equivalent must be
-/// intercepted before NSApplication performs menu matching. Only the specific
-/// Preview Focus key is consumed here; all other keys continue through super
-/// and therefore through normal menus, windows, and local monitors.
-@objc(OpenStudioApplication)
-final class OpenStudioApplication: NSApplication {
-    @MainActor static weak var hotkeyState: StudioState?
-
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, event.keyCode == 3 {
-            let handled = MainActor.assumeIsolated {
-                Self.hotkeyState?.consumeApplicationKeyDown(event) ?? false
-            }
-            if handled { return }
-        }
-        super.sendEvent(event)
-    }
-}
-
 @main
 struct OpenStudioNativeApp: App {
     @StateObject private var state = StudioState()
@@ -58,11 +39,10 @@ struct OpenStudioNativeApp: App {
             }
             CommandMenu("Preview") {
                 // System View-menu placement is rebuilt by SwiftUI on macOS 15
-                // and can disconnect or discard imperative items. A small app-owned
-                // Preview menu keeps both the menu click and Shift-Command-F on
-                // the same reliable command path as the other editor actions.
+                // and can disconnect or discard imperative items. The app-owned
+                // Preview menu keeps the command discoverable; its keyboard
+                // shortcut is handled by the editor hotkey layer.
                 Button("Preview Focus", action: state.togglePreviewFocusMode)
-                    .keyboardShortcut("F", modifiers: [.command, .shift])
             }
             CommandMenu("Timeline") {
                 Button("Play/Pause", action: state.togglePlayback).disabled(!state.canEdit)

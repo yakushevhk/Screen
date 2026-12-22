@@ -189,7 +189,6 @@ final class StudioState: ObservableObject {
     private var previewFocusMenuTarget: StudioMenuActionTarget?
 
     init() {
-        OpenStudioApplication.hotkeyState = self
         recentProjectPaths = UserDefaults.standard.stringArray(forKey: "recentProjectPaths") ?? []
         customPresetNames = ((try? PresetStore.load()) ?? [:]).keys.sorted()
         refreshShareDestinations()
@@ -459,10 +458,6 @@ final class StudioState: ObservableObject {
         return false
     }
 
-    func consumeApplicationKeyDown(_ event: NSEvent) -> Bool {
-        handleRecordingHotkey(event) || handleEditingHotkey(event)
-    }
-
     private func handleRecordingHotkey(_ event: NSEvent) -> Bool {
         guard isRecording else { return false }
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
@@ -720,8 +715,12 @@ final class StudioState: ObservableObject {
         // clicks and for Shift-Command-F.
         item.target = target
         item.action = #selector(StudioMenuActionTarget.performMenuAction)
-        item.keyEquivalent = "F"
-        item.keyEquivalentModifierMask = NSEvent.ModifierFlags([.command, .shift])
+        // The shortcut is intentionally not menu-owned: a consumed menu key
+        // equivalent would never reach the editor hotkey monitor on macOS 15.
+        // Keeping the item unbound lets Shift-Command-F use the reliable local
+        // editing-hotkey path while this item remains clickable in the menu.
+        item.keyEquivalent = ""
+        item.keyEquivalentModifierMask = []
         item.isEnabled = true
         previewFocusMenuTarget = target
         return true

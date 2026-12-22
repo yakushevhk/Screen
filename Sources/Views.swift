@@ -945,20 +945,13 @@ struct ClipBlock: View {
                 Button("Delete Clip", role: .destructive) { state.deleteClip(clip.id) }
                     .disabled(state.clips.count <= 1)
             }
-            // A plain click both selects the clip and positions the playhead at
-            // the clicked time — the standard non-linear-editing behavior users
-            // expect. Reorder drags still win because they require real movement.
-            .onTapGesture {
-                state.selectClip(clip.id)
-                if let range = TimelineMapper.ranges(for: state.clips).first(where: { $0.clip.id == clip.id }) {
-                    let length = max(0.01, range.end - range.start)
-                    state.seek(range.start + Double(hoverFraction) * length)
-                }
-            }
-            // Scrubbing is attached only to the timeline background, not the
-            // container, so a normal gesture here can own clip-body drags while
-            // the smaller edge-handle gestures continue to own trimming.
-            .gesture(DragGesture(minimumDistance: 8).onChanged { value in
+            // A plain press both selects the clip and positions the playhead at
+            // the clicked time — standard non-linear-editing behavior. Use one
+            // zero-distance drag recognizer for clicks and reordering: separate
+            // Tap/Drag gestures can lose the tap entirely when they overlap.
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                let distance = hypot(value.translation.width, value.translation.height)
+                guard distance >= 8 else { return }
                 if !reorderBegan {
                     state.beginTimelineEdit()
                     state.selectClip(clip.id)
@@ -968,7 +961,15 @@ struct ClipBlock: View {
                 reorderOffset = value.translation.width
                 updateReorderFeedback(translationX: value.translation.width)
             }.onEnded { value in
-                guard reorderBegan else { return }
+                if !reorderBegan {
+                    state.selectClip(clip.id)
+                    if let range = TimelineMapper.ranges(for: state.clips).first(where: { $0.clip.id == clip.id }) {
+                        let fraction = max(0, min(1, value.location.x / max(width, 1)))
+                        let length = max(0.01, range.end - range.start)
+                        state.seek(range.start + Double(fraction) * length)
+                    }
+                    return
+                }
                 updateReorderFeedback(translationX: value.translation.width)
                 if let center = proposedReorderCenter(translationX: value.translation.width),
                    let insertion = state.reorderInsertionIndex(for: clip.id, proposedCenter: center) {

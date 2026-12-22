@@ -261,8 +261,26 @@ class UIProbe:
         time.sleep(0.75)
 
     def key(self, keycode, *modifiers, label):
-        output = self.helper_cmd("key", keycode, *modifiers)
-        self.log.append({"action": "key", "label": label, "output": output})
+        if modifiers:
+            # System Events owns macOS's accessibility input path and generates
+            # the complete physical modifier/key sequence. Raw CGEvents are kept
+            # for unmodified keys, but macOS 15 does not reliably match synthetic
+            # Command/Option combinations to menu key equivalents.
+            names = {"command": "command down", "shift": "shift down", "option": "option down", "control": "control down"}
+            unknown = sorted(set(modifiers) - set(names))
+            if unknown:
+                raise ValueError(f"unknown System Events modifiers: {unknown}")
+            using = " using {" + ", ".join(names[m] for m in modifiers) + "}"
+            script = f'tell application "System Events" to key code {int(keycode)}{using}'
+            result = subprocess.run(["osascript", "-e", script], text=True, capture_output=True, timeout=10)
+            output = (result.stdout or result.stderr).strip()
+            if result.returncode != 0:
+                raise RuntimeError(f"System Events key input failed for {label}: {output}")
+            route = "system-events"
+        else:
+            output = self.helper_cmd("key", keycode, *modifiers)
+            route = "cgevent"
+        self.log.append({"action": "key", "label": label, "output": output, "route": route})
         time.sleep(0.25)
 
     def type_text(self, text, label):

@@ -1282,6 +1282,13 @@ struct EditableLanePill: View {
     @State private var edgeInitial: (start: Double, end: Double)?
     @State private var bodyCursorPushed = false
     @State private var edgeCursorPushed = false
+    @State private var activeDragMode: LaneDragMode?
+
+    private enum LaneDragMode {
+        case move
+        case leftEdge
+        case rightEdge
+    }
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -1311,24 +1318,62 @@ struct EditableLanePill: View {
                 }
             }
         }
-        .highPriorityGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
-            UIProbeTimelineDiagnostics.overlayMoveDragCount += 1
-            if moveInitial == nil {
-                state.beginTimelineEdit()
-                moveInitial = (start, end)
-                NSCursor.closedHand.push()
+        // One recognizer owns movement and both edge-resize zones. Nested edge
+        // gestures look correct but the parent pill otherwise wins the initial
+        // mouse-down, making lane resizing physically unreachable in real use.
+        .highPriorityGesture(DragGesture(minimumDistance: 1).onChanged { value in
+            if activeDragMode == nil {
+                let controlWidth = max(CGFloat(18), width)
+                if value.startLocation.x <= 12 {
+                    activeDragMode = .leftEdge
+                    state.beginTimelineEdit()
+                    edgeInitial = (start, end)
+                    NSCursor.resizeLeftRight.push()
+                } else if value.startLocation.x >= controlWidth - 12 {
+                    activeDragMode = .rightEdge
+                    state.beginTimelineEdit()
+                    edgeInitial = (start, end)
+                    NSCursor.resizeLeftRight.push()
+                } else {
+                    activeDragMode = .move
+                    state.beginTimelineEdit()
+                    moveInitial = (start, end)
+                    NSCursor.closedHand.push()
+                }
             }
-            guard let initial = moveInitial else { return }
-            let length = max(0.05, initial.end - initial.start)
             let delta = Double(value.translation.width / max(1, trackWidth)) * state.duration
-            let maximumStart = max(0, state.duration - length)
-            let proposedStart = max(0, min(initial.start + delta, maximumStart))
-            let snapped = state.snapMovingOverlayRange(id: overlayID, start: proposedStart, end: proposedStart + length, threshold: snapThreshold)
-            let clampedStart = max(0, min(snapped.start, maximumStart))
-            update(clampedStart, clampedStart + length)
+            switch activeDragMode {
+            case .move:
+                UIProbeTimelineDiagnostics.overlayMoveDragCount += 1
+                guard let initial = moveInitial else { return }
+                let length = max(0.05, initial.end - initial.start)
+                let maximumStart = max(0, state.duration - length)
+                let proposedStart = max(0, min(initial.start + delta, maximumStart))
+                let snapped = state.snapMovingOverlayRange(id: overlayID, start: proposedStart, end: proposedStart + length, threshold: snapThreshold)
+                let clampedStart = max(0, min(snapped.start, maximumStart))
+                update(clampedStart, clampedStart + length)
+            case .leftEdge:
+                UIProbeTimelineDiagnostics.overlayEdgeDragCount += 1
+                guard let initial = edgeInitial else { return }
+                let proposed = max(0, min(initial.start + delta, initial.end - minimumLength))
+                let snapped = state.snapOverlayEdge(id: overlayID, proposedTime: proposed, threshold: snapThreshold)
+                update(snapped, initial.end)
+            case .rightEdge:
+                UIProbeTimelineDiagnostics.overlayEdgeDragCount += 1
+                guard let initial = edgeInitial else { return }
+                let proposed = max(initial.start + minimumLength, min(initial.end + delta, state.duration))
+                let snapped = state.snapOverlayEdge(id: overlayID, proposedTime: proposed, threshold: snapThreshold)
+                update(initial.start, snapped)
+            case nil:
+                break
+            }
         }.onEnded { _ in
+            if moveInitial != nil || edgeInitial != nil {
+                NSCursor.pop()
+            }
             moveInitial = nil
-            NSCursor.pop()
+            edgeInitial = nil
+            activeDragMode = nil
             state.clearSnappingGuide()
             state.finishOverlayTimingGesture()
         })
@@ -1386,30 +1431,9 @@ struct EditableLanePill: View {
                 }
             }
         }
-        .highPriorityGesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { value in
-            UIProbeTimelineDiagnostics.overlayEdgeDragCount += 1
-            if edgeInitial == nil {
-                state.beginTimelineEdit()
-                edgeInitial = (start, end)
-                NSCursor.resizeLeftRight.push()
-            }
-            guard let initial = edgeInitial else { return }
-            let delta = Double(value.translation.width / max(1, trackWidth)) * state.duration
-            if isLeft {
-                let proposed = max(0, min(initial.start + delta, initial.end - minimumLength))
-                let snapped = state.snapOverlayEdge(id: overlayID, proposedTime: proposed, threshold: snapThreshold)
-                update(snapped, initial.end)
-            } else {
-                let proposed = max(initial.start + minimumLength, min(initial.end + delta, state.duration))
-                let snapped = state.snapOverlayEdge(id: overlayID, proposedTime: proposed, threshold: snapThreshold)
-                update(initial.start, snapped)
-            }
-        }.onEnded { _ in
-            edgeInitial = nil
-            NSCursor.pop()
-            state.clearSnappingGuide()
-            state.finishOverlayTimingGesture()
-        })
+        // Hit-testing stays on the parent pill whose unified gesture decides
+        // whether the press began in this visual edge zone.
+        .allowsHitTesting(false)
     }
 }
 

@@ -37,6 +37,14 @@ struct OpenStudioNativeApp: App {
                 Divider()
                 Button("Export…", action: state.export).keyboardShortcut("e", modifiers: [.command]).disabled(!state.canEdit)
             }
+            CommandMenu("Preview") {
+                // System View-menu placement is rebuilt by SwiftUI on macOS 15
+                // and can disconnect or discard imperative items. A small app-owned
+                // Preview menu keeps both the menu click and Shift-Command-F on
+                // the same reliable command path as the other editor actions.
+                Button("Preview Focus", action: state.togglePreviewFocusMode)
+                    .keyboardShortcut("F", modifiers: [.command, .shift])
+            }
             CommandMenu("Timeline") {
                 Button("Play/Pause", action: state.togglePlayback).disabled(!state.canEdit)
                 Button("Split at Playhead", action: state.splitClipAtPlayhead).keyboardShortcut("b", modifiers: [.command]).disabled(!state.canEdit)

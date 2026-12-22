@@ -1128,7 +1128,12 @@ final class StudioState: ObservableObject {
     }
 
     func seek(_ seconds: Double) {
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        // Zero-tolerance H.264 seeks can block for multiple frames on older or
+        // virtualized GPUs, making arrow stepping and scrubbing feel broken.
+        // A half-frame window at 120 fps is visually exact for editor playback
+        // while letting AVFoundation decode from the nearest practical sample.
+        let tolerance = CMTime(seconds: 1.0 / 120.0, preferredTimescale: 600)
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance)
         currentTime = seconds
     }
 

@@ -32,7 +32,14 @@ struct StudioRootView: View {
                             Divider().overlay(stroke)
                         }
                         VStack(spacing: 0) {
-                            PreviewCanvas()
+                            ZStack(alignment: .bottom) {
+                                PreviewCanvas()
+                                if state.canEdit {
+                                    PlaybackControls()
+                                        .padding(.horizontal, 30)
+                                        .padding(.bottom, 16)
+                                }
+                            }
                             TimelineView()
                         }
                         if !state.previewFocusMode {
@@ -394,9 +401,6 @@ struct PreviewCanvas: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .bottom) {
-            if state.canEdit { PlaybackControls().padding(.horizontal, 30).padding(.bottom, 16) }
-        }
         .overlay(alignment: .top) {
             if state.isRecording && !state.settings.speakerNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(state.settings.speakerNotes)

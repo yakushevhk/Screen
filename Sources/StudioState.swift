@@ -324,6 +324,7 @@ final class StudioState: ObservableObject {
             "isTranscribing": isTranscribing,
             "previewFocusMode": previewFocusMode,
             "previewFocusToggleCount": Self.previewFocusToggleCount,
+            "previewFocusMenuInstalled": isPreviewFocusMenuInstalled(),
             "playbackToggleCount": Self.playbackToggleCount,
             "currentTime": currentTime,
             "duration": duration,
@@ -681,9 +682,16 @@ final class StudioState: ObservableObject {
         refreshComposition(preserveTime: preserveTime)
     }
 
-    func installPreviewFocusMenuCommand() {
+    func isPreviewFocusMenuInstalled() -> Bool {
         guard let mainMenu = NSApplication.shared.mainMenu,
-              let viewMenu = mainMenu.items.first(where: { $0.title == "View" })?.submenu else { return }
+              let viewMenu = mainMenu.items.first(where: { $0.title == "View" })?.submenu else { return false }
+        return viewMenu.items.contains { $0.title == "Preview Focus" }
+    }
+
+    @discardableResult
+    func installPreviewFocusMenuCommand() -> Bool {
+        guard let mainMenu = NSApplication.shared.mainMenu,
+              let viewMenu = mainMenu.items.first(where: { $0.title == "View" })?.submenu else { return false }
         if let existing = viewMenu.items.first(where: { $0.title == "Preview Focus" }) {
             previewFocusMenuTarget = StudioMenuActionTarget { [weak self] in MainActor.assumeIsolated { self?.togglePreviewFocusMode() } }
             existing.target = previewFocusMenuTarget
@@ -691,7 +699,7 @@ final class StudioState: ObservableObject {
             existing.keyEquivalent = "f"
             existing.keyEquivalentModifierMask = NSEvent.ModifierFlags([.command, .shift])
             existing.isEnabled = true
-            return
+            return true
         }
         let target = StudioMenuActionTarget { [weak self] in MainActor.assumeIsolated { self?.togglePreviewFocusMode() } }
         let item = NSMenuItem(title: "Preview Focus", action: #selector(StudioMenuActionTarget.performMenuAction), keyEquivalent: "f")
@@ -703,6 +711,7 @@ final class StudioState: ObservableObject {
         item.target = target
         viewMenu.insertItem(item, at: 0)
         previewFocusMenuTarget = target
+        return true
     }
 
     func togglePreviewFocusMode() {

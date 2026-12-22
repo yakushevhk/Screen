@@ -613,9 +613,9 @@ class UIProbe:
         focused = self.report(required=True)
         self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
         unfocused = self.report(required=True)
-        self.assert_change("previewFocusMode", unfocused, lambda: self.key(35, "command", "shift", label="command-shift-p focus preview"), "focus-preview hotkey")
+        self.assert_change("previewFocusMode", unfocused, lambda: self.key(3, "command", "shift", label="command-shift-f focus preview"), "focus-preview hotkey")
         hotkey_focused = self.report(required=True)
-        self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(35, "command", "shift", label="command-shift-p leave focus preview"), "leave-focus-preview hotkey")
+        self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(3, "command", "shift", label="command-shift-f leave focus preview"), "leave-focus-preview hotkey")
 
         # Move the playhead deterministically into the first clip, split through
         # the rail, then heal the boundary through the adjacent rail command.
@@ -990,7 +990,7 @@ class UIProbe:
 def key_expression(keycode):
     if int(keycode) == 49:
         return "keystroke space"
-    letters = {1: "s", 2: "d", 6: "z", 11: "b", 35: "p"}
+    letters = {1: "s", 2: "d", 3: "f", 6: "z", 11: "b", 35: "p"}
     if int(keycode) in letters:
         return f'keystroke "{letters[int(keycode)]}"'
     return f"key code {int(keycode)}"

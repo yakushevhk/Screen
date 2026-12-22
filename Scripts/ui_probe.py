@@ -1109,11 +1109,8 @@ class UIProbe:
             self.click_and_assert_count(key, rail_x, y, label)
         # Arrow and spotlight share annotationCount; assert only that the count
         # increases across the pair because either one can consume the first hit.
-        before_annotations = self.report(required=True).get("annotationCount", 0)
-        self.click_target("rail.arrow", rail_x, self.rail_y("arrow", end=True), "rail arrow")
-        self.click_target("rail.spotlight", rail_x, self.rail_y("spotlight", end=True), "rail spotlight")
-        if self.report(required=True).get("annotationCount", 0) < before_annotations + 2:
-            raise AssertionError("arrow/spotlight rail clicks did not add both annotations")
+        self.click_and_assert_count("annotationCount", rail_x, self.rail_y("arrow", end=True), "rail arrow")
+        self.click_and_assert_count("annotationCount", rail_x, self.rail_y("spotlight", end=True), "rail spotlight")
 
         # Save the now-rich fixture through the native Cmd+S menu shortcut so
         # compact/medium relaunches and documentation captures exercise the same

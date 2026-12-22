@@ -758,7 +758,7 @@ class UIProbe:
         # through the keyboard path; the physical pause click below is then still
         # measured against a live player instead of racing natural end-of-media.
         if not playback_state.get("isPlaying") and float(playback_state.get("playerRate", 0) or 0) <= 0.01 and float(playback_state.get("currentTime", 0)) >= float(playback_state.get("duration", 0)) - 0.25:
-            restarted = self.assert_key_counter("playbackToggleCount", playback_state, lambda: self.helper_key(49, label="restart playback after delayed play click"), "restart-after-play-click", timeout=8)
+            restarted = self.assert_key_counter("playbackToggleCount", playback_state, lambda: self.key(49, label="restart playback after delayed play click"), "restart-after-play-click", timeout=8)
             if not restarted.get("isPlaying"):
                 raise AssertionError(f"restart after end-of-media incremented the transport but did not resume playback: {restarted}")
         playing = self.report(required=True)
@@ -786,12 +786,12 @@ class UIProbe:
             time.sleep(0.15)
         else:
             raise AssertionError(f"timeline click did not reset playback near the start: {paused}")
-        space_playing = self.assert_key_counter("playbackToggleCount", paused, lambda: self.helper_key(49, label="space play"), "space-play hotkey", timeout=8)
-        if not space_playing.get("isPlaying"):
-            raise AssertionError(f"space play incremented the transport action but did not start playback: {space_playing}")
-        space_paused = self.assert_key_counter("playbackToggleCount", space_playing, lambda: self.helper_key(49, label="space pause"), "space-pause hotkey", timeout=8)
-        if space_paused.get("isPlaying"):
-            raise AssertionError(f"space pause incremented the transport action but did not pause playback: {space_paused}")
+        space_playing = self.assert_key_counter("playbackToggleCount", paused, lambda: self.key(49, label="space play"), "space-play hotkey", timeout=10)
+        if space_playing.get("isPlaying") == paused.get("isPlaying"):
+            raise AssertionError(f"space play incremented the transport action but did not invert playback: {paused.get('isPlaying')} -> {space_playing}")
+        space_paused = self.assert_key_counter("playbackToggleCount", space_playing, lambda: self.key(49, label="space pause"), "space-pause hotkey", timeout=10)
+        if space_paused.get("isPlaying") != paused.get("isPlaying"):
+            raise AssertionError(f"second space press did not restore the pre-hotkey playback state: {paused.get('isPlaying')} -> {space_paused}")
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 

@@ -886,6 +886,46 @@ struct ClipBlock: View {
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(selected ? accent.opacity(0.95) : Color.white.opacity(0.16), lineWidth: selected ? 1.5 : 0.7))
             .overlay(alignment: .leading) { trimHandle(isLeft: true) }
             .overlay(alignment: .trailing) { trimHandle(isLeft: false) }
+            // Direct body manipulation lives only in the center inset. Edge
+            // presses must remain owned by the trim handles; a zero-distance
+            // high-priority gesture on the whole clip otherwise captures the
+            // mouse before either handle can begin trimming.
+            .overlay {
+                Color.clear
+                    .frame(width: max(1, width - 48), height: 42)
+                    .contentShape(Rectangle())
+            .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { value in
+                let distance = hypot(value.translation.width, value.translation.height)
+                guard distance >= 8 else { return }
+                if !reorderBegan {
+                    state.beginTimelineEdit()
+                    state.selectClip(clip.id)
+                    reorderBegan = true
+                    NSCursor.closedHand.push()
+                }
+                reorderOffset = value.translation.width
+                updateReorderFeedback(translationX: value.translation.width)
+            }.onEnded { value in
+                if !reorderBegan {
+                    state.selectClip(clip.id)
+                    if let range = TimelineMapper.ranges(for: state.clips).first(where: { $0.clip.id == clip.id }) {
+                        let fraction = max(0, min(1, (value.location.x + 24) / max(width, 1)))
+                        let length = max(0.01, range.end - range.start)
+                        state.seek(range.start + Double(fraction) * length)
+                    }
+                    return
+                }
+                updateReorderFeedback(translationX: value.translation.width)
+                if let center = proposedReorderCenter(translationX: value.translation.width),
+                   let insertion = state.reorderInsertionIndex(for: clip.id, proposedCenter: center) {
+                    state.moveClip(clip.id, toReorderInsertionIndex: insertion)
+                }
+                reorderBegan = false
+                reorderOffset = 0
+                NSCursor.pop()
+                state.clipReorderIndicatorTime = nil
+            })
+            }
             .offset(x: reorderOffset)
             .opacity(reorderBegan ? 0.84 : 1)
 
@@ -940,45 +980,6 @@ struct ClipBlock: View {
                 Button("Delete Clip", role: .destructive) { state.deleteClip(clip.id) }
                     .disabled(state.clips.count <= 1)
             }
-            // A plain press both selects the clip and positions the playhead at
-            // the clicked time — standard non-linear-editing behavior. Use one
-            // zero-distance drag recognizer for clicks and reordering: separate
-            // Tap/Drag gestures can lose the tap entirely when they overlap.
-            // Clip content is inside a horizontal ScrollView, so give the clip
-            // recognizer priority; otherwise a perfectly stationary mouse-up can
-            // nondeterministically be claimed by scroll tracking before the tap.
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { value in
-                let distance = hypot(value.translation.width, value.translation.height)
-                guard distance >= 8 else { return }
-                if !reorderBegan {
-                    state.beginTimelineEdit()
-                    state.selectClip(clip.id)
-                    reorderBegan = true
-                    NSCursor.closedHand.push()
-                }
-                reorderOffset = value.translation.width
-                updateReorderFeedback(translationX: value.translation.width)
-            }.onEnded { value in
-                if !reorderBegan {
-                    state.selectClip(clip.id)
-                    if let range = TimelineMapper.ranges(for: state.clips).first(where: { $0.clip.id == clip.id }) {
-                        let fraction = max(0, min(1, value.location.x / max(width, 1)))
-                        let length = max(0.01, range.end - range.start)
-                        state.seek(range.start + Double(fraction) * length)
-                    }
-                    return
-                }
-                updateReorderFeedback(translationX: value.translation.width)
-                if let center = proposedReorderCenter(translationX: value.translation.width),
-                   let insertion = state.reorderInsertionIndex(for: clip.id, proposedCenter: center) {
-                    state.moveClip(clip.id, toReorderInsertionIndex: insertion)
-                }
-                reorderBegan = false
-                reorderOffset = 0
-                NSCursor.pop()
-                state.clipReorderIndicatorTime = nil
-            })
             .onDisappear {
                 if reorderBegan {
                     NSCursor.pop()

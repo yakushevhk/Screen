@@ -729,9 +729,9 @@ class UIProbe:
         focused = self.report(required=True)
         self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
         menu_closed = self.report(required=True)
-        self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("View", "Focus Preview", "view menu focus preview"), "view-menu-focus-preview click")
+        self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("View", "Preview Focus", "view menu focus preview"), "view-menu-focus-preview click")
         menu_focused = self.report(required=True)
-        self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("View", "Show Editing Panels", "view menu leave focus preview"), "view-menu-leave-focus-preview click")
+        self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("View", "Preview Focus", "view menu leave focus preview"), "view-menu-leave-focus-preview click")
 
         # Move the playhead deterministically into the first clip, split through
         # the rail, then heal the boundary through the adjacent rail command.

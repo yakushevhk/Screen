@@ -80,8 +80,15 @@ struct OpenStudioNativeApp: App {
                 Button("Zoom Timeline Out") { state.adjustTimelineMagnification(multiplying: 1 / 1.35) }.keyboardShortcut("-", modifiers: [.command]).disabled(!state.canEdit)
             }
             CommandGroup(after: .sidebar) {
-                Button(state.previewFocusMode ? "Show Editing Panels" : "Focus Preview", action: state.togglePreviewFocusMode)
-                    .keyboardShortcut("F", modifiers: [.command, .shift])
+                // Keep the menu identity stable. A state-dependent title causes
+                // the command to be rebuilt after every toggle, which can drop
+                // key-equivalent dispatch on macOS; a checked Toggle preserves
+                // both state presentation and the stable shortcut.
+                Toggle("Preview Focus", isOn: Binding(
+                    get: { state.previewFocusMode },
+                    set: { state.previewFocusMode = $0 }
+                ))
+                .keyboardShortcut("F", modifiers: [.command, .shift])
             }
         }
     }

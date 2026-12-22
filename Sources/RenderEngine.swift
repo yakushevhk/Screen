@@ -1997,8 +1997,11 @@ private enum RenderBitmaps {
                 foreground = NSColor(red: 0.05, green: 0.06, blue: 0.09, alpha: 1)
                 background = CGColor(red: 1, green: 1, blue: 1, alpha: 0.92)
             case .accent:
-                foreground = .white
-                background = CGColor(red: 0.28, green: 0.44, blue: 1, alpha: 0.94)
+                // The Amulet accent is inverse white rather than the legacy
+                // editor blue; explicit `.blue` remains available as a creative
+                // annotation color.
+                foreground = .black
+                background = CGColor(red: 1, green: 1, blue: 1, alpha: 0.94)
             case .blue:
                 foreground = .white
                 background = CGColor(red: 0.02, green: 0.52, blue: 0.96, alpha: 0.94)

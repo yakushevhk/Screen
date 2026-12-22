@@ -39,10 +39,10 @@ def crop_recording_controls(path):
     # The capture HUD is a separate floating NSPanel centered just below the
     # macOS menu bar. A window crop cannot contain it, and a whole-app crop
     # would make the compact drawing controls illegible in documentation.
-    left = max(0, int(image.width * 0.375))
-    right = min(image.width, int(image.width * 0.625))
-    top = 30 if image.height > 500 else 0
-    bottom = min(image.height, top + int(image.height * 0.185))
+    left = max(0, int(image.width * 0.36))
+    right = min(image.width, int(image.width * 0.64))
+    top = 26 if image.height > 500 else 0
+    bottom = min(image.height, top + int(image.height * 0.195))
     return image.crop((left, top, right, bottom))
 
 

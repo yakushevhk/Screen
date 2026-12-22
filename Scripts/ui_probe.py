@@ -1580,12 +1580,16 @@ def main():
         probe.geometry()
         compact_layout = probe.report(required=True)
         assert_adaptive_launch_size(compact_layout, 980, 640, "compact", probe)
-        probe.screenshot("probe-compact.png")
         compact_before = probe.report(required=True)
         probe.assert_change("previewFocusMode", compact_before, lambda: probe.click_target("preview.focus", 980 - 235, 61, "compact focus preview"), "compact-focus-preview click", ax_query="preview.focus")
         probe.screenshot("probe-compact-focus.png")
         compact_focused = probe.report(required=True)
         probe.assert_change("previewFocusMode", compact_focused, lambda: probe.click_target("preview.focus", 980 - 235, 61, "compact leave focus preview"), "compact-leave-focus-preview click", ax_query="preview.focus")
+        # Capture the ordinary compact layout only after the focus round-trip.
+        # Besides verifying the adaptive controls, those physical interactions
+        # give cold in-process filmstrip decodes enough time to populate both
+        # clips, making the documentation capture represent the settled UI.
+        probe.screenshot("probe-compact.png")
         # Compact mode collapses the rail to icons; prove those smaller adaptive
         # targets still perform the same editing action rather than merely fit.
         probe.click_and_assert_count("zoomCount", 39, probe.rail_y("zoom"), "rail add zoom")

@@ -1342,16 +1342,21 @@ class UIProbe:
         # with hardware key events and capture the codec-specific inspector state.
         format_before = self.report(required=True)
         def choose_webm():
-            self.click_ax_control_global("MP4", "export format picker open")
+            self.click_ax_control_global("top.format", "export format picker open")
             for _ in range(4):
                 self.helper_key(125, label="export format menu down")
             self.helper_key(36, label="export format choose webm")
         webm_state = self.assert_change("exportFormat", format_before, choose_webm, "export-format-picker webm")
         if webm_state.get("exportFormat") != "webm":
             raise AssertionError(f"format picker landed on the wrong value: {webm_state.get('exportFormat')}")
+        # At the clamped bottom the Format row itself is just above the visible
+        # scroll viewport. Bring the codec-specific explanatory text into view so
+        # the documentation capture proves WebM/APNG controls rather than looking
+        # identical to the MP4 export section.
+        self.scroll_ax_into_view("WebM uses", "webm export controls")
         self.screenshot("probe-export-webm-controls.png")
         def choose_mp4():
-            self.click_ax_control_global("WEBM", "export format picker reopen")
+            self.click_ax_control_global("top.format", "export format picker reopen")
             for _ in range(4):
                 self.helper_key(126, label="export format menu up")
             self.helper_key(36, label="export format choose mp4")

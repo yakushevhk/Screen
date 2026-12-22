@@ -187,6 +187,7 @@ struct TopBar: View {
                 }
                 .pickerStyle(.menu)
                 .frame(width: compact ? 118 : 136)
+                .accessibilityIdentifier("top.format")
             }
             if !(state.isRecording && compact) {
                 Button(action: state.importMedia) { Label("Import", systemImage: "square.and.arrow.down") }

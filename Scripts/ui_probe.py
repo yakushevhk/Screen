@@ -257,6 +257,16 @@ class UIProbe:
         except Exception:
             return -1
 
+    def ax_center_local(self, query, occurrence=0):
+        elements = self.axfind(query)
+        if not elements:
+            return None
+        elements = sorted(elements, key=lambda item: (float(item.get("x", 0)), float(item.get("y", 0))))
+        element = elements[min(occurrence, len(elements) - 1)]
+        gx = float(element["x"]) + float(element["width"]) / 2
+        gy = float(element["y"]) + float(element["height"]) / 2
+        return gx - self.content_left, gy - self.content_top
+
     def drag(self, x1, y1, x2, y2, label):
         self.geometry()
         self.ensure_local_x_visible((x1 + x2) / 2)
@@ -954,10 +964,11 @@ class UIProbe:
         left_edge_x = self.timeline_x(0)
         before_duration = float(self.report(required=True).get("duration", 0))
         hit_probe = self.report(required=True)
-        self.click(left_edge_x + 16, clip_y, "timeline left-edge hit diagnostic")
+        ax_left_trim = self.ax_center_local("timeline.clip.trim-left") or (left_edge_x + 12, clip_y)
+        self.click(ax_left_trim[0], ax_left_trim[1], "timeline left-edge hit diagnostic")
         hit_after = self.report(required=True)
-        self.log.append({"action": "timeline-edge-hit-diagnostic", "before": hit_probe.get("clipBodyDragCount"), "after": hit_after.get("clipBodyDragCount"), "trimBefore": hit_probe.get("clipTrimDragCount"), "trimAfter": hit_after.get("clipTrimDragCount")})
-        self.drag(left_edge_x + 16, clip_y, left_edge_x + 76, clip_y, "timeline left-edge trim")
+        self.log.append({"action": "timeline-edge-hit-diagnostic", "target": [round(ax_left_trim[0], 1), round(ax_left_trim[1], 1)], "before": hit_probe.get("clipBodyDragCount"), "after": hit_after.get("clipBodyDragCount"), "trimBefore": hit_probe.get("clipTrimDragCount"), "trimAfter": hit_after.get("clipTrimDragCount")})
+        self.drag(ax_left_trim[0], ax_left_trim[1], ax_left_trim[0] + 60, ax_left_trim[1], "timeline left-edge trim")
         left_trimmed_duration = float(self.report(required=True).get("duration", 0))
         if left_trimmed_duration >= before_duration - 0.25:
             raise AssertionError(f"timeline left-edge drag did not trim duration: {before_duration} -> {left_trimmed_duration}")

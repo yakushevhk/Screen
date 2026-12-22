@@ -287,7 +287,7 @@ class UIProbe:
         if not menu_item:
             self.key(53, label="escape dismiss unsuccessful menu")
             raise AssertionError(f"menu item {item_title} did not become clickable: {items}")
-        self.screenshot(f"probe-menu-{menu_title.lower()}-{item_title.lower().replace(' ', '-')}.png", full_screen=True)
+        self.screenshot(f"probe-menu-{menu_title.lower()}-{item_title.lower().replace(' ', '-').replace('/', '-')}.png", full_screen=True)
         item_x = float(menu_item["x"]) + float(menu_item["width"]) / 2
         item_y = float(menu_item["y"]) + float(menu_item["height"]) / 2
         # Headless macOS menu tracking dismisses the menu for a second synthetic

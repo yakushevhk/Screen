@@ -23,13 +23,19 @@ jobs:
         run: swiftc -typecheck Scripts/ui_event_helper.swift
       - name: Restore cached app build
         id: app-build-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: OpenStudioNative.app
           key: ui-probe-app-${{ runner.arch }}-${{ hashFiles('build.sh', 'Sources/**', 'Resources/**') }}
       - name: Build app
         if: steps.app-build-cache.outputs.cache-hit != 'true'
         run: ./build.sh
+      - name: Save app build cache immediately
+        if: steps.app-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: OpenStudioNative.app
+          key: ui-probe-app-${{ runner.arch }}-${{ hashFiles('build.sh', 'Sources/**', 'Resources/**') }}
       - name: Try to enlarge virtual display
         run: |
           brew install displayplacer >/tmp/displayplacer-brew.log 2>&1 || true

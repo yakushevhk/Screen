@@ -158,9 +158,9 @@ func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
         usleep(25_000)
     }
 
-    if command { pressModifier(55, .maskCommand, UInt64(NX_DEVICELCMDKEYMASK)) }
-    if shift { pressModifier(56, .maskShift, UInt64(NX_DEVICELSHIFTKEYMASK)) }
-    if option { pressModifier(58, .maskAlternate, UInt64(NX_DEVICELALTKEYMASK)) }
+    if command { pressModifier(55, genericFlag: .maskCommand, deviceMask: UInt64(NX_DEVICELCMDKEYMASK)) }
+    if shift { pressModifier(56, genericFlag: .maskShift, deviceMask: UInt64(NX_DEVICELSHIFTKEYMASK)) }
+    if option { pressModifier(58, genericFlag: .maskAlternate, deviceMask: UInt64(NX_DEVICELALTKEYMASK)) }
 
     postKey(keyCode, down: true, flags: activeFlags.isEmpty ? flags : activeFlags, source: source)
     usleep(35_000)

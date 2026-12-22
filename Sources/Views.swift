@@ -941,6 +941,11 @@ enum UIProbeTimelineDiagnostics {
     nonisolated(unsafe) static var clipTrimDragCount = 0
     nonisolated(unsafe) static var overlayMoveDragCount = 0
     nonisolated(unsafe) static var overlayEdgeDragCount = 0
+    nonisolated(unsafe) static var clipBodyLastTranslationX: Double = 0
+    nonisolated(unsafe) static var clipBodyLastLocationDeltaX: Double = 0
+    nonisolated(unsafe) static var clipBodyLastWidth: Double = 0
+    nonisolated(unsafe) static var clipBodyLastProposedCenter: Double = -1
+    nonisolated(unsafe) static var clipBodyLastInsertion: Int = -1
 }
 
 struct ClipBlock: View {
@@ -1128,9 +1133,16 @@ struct ClipBlock: View {
                             state.selectClip(clip.id)
                         }
                         updateReorderFeedback(translationX: finalTranslationX)
-                        if let center = proposedReorderCenter(translationX: finalTranslationX),
-                           let insertion = state.reorderInsertionIndex(for: clip.id, proposedCenter: center) {
-                            state.moveClip(clip.id, toReorderInsertionIndex: insertion)
+                        UIProbeTimelineDiagnostics.clipBodyLastTranslationX = Double(value.translation.width)
+                        UIProbeTimelineDiagnostics.clipBodyLastLocationDeltaX = Double(value.location.x - value.startLocation.x)
+                        UIProbeTimelineDiagnostics.clipBodyLastWidth = Double(width)
+                        if let center = proposedReorderCenter(translationX: finalTranslationX) {
+                            UIProbeTimelineDiagnostics.clipBodyLastProposedCenter = center
+                            let insertion = state.reorderInsertionIndex(for: clip.id, proposedCenter: center)
+                            UIProbeTimelineDiagnostics.clipBodyLastInsertion = insertion ?? -1
+                            if let insertion {
+                                state.moveClip(clip.id, toReorderInsertionIndex: insertion)
+                            }
                         }
                         reorderBegan = false
                         reorderOffset = 0

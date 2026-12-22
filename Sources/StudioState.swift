@@ -363,7 +363,12 @@ final class StudioState: ObservableObject {
             "clipBodyDragCount": UIProbeTimelineDiagnostics.clipBodyDragCount,
             "clipTrimDragCount": UIProbeTimelineDiagnostics.clipTrimDragCount,
             "overlayMoveDragCount": UIProbeTimelineDiagnostics.overlayMoveDragCount,
-            "overlayEdgeDragCount": UIProbeTimelineDiagnostics.overlayEdgeDragCount
+            "overlayEdgeDragCount": UIProbeTimelineDiagnostics.overlayEdgeDragCount,
+            "clipBodyLastTranslationX": UIProbeTimelineDiagnostics.clipBodyLastTranslationX,
+            "clipBodyLastLocationDeltaX": UIProbeTimelineDiagnostics.clipBodyLastLocationDeltaX,
+            "clipBodyLastWidth": UIProbeTimelineDiagnostics.clipBodyLastWidth,
+            "clipBodyLastProposedCenter": UIProbeTimelineDiagnostics.clipBodyLastProposedCenter,
+            "clipBodyLastInsertion": UIProbeTimelineDiagnostics.clipBodyLastInsertion
         ]
         if let window = NSApplication.shared.windows.first(where: { $0.isVisible }) {
             payload["windowKey"] = window.isKeyWindow

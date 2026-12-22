@@ -945,6 +945,10 @@ class UIProbe:
 
         left_edge_x = self.timeline_x(0)
         before_duration = float(self.report(required=True).get("duration", 0))
+        hit_probe = self.report(required=True)
+        self.click(left_edge_x + 16, clip_y, "timeline left-edge hit diagnostic")
+        hit_after = self.report(required=True)
+        self.log.append({"action": "timeline-edge-hit-diagnostic", "before": hit_probe.get("clipBodyDragCount"), "after": hit_after.get("clipBodyDragCount"), "trimBefore": hit_probe.get("clipTrimDragCount"), "trimAfter": hit_after.get("clipTrimDragCount")})
         self.drag(left_edge_x + 16, clip_y, left_edge_x + 76, clip_y, "timeline left-edge trim")
         left_trimmed_duration = float(self.report(required=True).get("duration", 0))
         if left_trimmed_duration >= before_duration - 0.25:

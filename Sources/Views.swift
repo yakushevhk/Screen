@@ -34,7 +34,13 @@ struct StudioRootView: View {
                         VStack(spacing: 0) {
                             ZStack(alignment: .bottom) {
                                 PreviewCanvas()
+                                    // The editing preview surface is passive: playback position
+                                    // is manipulated through the transport/timeline controls.
+                                    // Keeping every compositing/stroke layer out of hit-testing
+                                    // prevents invisible media chrome from swallowing clicks.
+                                    .allowsHitTesting(!state.canEdit)
                                 PlaybackControls()
+                                    .zIndex(20)
                                     .padding(.horizontal, 30)
                                     .padding(.bottom, 16)
                                     // Keep the control tree present from launch. Inserting a

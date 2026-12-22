@@ -272,7 +272,7 @@ class UIProbe:
         self.log.append({"action": "menu-accessibility-selection", "label": label, "output": output})
         time.sleep(0.45)
 
-    def click_menu_item(self, menu_title, item_title, label):
+    def click_menu_item(self, menu_title, item_title, label, counter_key=None):
         menus = self.axfind(menu_title)
         menu_bar_item = next((item for item in menus if item.get("AXRole") == "AXMenuBarItem" and item.get("AXTitle") == menu_title and float(item.get("width", 0)) > 2), None)
         if not menu_bar_item:
@@ -296,6 +296,16 @@ class UIProbe:
         # above proves the menu opens; complete the same command through the
         # trusted accessibility menu action so application logic is still tested.
         self.log.append({"action": "menu-item-attributes", "label": label, "item": menu_item})
+        before_count = int(self.report(required=True).get(counter_key, 0) or 0) if counter_key else 0
+        drag_output = self.helper_cmd("drag", x, y, item_x, item_y, timeout=15)
+        self.log.append({"action": "menu-press-drag-release", "label": label, "from": [round(x, 1), round(y, 1)], "to": [round(item_x, 1), round(item_y, 1)], "output": drag_output})
+        if counter_key:
+            deadline = time.time() + 1.2
+            while time.time() < deadline:
+                if int(self.report(required=True).get(counter_key, 0) or 0) > before_count:
+                    self.log.append({"action": "menu-physical-selection", "label": label, "passed": True, "key": counter_key})
+                    return
+                time.sleep(0.15)
         self.system_events_click_menu_item(menu_title, item_title, label)
 
     def helper_key(self, keycode, *modifiers, label):
@@ -820,15 +830,15 @@ class UIProbe:
         diagnostic_key = self.report(required=True).get("lastKeyEvent", "")
         self.log.append({"action": "diagnostic-key-observation", "lastKeyEvent": diagnostic_key})
         playback_menu_closed = self.report(required=True)
-        self.assert_change("playbackToggleCount", playback_menu_closed, lambda: self.click_menu_item("Timeline", "Play/Pause", "timeline menu play pause"), "timeline-menu-play-pause click")
+        self.assert_change("playbackToggleCount", playback_menu_closed, lambda: self.click_menu_item("Timeline", "Play/Pause", "timeline menu play pause", counter_key="playbackToggleCount"), "timeline-menu-play-pause click")
         playback_menu_toggled = self.report(required=True)
-        self.assert_change("playbackToggleCount", playback_menu_toggled, lambda: self.click_menu_item("Timeline", "Play/Pause", "timeline menu play pause again"), "timeline-menu-play-pause second click")
+        self.assert_change("playbackToggleCount", playback_menu_toggled, lambda: self.click_menu_item("Timeline", "Play/Pause", "timeline menu play pause again", counter_key="playbackToggleCount"), "timeline-menu-play-pause second click")
         magnification_menu_closed = self.report(required=True)
         self.assert_change("timelineMagnification", magnification_menu_closed, lambda: self.click_menu_item("Timeline", "Zoom Timeline In", "timeline menu zoom in"), "timeline-menu-zoom-in click")
         menu_closed = self.report(required=True)
-        self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview"), "preview-menu-focus-preview click")
+        self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview", counter_key="previewFocusToggleCount"), "preview-menu-focus-preview click")
         menu_focused = self.report(required=True)
-        self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview"), "preview-menu-leave-focus-preview click")
+        self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview", counter_key="previewFocusToggleCount"), "preview-menu-leave-focus-preview click")
         focus_hotkeyed = self.assert_key_counter("previewFocusToggleCount", unfocused, lambda: self.key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
         if not focus_hotkeyed.get("previewFocusMode"):
             raise AssertionError(f"focus hotkey incremented the action but did not enter focus mode: {focus_hotkeyed}")

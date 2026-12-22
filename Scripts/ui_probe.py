@@ -269,7 +269,16 @@ class UIProbe:
         if unknown:
             raise ValueError(f"unknown System Events modifiers: {unknown}")
         using = " using {" + ", ".join(names[m] for m in modifiers) + "}" if modifiers else ""
-        script = f'tell application "System Events" to key code {int(keycode)}{using}'
+        pid = self.process.pid if self.process and self.process.poll() is None else 0
+        script = (
+            'tell application "System Events"\n'
+            f'set targetProcess to first process whose unix id is {pid}\n'
+            'set frontmost of targetProcess to true\n'
+            'delay 0.15\n'
+            f'key code {int(keycode)}{using}\n'
+            'return name of first process whose frontmost is true\n'
+            'end tell'
+        )
         result = subprocess.run(["osascript", "-e", script], text=True, capture_output=True, timeout=10)
         output = (result.stdout or result.stderr).strip()
         if result.returncode != 0:

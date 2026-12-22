@@ -298,6 +298,7 @@ final class StudioState: ObservableObject {
             "playerRate": Double(player.rate),
             "playerItemStatus": player.currentItem?.status.rawValue ?? -1,
             "applicationActive": NSApplication.shared.isActive,
+            "applicationClass": String(describing: type(of: NSApplication.shared)),
             "isExporting": isExporting,
             "isRecording": isRecording,
             "isRecordingPaused": isRecordingPaused,

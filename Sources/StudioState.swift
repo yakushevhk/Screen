@@ -42,6 +42,7 @@ private func loadMediaDurations(paths: [String]) async -> [String: Double] {
 @MainActor
 final class StudioState: ObservableObject {
     nonisolated(unsafe) static var previewFocusToggleCount = 0
+    nonisolated(unsafe) static var playbackToggleCount = 0
     let player = AVPlayer()
 
     @Published var mediaURL: URL?
@@ -176,6 +177,8 @@ final class StudioState: ObservableObject {
     private var uiProbeReportTimer: Timer?
     private var uiProbeMouseMonitor: Any?
     private var uiProbeLastMouseHitTest = ""
+    private var uiProbeMouseUpCount = 0
+    private var uiProbeLastMouseUpHitTest = ""
     private var uiProbeLastKeyEvent = ""
 
     init() {
@@ -272,12 +275,18 @@ final class StudioState: ObservableObject {
     func installUIProbeReporting(path: String) {
         uiProbeReportTimer?.invalidate()
         if uiProbeMouseMonitor == nil {
-            uiProbeMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            uiProbeMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .leftMouseUp, .rightMouseUp]) { [weak self] event in
                 // Local event monitors are delivered on the application's main
                 // thread. Updating the diagnostic synchronously preserves the
                 // exact hit-test owner for the click currently being measured.
                 MainActor.assumeIsolated {
-                    self?.uiProbeLastMouseHitTest = Self.describeMouseHitTest(event)
+                    guard let self else { return }
+                    if event.type == .leftMouseUp || event.type == .rightMouseUp {
+                        self.uiProbeMouseUpCount += 1
+                        self.uiProbeLastMouseUpHitTest = Self.describeMouseHitTest(event)
+                    } else {
+                        self.uiProbeLastMouseHitTest = Self.describeMouseHitTest(event)
+                    }
                 }
                 return event
             }
@@ -308,6 +317,7 @@ final class StudioState: ObservableObject {
             "isTranscribing": isTranscribing,
             "previewFocusMode": previewFocusMode,
             "previewFocusToggleCount": Self.previewFocusToggleCount,
+            "playbackToggleCount": Self.playbackToggleCount,
             "currentTime": currentTime,
             "duration": duration,
             "timelineMagnification": timelineMagnification,
@@ -344,6 +354,8 @@ final class StudioState: ObservableObject {
             "canvasShadow": settings.shadow,
             "backgroundHex": settings.backgroundHex,
             "lastMouseHitTest": uiProbeLastMouseHitTest,
+            "mouseUpCount": uiProbeMouseUpCount,
+            "lastMouseUpHitTest": uiProbeLastMouseUpHitTest,
             "lastKeyEvent": uiProbeLastKeyEvent
         ]
         if let window = NSApplication.shared.windows.first(where: { $0.isVisible }) {
@@ -1072,6 +1084,7 @@ final class StudioState: ObservableObject {
     }
 
     func togglePlayback() {
+        Self.playbackToggleCount += 1
         if isPlaying {
             player.pause()
             isPlaying = false

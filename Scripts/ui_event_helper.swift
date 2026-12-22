@@ -54,26 +54,35 @@ func post(_ event: CGEvent?) {
     event.post(tap: .cghidEventTap)
 }
 
-func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false) {
+func postMouse(_ event: CGEvent?, targetPID: pid_t?) {
+    guard let event else { fail("could not create CGEvent") }
+    if let targetPID {
+        event.postToPid(targetPID)
+    } else {
+        post(event)
+    }
+}
+
+func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false, targetPID: pid_t? = nil) {
     let point = CGPoint(x: x, y: y)
     let source = eventSource()
     let button: CGMouseButton = right ? .right : .left
-    post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: button))
+    postMouse(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: button), targetPID: targetPID)
     usleep(45_000)
     if let down = CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseDown : .leftMouseDown, mouseCursorPosition: point, mouseButton: button) {
         down.setIntegerValueField(.mouseEventClickState, value: 1)
-        post(down)
+        postMouse(down, targetPID: targetPID)
     }
     usleep(110_000)
     if let up = CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseUp : .leftMouseUp, mouseCursorPosition: point, mouseButton: button) {
         up.setIntegerValueField(.mouseEventClickState, value: 1)
-        post(up)
+        postMouse(up, targetPID: targetPID)
     }
     if doubleClick {
         usleep(55_000)
-        post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left))
+        postMouse(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left), targetPID: targetPID)
         usleep(35_000)
-        post(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
+        postMouse(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left), targetPID: targetPID)
     }
     // Event posting is asynchronous at the HID tap. Keep the short-lived helper
     // process alive briefly after the final event so macOS cannot drop the tail
@@ -330,7 +339,8 @@ case "activate":
     activate(pid: pid)
 case "click", "double-click", "right-click":
     guard arguments.count >= 4, let x = Double(arguments[2]), let y = Double(arguments[3]) else { fail("click requires x y") }
-    click(x: x, y: y, doubleClick: arguments[1] == "double-click", right: arguments[1] == "right-click")
+    let targetPID = arguments.count >= 5 ? pid_t(arguments[4]) : nil
+    click(x: x, y: y, doubleClick: arguments[1] == "double-click", right: arguments[1] == "right-click", targetPID: targetPID)
 case "drag":
     guard arguments.count >= 6, let x1 = Double(arguments[2]), let y1 = Double(arguments[3]), let x2 = Double(arguments[4]), let y2 = Double(arguments[5]) else { fail("drag requires x1 y1 x2 y2") }
     drag(x1: x1, y1: y1, x2: x2, y2: y2)

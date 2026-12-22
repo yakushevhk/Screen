@@ -137,7 +137,9 @@ class UIProbe:
             args += ["--open", str(project)]
         self.process_output_path = self.work / "openstudio-process.log"
         self.process_output = open(self.process_output_path, "w", encoding="utf-8")
-        self.process = subprocess.Popen(args, stdout=self.process_output, stderr=subprocess.STDOUT, text=True)
+        environment = dict(os.environ)
+        environment["OPENSTUDIO_CAPTURE_DEBUG"] = "1"
+        self.process = subprocess.Popen(args, stdout=self.process_output, stderr=subprocess.STDOUT, text=True, env=environment)
         self.wait_for_window()
         activation = self.helper_cmd("activate", self.process.pid)
         self.log.append({"action": "activate", "output": activation})
@@ -674,7 +676,11 @@ class UIProbe:
         deadline = time.time() + 35
         while time.time() < deadline:
             current = self.report(required=True)
-            if not current.get("isRecording") and "Capture " in str(current.get("mediaPath", "")) and current.get("canEdit") and float(current.get("duration", 0)) > 0.2:
+            # `mediaPath` is switched before the asynchronous asset/duration and
+            # interaction-sidecar import completes. Wait until the Loading state
+            # clears; otherwise the probe can compare markers against the stale
+            # pre-recording project that still occupies the editor for a moment.
+            if not current.get("isRecording") and "Capture " in str(current.get("mediaPath", "")) and not str(current.get("statusMessage", "")).startswith("Loading ") and current.get("canEdit") and float(current.get("duration", 0)) > 0.2:
                 break
             if current.get("lastError"):
                 raise AssertionError(f"recorded media failed to open: {current['lastError']}")

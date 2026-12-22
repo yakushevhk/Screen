@@ -775,6 +775,15 @@ class UIProbe:
         self.key(5, "command", "shift", label="diagnostic unbound command-shift-g")
         diagnostic_key = self.report(required=True).get("lastKeyEvent", "")
         self.log.append({"action": "diagnostic-key-observation", "lastKeyEvent": diagnostic_key})
+        for candidate_label, candidate_key, candidate_modifiers in [
+            ("command-option-f", 3, ("command", "option")),
+            ("command-option-shift-f", 3, ("command", "option", "shift")),
+            ("command-f", 3, ("command",)),
+            ("command-shift-r", 15, ("command", "shift")),
+        ]:
+            self.key(candidate_key, *candidate_modifiers, label="diagnostic candidate " + candidate_label)
+            candidate_seen = self.report(required=True).get("lastKeyEvent", "")
+            self.log.append({"action": "diagnostic-key-candidate", "shortcut": candidate_label, "lastKeyEvent": candidate_seen})
         menu_closed = self.report(required=True)
         self.assert_change("previewFocusMode", menu_closed, lambda: self.key(3, "command", "shift", label="command-shift-f focus preview"), "focus-preview hotkey")
         hotkey_focused = self.report(required=True)

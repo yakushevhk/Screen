@@ -376,7 +376,7 @@ class UIProbe:
             time.sleep(0.35)
         raise AssertionError(f"fixture project did not become editable within {timeout}s: {last}")
 
-    def screenshot(self, name):
+    def screenshot(self, name, full_screen=False):
         output = self.work / name
         # Prefer the app's permission-free self-capture fallback. It is requested
         # through a tiny file consumed by the probe-report timer.
@@ -394,8 +394,9 @@ class UIProbe:
         # artifacts instead of silently trusting a black preview.
         external = output.with_name(output.stem + "-external" + output.suffix)
         window_id = int(self.window.get("id", 0))
-        run(["/usr/sbin/screencapture", "-x", f"-l{window_id}", str(external)], 20, check=False)
-        if not external.exists() or external.stat().st_size < 5_000:
+        if not full_screen:
+            run(["/usr/sbin/screencapture", "-x", f"-l{window_id}", str(external)], 20, check=False)
+        if full_screen or not external.exists() or external.stat().st_size < 5_000:
             run(["/usr/sbin/screencapture", "-x", str(external)], 20, check=False)
         if output.exists() and output.stat().st_size > 5_000:
             return output
@@ -634,7 +635,7 @@ class UIProbe:
         self.right_click(self.timeline_x(first_center), clip_y, "timeline clip context menu")
         windows_with_menu = self.raw_window_count()
         menu_items = self.axfind("Duplicate Clip")
-        self.screenshot("probe-timeline-context-menu.png")
+        self.screenshot("probe-timeline-context-menu.png", full_screen=True)
         self.key(53, label="escape dismiss context menu")
         # Menu windows are sometimes owned/reported differently by WindowServer
         # on CI, so the accessibility menu item is the semantic signal and the

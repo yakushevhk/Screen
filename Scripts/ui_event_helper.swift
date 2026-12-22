@@ -75,6 +75,10 @@ func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false)
         usleep(35_000)
         post(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
     }
+    // Event posting is asynchronous at the HID tap. Keep the short-lived helper
+    // process alive briefly after the final event so macOS cannot drop the tail
+    // of a click/key sequence merely because the posting process exited.
+    usleep(70_000)
     let actual = CGEvent(source: nil)?.location ?? .zero
     print("\(right ? "right-clicked" : "clicked") \(Int(x)),\(Int(y)) cursor=\(Int(actual.x)),\(Int(actual.y))")
 }
@@ -99,6 +103,7 @@ func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
         up.setIntegerValueField(.mouseEventClickState, value: 1)
         post(up)
     }
+    usleep(70_000)
     print("dragged \(Int(x1)),\(Int(y1))->\(Int(x2)),\(Int(y2))")
 }
 
@@ -111,6 +116,7 @@ func scroll(x: Double, y: Double, delta: Int32) {
         fail("could not create scroll event")
     }
     event.post(tap: .cghidEventTap)
+    usleep(50_000)
     print("scrolled \(delta) at \(Int(x)),\(Int(y))")
 }
 
@@ -134,6 +140,7 @@ func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
     postKey(keyCode, down: true, flags: flags, source: source)
     usleep(35_000)
     postKey(keyCode, down: false, flags: flags, source: source)
+    usleep(90_000)
     print("key \(keyCode)")
 }
 
@@ -153,6 +160,7 @@ func typeText(_ text: String) {
     post(down)
     usleep(30_000)
     post(up)
+    usleep(70_000)
     print("typed \(text.count) characters")
 }
 

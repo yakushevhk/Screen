@@ -400,20 +400,22 @@ class UIProbe:
         if self.process and self.process.poll() is not None:
             raise AssertionError(f"application exited during {context} (exit {self.process.returncode})")
 
-    def assert_key_counter(self, counter_key, before, action, assertion, timeout=5):
+    def assert_key_counter(self, counter_key, before, action, assertion, timeout=12):
         expected_count = int(before.get(counter_key, 0) or 0)
+        # Keyboard injection on the headless runner is sometimes latent for many
+        # seconds rather than dropped. Never guess and re-send a toggle: the two
+        # delayed events would cancel each other and manufacture a false failure.
+        # One physical keypress gets one long observation window.
+        action()
         deadline = time.time() + timeout
         while time.time() < deadline:
-            action()
-            poll_deadline = time.time() + 5.0
-            while time.time() < poll_deadline:
-                self.fail_if_process_exited(assertion)
-                current = self.report(required=True)
-                count = int(current.get(counter_key, 0) or 0)
-                if count > expected_count:
-                    self.log.append({"assertion": assertion, "key": counter_key, "before": expected_count, "after": count, "passed": True, "windowKey": current.get("windowKey"), "firstResponderType": current.get("firstResponderType")})
-                    return current
-                time.sleep(0.15)
+            self.fail_if_process_exited(assertion)
+            current = self.report(required=True)
+            count = int(current.get(counter_key, 0) or 0)
+            if count > expected_count:
+                self.log.append({"assertion": assertion, "key": counter_key, "before": expected_count, "after": count, "passed": True, "windowKey": current.get("windowKey"), "firstResponderType": current.get("firstResponderType")})
+                return current
+            time.sleep(0.15)
         current = self.report(required=True)
         count = int(current.get(counter_key, 0) or 0)
         self.log.append({"assertion": assertion, "key": counter_key, "before": expected_count, "after": count, "passed": False})

@@ -429,6 +429,13 @@ final class StudioState: ObservableObject {
             togglePlayback()
             return true
         }
+        // Keep the menu item visible for discovery, but handle the shortcut in
+        // the editor monitor as well. macOS 15 can consume a dynamically rebound
+        // menu key equivalent without delivering its target/action reliably.
+        if event.keyCode == 3, modifiers == [.command, .shift] {
+            togglePreviewFocusMode()
+            return true
+        }
         if event.keyCode == 51, modifiers.isEmpty, let selectedClipID {
             deleteClip(selectedClipID)
             return true

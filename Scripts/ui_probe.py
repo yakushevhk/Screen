@@ -1367,8 +1367,9 @@ def main():
         probe.launch(project=project, width=980, height=640)
         probe.wait_for_editable(timeout=30)
         probe.geometry()
-        if abs(probe.width - 980) > 4 or abs(probe.height - 640) > 4:
-            raise AssertionError(f"compact adaptive window did not reach requested dimensions: {probe.width}x{probe.height}")
+        compact_layout = probe.report(required=True)
+        if abs(float(compact_layout.get("layoutWidth", 0)) - 980) > 4 or abs(float(compact_layout.get("layoutHeight", 0)) - 640) > 4:
+            raise AssertionError(f"compact adaptive layout did not reach requested dimensions: layout {compact_layout.get('layoutWidth')}x{compact_layout.get('layoutHeight')}, window {probe.width}x{probe.height}")
         probe.screenshot("probe-compact.png")
         compact_before = probe.report(required=True)
         probe.assert_change("previewFocusMode", compact_before, lambda: probe.click_target("preview.focus", 980 - 235, 61, "compact focus preview"), "compact-focus-preview click", ax_query="preview.focus")
@@ -1384,8 +1385,9 @@ def main():
         probe.launch(project=project, width=1180, height=720)
         probe.wait_for_editable(timeout=30)
         probe.geometry()
-        if abs(probe.width - 1180) > 4 or abs(probe.height - 720) > 4:
-            raise AssertionError(f"medium adaptive window did not reach requested dimensions: {probe.width}x{probe.height}")
+        medium_layout = probe.report(required=True)
+        if abs(float(medium_layout.get("layoutWidth", 0)) - 1180) > 4 or abs(float(medium_layout.get("layoutHeight", 0)) - 720) > 4:
+            raise AssertionError(f"medium adaptive layout did not reach requested dimensions: layout {medium_layout.get('layoutWidth')}x{medium_layout.get('layoutHeight')}, window {probe.width}x{probe.height}")
         probe.screenshot("probe-medium.png")
         probe.stop()
 

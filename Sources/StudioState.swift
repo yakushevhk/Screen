@@ -461,7 +461,11 @@ final class StudioState: ObservableObject {
     }
 
     func consumeApplicationKeyDown(_ event: NSEvent) -> Bool {
-        handleRecordingHotkey(event) || handleEditingHotkey(event)
+        let semanticModifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let probeCharacters = event.charactersIgnoringModifiers ?? ""
+        let probeScalars = probeCharacters.unicodeScalars.map { String(format: "U+%04X", $0.value) }.joined(separator: ",")
+        uiProbeLastKeyEvent = "keyCode=\(event.keyCode) modifiers=\(semanticModifiers.rawValue) chars=\(probeCharacters) scalars=\(probeScalars)"
+        return handleRecordingHotkey(event) || handleEditingHotkey(event)
     }
 
     private func handleRecordingHotkey(_ event: NSEvent) -> Bool {

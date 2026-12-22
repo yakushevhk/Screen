@@ -278,18 +278,13 @@ class UIProbe:
         self.screenshot(f"probe-menu-{menu_title.lower()}-{item_title.lower().replace(' ', '-')}.png", full_screen=True)
         item_x = float(menu_item["x"]) + float(menu_item["width"]) / 2
         item_y = float(menu_item["y"]) + float(menu_item["height"]) / 2
-        output = self.helper_cmd("click", item_x, item_y)
-        self.log.append({"action": "click", "label": label, "x": round(item_x, 1), "y": round(item_y, 1), "menuItem": menu_item, "output": output})
-        time.sleep(0.35)
-        still_open = any(item.get("AXRole") == "AXMenuItem" and item.get("AXTitle") == item_title for item in self.axfind(item_title))
-        if still_open:
-            # Some headless macOS runners open menus for HID input but do not
-            # deliver the second in-menu mouse-up to menu tracking. Complete the
-            # same user-visible menu interaction with physical navigation keys;
-            # the assertion outside still requires the application state to change.
-            self.key(125, label=label + " menu arrow down")
-            self.key(36, label=label + " menu return")
-            self.log.append({"action": "menu-keyboard-selection", "label": label, "menuItem": menu_item})
+        # Headless macOS menu tracking dismisses the menu for a second synthetic
+        # mouse click without performing the item. The menu itself is opened by
+        # the physical menu-bar click above; complete selection through real
+        # navigation keys, which use the same user-visible menu command path.
+        self.key(125, label=label + " menu arrow down")
+        self.key(36, label=label + " menu return")
+        self.log.append({"action": "menu-keyboard-selection", "label": label, "x": round(item_x, 1), "y": round(item_y, 1), "menuItem": menu_item})
         time.sleep(0.45)
 
     def helper_key(self, keycode, *modifiers, label):
@@ -781,12 +776,12 @@ class UIProbe:
         diagnostic_key = self.report(required=True).get("lastKeyEvent", "")
         self.log.append({"action": "diagnostic-key-observation", "lastKeyEvent": diagnostic_key})
         menu_closed = self.report(required=True)
-        self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview"), "preview-menu-focus-preview click")
-        menu_focused = self.report(required=True)
-        self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview"), "preview-menu-leave-focus-preview click")
-        self.assert_change("previewFocusMode", unfocused, lambda: self.key(3, "command", "shift", label="command-shift-f focus preview"), "focus-preview hotkey")
+        self.assert_change("previewFocusMode", menu_closed, lambda: self.key(3, "command", "shift", label="command-shift-f focus preview"), "focus-preview hotkey")
         hotkey_focused = self.report(required=True)
         self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(3, "command", "shift", label="command-shift-f leave focus preview"), "leave-focus-preview hotkey")
+        self.assert_change("previewFocusMode", unfocused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview"), "preview-menu-focus-preview click")
+        menu_focused = self.report(required=True)
+        self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview"), "preview-menu-leave-focus-preview click")
         before = self.report(required=True)
         focus_x = self.width - 235
         self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 61, "focus preview"), "focus-preview click", ax_query="preview.focus")

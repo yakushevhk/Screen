@@ -653,6 +653,12 @@ class UIProbe:
         focused = self.report(required=True)
         self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
         unfocused = self.report(required=True)
+        # ⇧⌘G is intentionally unbound: it proves that System Events can deliver
+        # a shifted letter keyDown to the application independently of menu
+        # key-equivalent matching before the bound ⇧⌘F assertion below.
+        self.key(5, "command", "shift", label="diagnostic unbound command-shift-g")
+        diagnostic_key = self.report(required=True).get("lastKeyEvent", "")
+        self.log.append({"action": "diagnostic-key-observation", "lastKeyEvent": diagnostic_key})
         self.assert_change("previewFocusMode", unfocused, lambda: self.key(3, "command", "shift", label="command-shift-f focus preview"), "focus-preview hotkey")
         hotkey_focused = self.report(required=True)
         self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(3, "command", "shift", label="command-shift-f leave focus preview"), "leave-focus-preview hotkey")
@@ -1052,7 +1058,7 @@ class UIProbe:
 def key_expression(keycode, modifiers=()):
     if int(keycode) == 49:
         return "keystroke space"
-    letters = {1: "s", 2: "d", 3: "f", 6: "z", 11: "b", 35: "p"}
+    letters = {1: "s", 2: "d", 3: "f", 5: "g", 6: "z", 11: "b", 35: "p"}
     if int(keycode) in letters:
         letter = letters[int(keycode)]
         if "shift" in modifiers:

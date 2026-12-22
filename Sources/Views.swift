@@ -942,7 +942,11 @@ struct ClipBlock: View {
             // the clicked time — standard non-linear-editing behavior. Use one
             // zero-distance drag recognizer for clicks and reordering: separate
             // Tap/Drag gestures can lose the tap entirely when they overlap.
-            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+            // Clip content is inside a horizontal ScrollView, so give the clip
+            // recognizer priority; otherwise a perfectly stationary mouse-up can
+            // nondeterministically be claimed by scroll tracking before the tap.
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { value in
                 let distance = hypot(value.translation.width, value.translation.height)
                 guard distance >= 8 else { return }
                 if !reorderBegan {

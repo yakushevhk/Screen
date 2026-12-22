@@ -488,6 +488,43 @@ class UIProbe:
                 return
         self.click(fallback_x, fallback_y, label)
 
+    def choose_visible_control(self, query, occurrence=0):
+        matches = self.axfind(query)
+        candidates = [m for m in matches if m.get("width", 0) > 3 and m.get("height", 0) > 3 and m.get("enabled", True)]
+        if not candidates:
+            return None
+        exact = [m for m in candidates if any(str(m.get(key, "")).lower() == query.lower() for key in ["AXIdentifier", "AXDescription", "AXTitle", "AXValue"])]
+        candidates = exact or candidates
+        controls = [m for m in candidates if m.get("AXRole") in {"AXButton", "AXRadioButton", "AXPopUpButton", "AXCheckBox", "AXSlider", "AXTextField"}]
+        candidates = controls or candidates
+        candidates = sorted(candidates, key=lambda m: (float(m.get("y", 0)), float(m.get("x", 0))))
+        return candidates[min(occurrence, len(candidates) - 1)]
+
+    def scroll_ax_into_view(self, query, label, occurrence=0):
+        # Inspector scroll children exist in the accessibility tree while they
+        # are far outside the visible scroll viewport. Scroll in small physical
+        # wheel units, re-querying after each one; this converges even though
+        # macOS line-unit scrolling is nonlinear and headless input is latent.
+        for _ in range(36):
+            self.geometry()
+            element = self.choose_visible_control(query, occurrence=occurrence)
+            if not element:
+                raise AssertionError(f"accessibility target for {label} was not found: {query}")
+            center_y = float(element["y"]) + float(element["height"]) / 2
+            viewport_top = self.content_top + 180
+            viewport_bottom = self.content_top + self.height - 180
+            if viewport_top <= center_y <= viewport_bottom:
+                self.log.append({"action": "scroll-target-visible", "label": label, "query": query, "y": round(center_y, 1)})
+                return element
+            distance = center_y - (viewport_top + viewport_bottom) / 2
+            lines = max(2, min(10, int(abs(distance) / 55) + 1))
+            self.scroll_inspector(-lines if distance > 0 else lines)
+        raise AssertionError(f"inspector target for {label} did not scroll into view: {query}")
+
+    def capture_inspector_section(self, query, label, name):
+        self.scroll_ax_into_view(query, label)
+        self.screenshot(name)
+
     def write_accessibility_diagnostics(self):
         if not self.process or self.process.poll() is not None:
             return
@@ -1242,6 +1279,17 @@ class UIProbe:
         self.assert_change("clipCount", undone, lambda: self.key(6, "command", "shift", label="command-shift-z redo"), "command-shift-z redo")
 
         self.screenshot("probe-after-clicks.png")
+
+        # Documentation captures use the same physical scroll input as a user.
+        # The inspector is several thousand points tall, so one screenshot cannot
+        # honestly represent cursor, title, annotation, audio and export controls
+        # at once. Capture each section where it actually lives before continuing
+        # to the export/share bottom. These captures are non-destructive: they do
+        # not open file pickers or start analysis/recording actions.
+        self.capture_inspector_section("Click effects", "cursor and click-effects inspector", "probe-inspector-cursor.png")
+        self.capture_inspector_section("Apply title cards", "title-card inspector", "probe-inspector-title.png")
+        self.capture_inspector_section("Apply annotations", "annotation inspector", "probe-inspector-annotations.png")
+        self.capture_inspector_section("Auto duck music", "audio mastering inspector", "probe-inspector-audio.png")
 
         # Capture the lower inspector as documentation evidence too: export,
         # audio and sharing controls are otherwise below the fold even in a

@@ -710,6 +710,20 @@ class UIProbe:
             time.sleep(0.15)
         if paused.get("isPlaying"):
             raise AssertionError(f"pause click incremented the transport without pausing playback: {paused}")
+        # Delayed synthetic input can let the first transport click carry the
+        # ten-second fixture close to its end. Return near the beginning through
+        # a real timeline click so the Space assertions measure keyboard control
+        # rather than natural end-of-media reset timing.
+        _, _, reset_clip_y, _ = self.timeline_geometry()
+        self.click(self.timeline_x(0.5), reset_clip_y, "reset playback near start")
+        reset_deadline = time.time() + 4
+        while time.time() < reset_deadline:
+            paused = self.report(required=True)
+            if float(paused.get("currentTime", 99)) < 1.2:
+                break
+            time.sleep(0.15)
+        else:
+            raise AssertionError(f"timeline click did not reset playback near the start: {paused}")
         self.assert_change("isPlaying", paused, lambda: self.helper_key(49, label="space play"), "space-play hotkey", timeout=8)
         space_playing = self.report(required=True)
         self.assert_change("isPlaying", space_playing, lambda: self.helper_key(49, label="space pause"), "space-pause hotkey", timeout=8)

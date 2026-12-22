@@ -776,10 +776,6 @@ class UIProbe:
                     time.sleep(0.15)
             raise AssertionError(f"{label} did not move the playhead after direct and System Events input")
 
-        arrow_frame = press_arrow_until(124, (), "right-arrow frame step", lambda value: value > arrow_start + 0.005)
-        arrow_second = press_arrow_until(124, ("shift",), "shift-right-arrow second step", lambda value: value > arrow_frame + 0.45)
-        press_arrow_until(123, (), "left-arrow frame step", lambda value: value < arrow_second)
-
         # Preview focus is icon-only, so this is both an icon/accessibility and
         # layout-state test. The hotkey runs before any direct state toggles:
         # that ordering also diagnoses whether dynamic menu-title rebuilding is
@@ -792,12 +788,16 @@ class UIProbe:
         diagnostic_key = self.report(required=True).get("lastKeyEvent", "")
         self.log.append({"action": "diagnostic-key-observation", "lastKeyEvent": diagnostic_key})
         menu_closed = self.report(required=True)
-        self.assert_key_change("previewFocusMode", menu_closed, lambda: self.key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
+        self.assert_key_change("previewFocusMode", menu_closed, lambda: self.helper_key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
         hotkey_focused = self.report(required=True)
-        self.assert_key_change("previewFocusMode", hotkey_focused, lambda: self.key(3, "command", "option", label="command-option-f leave focus preview"), "leave-focus-preview hotkey")
+        self.assert_key_change("previewFocusMode", hotkey_focused, lambda: self.helper_key(3, "command", "option", label="command-option-f leave focus preview"), "leave-focus-preview hotkey")
         self.assert_change("previewFocusMode", unfocused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview"), "preview-menu-focus-preview click")
         menu_focused = self.report(required=True)
         self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview"), "preview-menu-leave-focus-preview click")
+        arrow_frame = press_arrow_until(124, (), "right-arrow frame step", lambda value: value > arrow_start + 0.005)
+        arrow_second = press_arrow_until(124, ("shift",), "shift-right-arrow second step", lambda value: value > arrow_frame + 0.45)
+        press_arrow_until(123, (), "left-arrow frame step", lambda value: value < arrow_second)
+
         before = self.report(required=True)
         focus_x = self.width - 235
         self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 61, "focus preview"), "focus-preview click", ax_query="preview.focus")

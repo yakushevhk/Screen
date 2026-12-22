@@ -13,6 +13,7 @@
   <key>CFBundleVersion</key><string>7</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>OpenStudioApplication</string>
   <key>NSScreenCaptureUsageDescription</key><string>OpenStudio Native needs screen capture access to record your display.</string>
   <key>NSCameraUsageDescription</key><string>OpenStudio Native can use the camera for presenter overlays.</string>
   <key>NSMicrophoneUsageDescription</key><string>OpenStudio Native can use the microphone for narration.</string>

@@ -401,10 +401,11 @@ final class StudioState: ObservableObject {
             togglePlayback()
             return true
         }
-        // Option-P can be consumed by composed-character/menu translation before
-        // normal key delivery. Keep Preview Focus on the layout-stable ⇧⌘P
-        // combination and handle it directly as well as through the menu.
-        if event.keyCode == 35, modifiers == [.command, .shift] {
+        // Option-P can be consumed by composed-character translation, while
+        // ⇧⌘P is an established Page Setup/Preview-pane shortcut. Keep Preview
+        // Focus on the unclaimed ⇧⌘F combination and handle it directly as
+        // well as through the menu.
+        if event.keyCode == 3, modifiers == [.command, .shift] {
             togglePreviewFocusMode()
             return true
         }

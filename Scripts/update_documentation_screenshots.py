@@ -39,7 +39,8 @@ def main():
     output_dir = ROOT / "assets" / "screenshots"
     output_dir.mkdir(parents=True, exist_ok=True)
     mapping = {
-        "probe-after-clicks-external.png": ["editor-main.png", "release-canvas-regression.png"],
+        "probe-main-external.png": ["editor-main.png"],
+        "probe-after-clicks-external.png": ["release-canvas-regression.png"],
         "probe-empty-external.png": ["editor-empty.png"],
         "probe-compact-external.png": ["editor-compact.png"],
         "probe-medium-external.png": ["editor-medium.png"],

@@ -505,7 +505,7 @@ class UIProbe:
         # are far outside the visible scroll viewport. Scroll in small physical
         # wheel units, re-querying after each one; this converges even though
         # macOS line-unit scrolling is nonlinear and headless input is latent.
-        for _ in range(36):
+        for _ in range(60):
             self.geometry()
             element = self.choose_visible_control(query, occurrence=occurrence)
             if not element:
@@ -1278,6 +1278,14 @@ class UIProbe:
         undone = self.report(required=True)
         self.assert_change("clipCount", undone, lambda: self.key(6, "command", "shift", label="command-shift-z redo"), "command-shift-z redo")
 
+        # Return the chrome to its ordinary resting state for the primary
+        # documentation capture. Magnification and lower-rail scrolling were
+        # deliberately exercised above, but editor-main should show the default
+        # dense timeline and the Create/Edit controls rather than test scaffolding.
+        if float(self.report(required=True).get("timelineMagnification", 1)) > 1.01:
+            self.click_target("timeline.zoom-out", self.width - 415, self.height - 166, "restore default timeline magnification")
+        for _ in range(14):
+            self.scroll_rail(8)
         self.screenshot("probe-after-clicks.png")
 
         # Documentation captures use the same physical scroll input as a user.

@@ -15,6 +15,17 @@ private let maskAccent = Color(white: 0.34)
 private let timelineTrackHeight: CGFloat = 132
 private let timelineTotalHeight: CGFloat = 162
 
+/// SwiftUI's `translation` is normally the total drag distance, but macOS can
+/// coalesce the final mouse-moving batches on remote/virtualized desktops. The
+/// ended value still carries the pointer location, so use whichever absolute
+/// horizontal measurement is larger. Both values share the same drag origin;
+/// choosing the larger magnitude preserves normal exact tracking while making
+/// fast physical drags immune to a dropped final translation update.
+private func effectiveDragTranslationX(_ value: DragGesture.Value) -> CGFloat {
+    let locationDelta = value.location.x - value.startLocation.x
+    return abs(locationDelta) > abs(value.translation.width) ? locationDelta : value.translation.width
+}
+
 struct StudioRootView: View {
     @EnvironmentObject private var state: StudioState
     @State private var didOpenLaunchProject = false
@@ -1100,7 +1111,9 @@ struct ClipBlock: View {
             }.onEnded { value in
                 let mode = activeDragMode
                 if mode == .body {
-                    let dragDistance = hypot(value.translation.width, value.translation.height)
+                    let finalTranslationX = effectiveDragTranslationX(value)
+                    let finalTranslationY = value.location.y - value.startLocation.y
+                    let dragDistance = hypot(finalTranslationX, finalTranslationY)
                     // A fast/coalesced drag can legitimately produce too few
                     // intermediate callbacks to cross the visual threshold, yet
                     // its ended translation still describes the user's drag.
@@ -1114,8 +1127,8 @@ struct ClipBlock: View {
                             state.beginTimelineEdit()
                             state.selectClip(clip.id)
                         }
-                        updateReorderFeedback(translationX: value.translation.width)
-                        if let center = proposedReorderCenter(translationX: value.translation.width),
+                        updateReorderFeedback(translationX: finalTranslationX)
+                        if let center = proposedReorderCenter(translationX: finalTranslationX),
                            let insertion = state.reorderInsertionIndex(for: clip.id, proposedCenter: center) {
                             state.moveClip(clip.id, toReorderInsertionIndex: insertion)
                         }
@@ -1139,10 +1152,11 @@ struct ClipBlock: View {
                     // undoable gesture; because the drag uses its initial clip
                     // range this is idempotent when all intermediate events did
                     // arrive, but preserves the full distance when they did not.
+                    let finalTranslationX = effectiveDragTranslationX(value)
                     if mode == .leftTrim {
-                        dragLeftTrim(translationX: value.translation.width)
+                        dragLeftTrim(translationX: finalTranslationX)
                     } else {
-                        dragRightTrim(translationX: value.translation.width)
+                        dragRightTrim(translationX: finalTranslationX)
                     }
                     leftDragInitial = nil
                     rightDragInitial = nil
@@ -1400,7 +1414,7 @@ struct EditableLanePill: View {
             // and apply that final absolute translation here as well; otherwise
             // fast real-world drags undershoot even though the pill was hit.
             beginLaneDragIfNeeded(startLocation: value.startLocation)
-            applyLaneDrag(translationX: value.translation.width, countProbeEvent: false)
+            applyLaneDrag(translationX: effectiveDragTranslationX(value), countProbeEvent: false)
             let mode = activeDragMode
             if moveInitial != nil || edgeInitial != nil {
                 NSCursor.pop()

@@ -1306,15 +1306,36 @@ struct EditableLanePill: View {
         }
         .onContinuousHover(coordinateSpace: .local) { phase in
             switch phase {
-            case .active:
-                if !bodyCursorPushed {
-                    NSCursor.openHand.push()
-                    bodyCursorPushed = true
+            case .active(let location):
+                let controlWidth = max(CGFloat(18), width)
+                let nearEdge = location.x <= 12 || location.x >= controlWidth - 12
+                if nearEdge {
+                    if bodyCursorPushed {
+                        NSCursor.pop()
+                        bodyCursorPushed = false
+                    }
+                    if !edgeCursorPushed {
+                        NSCursor.resizeLeftRight.push()
+                        edgeCursorPushed = true
+                    }
+                } else {
+                    if edgeCursorPushed {
+                        NSCursor.pop()
+                        edgeCursorPushed = false
+                    }
+                    if !bodyCursorPushed {
+                        NSCursor.openHand.push()
+                        bodyCursorPushed = true
+                    }
                 }
             case .ended:
                 if bodyCursorPushed {
                     NSCursor.pop()
                     bodyCursorPushed = false
+                }
+                if edgeCursorPushed {
+                    NSCursor.pop()
+                    edgeCursorPushed = false
                 }
             }
         }

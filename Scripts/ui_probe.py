@@ -722,6 +722,10 @@ class UIProbe:
         self.key(5, "command", "shift", label="diagnostic unbound command-shift-g")
         diagnostic_key = self.report(required=True).get("lastKeyEvent", "")
         self.log.append({"action": "diagnostic-key-observation", "lastKeyEvent": diagnostic_key})
+        menu_closed = self.report(required=True)
+        self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("View", "Preview Focus", "view menu focus preview"), "view-menu-focus-preview click")
+        menu_focused = self.report(required=True)
+        self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("View", "Preview Focus", "view menu leave focus preview"), "view-menu-leave-focus-preview click")
         self.assert_change("previewFocusMode", unfocused, lambda: self.key(3, "command", "shift", label="command-shift-f focus preview"), "focus-preview hotkey")
         hotkey_focused = self.report(required=True)
         self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(3, "command", "shift", label="command-shift-f leave focus preview"), "leave-focus-preview hotkey")
@@ -731,10 +735,6 @@ class UIProbe:
         self.screenshot("probe-focus.png")
         focused = self.report(required=True)
         self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
-        menu_closed = self.report(required=True)
-        self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("View", "Preview Focus", "view menu focus preview"), "view-menu-focus-preview click")
-        menu_focused = self.report(required=True)
-        self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("View", "Preview Focus", "view menu leave focus preview"), "view-menu-leave-focus-preview click")
 
         # Move the playhead deterministically into the first clip, split through
         # the rail, then heal the boundary through the adjacent rail command.

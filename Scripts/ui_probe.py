@@ -1201,11 +1201,14 @@ class UIProbe:
         # Capture the lower inspector as documentation evidence too: export,
         # audio and sharing controls are otherwise below the fold even in a
         # large editor window.
-        for _ in range(14):
-            self.scroll_inspector(-50)
+        # Line-unit scroll events are aggressively coalesced by the headless
+        # window server. Use a few intentionally large wheel deltas and let the
+        # ScrollView clamp at the bottom rather than relying on exact distance.
+        for _ in range(8):
+            self.scroll_inspector(-240)
         self.screenshot("probe-inspector-bottom.png")
-        for _ in range(14):
-            self.scroll_inspector(50)
+        for _ in range(8):
+            self.scroll_inspector(240)
 
         # End-to-end export through the real toolbar and save panel. The panel
         # already defaults beside the fixture package; Enter accepts that output.

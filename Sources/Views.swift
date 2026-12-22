@@ -67,10 +67,8 @@ struct StudioRootView: View {
                 if state.showQuickExport && state.canEdit {
                     QuickExportBanner()
                         .padding(.bottom, 18)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.86), value: state.showQuickExport)
             // Focus mode deliberately swaps panels without a large animated
             // transition: the instantaneous layout is faster and avoids Metal
             // transition rendering on virtualized/headless GPUs.
@@ -401,7 +399,6 @@ struct PreviewCanvas: View {
                                     .resizable()
                                     .scaledToFit()
                             }
-                            .transition(.opacity)
                             // The freeze frame is passive visual coverage while a
                             // composition rebuilds; it must never intercept the
                             // transport controls layered above the player.

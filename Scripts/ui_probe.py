@@ -396,7 +396,7 @@ class UIProbe:
         deadline = time.time() + timeout
         while time.time() < deadline:
             action()
-            poll_deadline = time.time() + 1.6
+            poll_deadline = time.time() + 3.5
             while time.time() < poll_deadline:
                 current = self.report(required=True)
                 count = int(current.get(counter_key, 0) or 0)

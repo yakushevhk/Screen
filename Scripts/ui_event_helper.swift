@@ -108,12 +108,15 @@ func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
     // matters on headless/virtualized macOS, where a fast synthetic stream can
     // lose the final drag events before AppKit has entered slider tracking.
     usleep(120_000)
-    let steps = 28
+    // Keep synthetic motion below the virtual display's 30 Hz cadence. Faster
+    // posting is aggressively coalesced by the headless WindowServer; a slow
+    // human-style drag is realistic and materially more deterministic on CI.
+    let steps = 50
     for index in 1...steps {
         let fraction = Double(index) / Double(steps)
         let point = CGPoint(x: x1 + (x2 - x1) * fraction, y: y1 + (y2 - y1) * fraction)
         post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left))
-        usleep(24_000)
+        usleep(35_000)
     }
     // Hold the final position briefly before release. macOS coalesces dragged
     // events aggressively on virtualized GPUs; without this settling window the

@@ -401,10 +401,10 @@ final class StudioState: ObservableObject {
             togglePlayback()
             return true
         }
-        // macOS menu key equivalents involving Option are layout-dependent
-        // (Option-P can produce a composed character before menu matching).
-        // Handle preview focus directly so the documented shortcut is stable.
-        if event.keyCode == 35, modifiers == [.command, .option] {
+        // Option-P can be consumed by composed-character/menu translation before
+        // normal key delivery. Keep Preview Focus on the layout-stable ⇧⌘P
+        // combination and handle it directly as well as through the menu.
+        if event.keyCode == 35, modifiers == [.command, .shift] {
             togglePreviewFocusMode()
             return true
         }

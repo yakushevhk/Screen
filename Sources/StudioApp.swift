@@ -60,7 +60,7 @@ struct OpenStudioNativeApp: App {
             }
             CommandMenu("View") {
                 Button(state.previewFocusMode ? "Show Editing Panels" : "Focus Preview", action: state.togglePreviewFocusMode)
-                    .keyboardShortcut("p", modifiers: [.command, .option])
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
             }
         }
     }

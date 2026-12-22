@@ -62,14 +62,13 @@ struct OpenStudioNativeApp: App {
             }
             CommandGroup(after: .sidebar) {
                 // Keep the menu identity stable. A state-dependent title causes
-                // the command to be rebuilt after every toggle, which can drop
-                // key-equivalent dispatch on macOS; a checked Toggle preserves
-                // both state presentation and the stable shortcut.
-                Toggle("Preview Focus", isOn: Binding(
-                    get: { state.previewFocusMode },
-                    set: { state.previewFocusMode = $0 }
-                ))
-                .keyboardShortcut("F", modifiers: [.command, .shift])
+                // the command to be rebuilt after every toggle, while a Toggle
+                // command can match its key equivalent without performing its
+                // action through SwiftUI's menu-command bridge on macOS. A
+                // stable explicit Button is the reliable menu representation;
+                // the toolbar eye icon already communicates the current state.
+                Button("Preview Focus", action: state.togglePreviewFocusMode)
+                    .keyboardShortcut("F", modifiers: [.command, .shift])
             }
         }
     }

@@ -945,7 +945,7 @@ class UIProbe:
 
         left_edge_x = self.timeline_x(0)
         before_duration = float(self.report(required=True).get("duration", 0))
-        self.drag(left_edge_x + 9, clip_y, left_edge_x + 69, clip_y, "timeline left-edge trim")
+        self.drag(left_edge_x + 16, clip_y, left_edge_x + 76, clip_y, "timeline left-edge trim")
         left_trimmed_duration = float(self.report(required=True).get("duration", 0))
         if left_trimmed_duration >= before_duration - 0.25:
             raise AssertionError(f"timeline left-edge drag did not trim duration: {before_duration} -> {left_trimmed_duration}")
@@ -954,7 +954,7 @@ class UIProbe:
 
         edge_x = self.timeline_x(first_end)
         before_duration = float(self.report(required=True).get("duration", 0))
-        self.drag(edge_x - 3, clip_y, edge_x - 83, clip_y, "timeline right-edge trim")
+        self.drag(edge_x - 12, clip_y, edge_x - 92, clip_y, "timeline right-edge trim")
         trimmed_duration = float(self.report(required=True).get("duration", 0))
         if trimmed_duration >= before_duration - 0.25:
             raise AssertionError(f"timeline edge drag did not trim duration: {before_duration} -> {trimmed_duration}")
@@ -987,7 +987,7 @@ class UIProbe:
             time.sleep(0.7)
 
             zoom_right_edge = self.timeline_x(zoom_end)
-            self.drag(zoom_right_edge - 3, zoom_y, zoom_right_edge + 48, zoom_y, "timeline zoom edge resize")
+            self.drag(zoom_right_edge - 7, zoom_y, zoom_right_edge + 43, zoom_y, "timeline zoom edge resize")
             deadline = time.time() + 3
             while time.time() < deadline:
                 resized_end = float(self.report(required=True).get("firstZoomEnd", -1))

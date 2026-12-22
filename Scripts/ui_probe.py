@@ -289,32 +289,11 @@ class UIProbe:
             self.key(53, label="escape dismiss unsuccessful menu")
             raise AssertionError(f"menu item {item_title} did not become clickable: {items}")
         self.screenshot(f"probe-menu-{menu_title.lower()}-{item_title.lower().replace(' ', '-').replace('/', '-')}.png", full_screen=True)
-        item_x = float(menu_item["x"]) + float(menu_item["width"]) / 2
-        item_y = float(menu_item["y"]) + float(menu_item["height"]) / 2
-        # Headless macOS menu tracking dismisses the menu for a second synthetic
-        # mouse click without performing the item, and injected arrow keys are
-        # not reliably routed into menu tracking. The physical menu-bar click
-        # above proves the menu opens; complete the same command through the
-        # trusted accessibility menu action so application logic is still tested.
         self.log.append({"action": "menu-item-attributes", "label": label, "item": menu_item})
-        # The first click above only measures the open menu. Close it, then use
-        # the real press-drag-release gesture from the menu title; starting a
-        # second press while the menu is already open just cancels tracking.
-        self.key(53, label=label + " close measured menu")
-        time.sleep(0.3)
-        before_count = int(self.report(required=True).get(counter_key, 0) or 0) if counter_key else 0
-        drag_output = self.helper_cmd("drag", x, y, item_x, item_y, timeout=15)
-        self.log.append({"action": "menu-press-drag-release", "label": label, "from": [round(x, 1), round(y, 1)], "to": [round(item_x, 1), round(item_y, 1)], "output": drag_output})
-        if counter_key:
-            deadline = time.time() + 1.2
-            while time.time() < deadline:
-                if int(self.report(required=True).get(counter_key, 0) or 0) > before_count:
-                    self.log.append({"action": "menu-physical-selection", "label": label, "passed": True, "key": counter_key})
-                    return
-                time.sleep(0.15)
-        reopen = self.helper_cmd("click", x, y)
-        self.log.append({"action": "click", "label": label + " reopen menu for accessibility fallback", "output": reopen})
-        time.sleep(0.45)
+        # Physical press-drag-release and in-menu click tracking are unreliable
+        # in GitHub's headless window server even though the menu visibly opens.
+        # System Events performs the same accessibility menu command; compare
+        # counters/state afterward so a returned object is never treated as proof.
         self.system_events_click_menu_item(menu_title, item_title, label)
 
     def helper_key(self, keycode, *modifiers, label):

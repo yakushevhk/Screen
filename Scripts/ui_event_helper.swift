@@ -101,10 +101,6 @@ func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
         down.setIntegerValueField(.mouseEventClickState, value: 1)
         post(down)
     }
-    // Menu tracking only enters drag-selection mode after a real press has
-    // been held briefly. A too-immediate drag can be interpreted as a swipe
-    // across the menu bar instead of a press-drag-release selection.
-    usleep(180_000)
     let steps = 16
     for index in 1...steps {
         let fraction = Double(index) / Double(steps)
@@ -112,7 +108,6 @@ func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
         post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left))
         usleep(18_000)
     }
-    usleep(120_000)
     if let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: CGPoint(x: x2, y: y2), mouseButton: .left) {
         up.setIntegerValueField(.mouseEventClickState, value: 1)
         post(up)

@@ -874,6 +874,10 @@ class UIProbe:
         leave_hotkeyed = self.assert_key_counter("previewFocusToggleCount", hotkey_focused, lambda: self.key(3, "command", "option", label="command-option-f leave focus preview"), "leave-focus-preview hotkey")
         if leave_hotkeyed.get("previewFocusMode") != unfocused.get("previewFocusMode"):
             raise AssertionError(f"second focus hotkey did not restore the pre-hotkey state: {unfocused.get('previewFocusMode')} -> {leave_hotkeyed}")
+        if leave_hotkeyed.get("previewFocusMode"):
+            editing_ready = self.assert_key_counter("previewFocusToggleCount", leave_hotkeyed, lambda: self.key(3, "command", "option", label="command-option-f leave focus before editing probes"), "leave-focus-before-editing hotkey")
+            if editing_ready.get("previewFocusMode"):
+                raise AssertionError(f"Preview Focus remained active before editing probes: {editing_ready}")
         # Capture the arrow baseline only after playback/menu/focus diagnostics:
         # those sections intentionally seek and toggle state and must not make
         # the navigation predicate depend on stale time.
@@ -897,8 +901,6 @@ class UIProbe:
         # by merging the right-hand piece into the following original clip.
         _, _, split_clip_y, _ = self.timeline_geometry()
         self.click(self.timeline_x(1.0), split_clip_y, "select left split piece")
-        self.screenshot("probe-before-heal.png", full_screen=True)
-        self.log.append({"action": "heal-accessibility-diagnostic", "exact": self.axfind("rail.heal"), "description": self.axfind("Heal")})
         self.click_and_assert_count("clipCount", rail_x, self.rail_y("heal"), "rail heal")
         healed = self.report(required=True)
         starts_after_heal = [float(v) for v in healed.get("clipSourceStarts", [])]

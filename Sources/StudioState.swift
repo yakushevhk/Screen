@@ -358,7 +358,11 @@ final class StudioState: ObservableObject {
             "lastMouseHitTest": uiProbeLastMouseHitTest,
             "mouseUpCount": uiProbeMouseUpCount,
             "lastMouseUpHitTest": uiProbeLastMouseUpHitTest,
-            "lastKeyEvent": uiProbeLastKeyEvent
+            "lastKeyEvent": uiProbeLastKeyEvent,
+            "clipBodyDragCount": UIProbeTimelineDiagnostics.clipBodyDragCount,
+            "clipTrimDragCount": UIProbeTimelineDiagnostics.clipTrimDragCount,
+            "overlayMoveDragCount": UIProbeTimelineDiagnostics.overlayMoveDragCount,
+            "overlayEdgeDragCount": UIProbeTimelineDiagnostics.overlayEdgeDragCount
         ]
         if let window = NSApplication.shared.windows.first(where: { $0.isVisible }) {
             payload["windowKey"] = window.isKeyWindow

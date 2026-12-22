@@ -852,6 +852,13 @@ private enum ThumbnailCache {
     }()
 }
 
+enum UIProbeTimelineDiagnostics {
+    nonisolated(unsafe) static var clipBodyDragCount = 0
+    nonisolated(unsafe) static var clipTrimDragCount = 0
+    nonisolated(unsafe) static var overlayMoveDragCount = 0
+    nonisolated(unsafe) static var overlayEdgeDragCount = 0
+}
+
 struct ClipBlock: View {
     @EnvironmentObject private var state: StudioState
     let clip: TimelineClip
@@ -895,6 +902,7 @@ struct ClipBlock: View {
                     .frame(width: max(1, width - 48), height: 42)
                     .contentShape(Rectangle())
             .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged { value in
+                UIProbeTimelineDiagnostics.clipBodyDragCount += 1
                 let distance = hypot(value.translation.width, value.translation.height)
                 guard distance >= 8 else { return }
                 if !reorderBegan {
@@ -1050,6 +1058,8 @@ struct ClipBlock: View {
         // separation essential: near-edge presses must trim rather than move
         // the whole clip.
         .frame(width: 24, height: 40)
+        .accessibilityLabel(Text(isLeft ? "Trim clip start" : "Trim clip end"))
+        .accessibilityIdentifier(isLeft ? "timeline.clip.trim-left" : "timeline.clip.trim-right")
         .contentShape(Rectangle())
         .onContinuousHover(coordinateSpace: .local) { phase in
             switch phase {
@@ -1066,6 +1076,7 @@ struct ClipBlock: View {
             }
         }
         .highPriorityGesture(DragGesture(minimumDistance: 1).onChanged { value in
+                UIProbeTimelineDiagnostics.clipTrimDragCount += 1
                 if isLeft {
                     if leftDragInitial == nil {
                         state.beginClipTimingGesture(clipID: clip.id)
@@ -1202,6 +1213,7 @@ struct EditableLanePill: View {
             }
         }
         .highPriorityGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
+            UIProbeTimelineDiagnostics.overlayMoveDragCount += 1
             if moveInitial == nil {
                 state.beginTimelineEdit()
                 moveInitial = (start, end)
@@ -1276,6 +1288,7 @@ struct EditableLanePill: View {
             }
         }
         .highPriorityGesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { value in
+            UIProbeTimelineDiagnostics.overlayEdgeDragCount += 1
             if edgeInitial == nil {
                 state.beginTimelineEdit()
                 edgeInitial = (start, end)

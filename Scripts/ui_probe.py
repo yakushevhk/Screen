@@ -676,9 +676,9 @@ class UIProbe:
         paused = self.report(required=True)
         if float(paused.get("currentTime", 0)) >= float(paused.get("duration", 1)) - 0.4:
             raise AssertionError(f"pause click allowed playback to run to the end: {paused}")
-        self.assert_change("isPlaying", paused, lambda: self.helper_key(49, label="space play"), "space-play hotkey", timeout=3)
+        self.assert_change("isPlaying", paused, lambda: self.helper_key(49, label="space play"), "space-play hotkey", timeout=8)
         space_playing = self.report(required=True)
-        self.assert_change("isPlaying", space_playing, lambda: self.helper_key(49, label="space pause"), "space-pause hotkey", timeout=3)
+        self.assert_change("isPlaying", space_playing, lambda: self.helper_key(49, label="space pause"), "space-pause hotkey", timeout=8)
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 

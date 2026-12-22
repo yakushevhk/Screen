@@ -309,6 +309,7 @@ final class StudioState: ObservableObject {
             "applicationActive": NSApplication.shared.isActive,
             "applicationClass": String(describing: type(of: NSApplication.shared)),
             "isExporting": isExporting,
+            "exportFormat": exportFormat.rawValue,
             "isRecording": isRecording,
             "isRecordingPaused": isRecordingPaused,
             "isPreparingRecording": isPreparingRecording,

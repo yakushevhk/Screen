@@ -20,7 +20,7 @@ def main():
         duration = max(1.0, float(info.get("duration", 8)))
         split = duration * 0.52
         client.tool("timeline_split", {"projectPath": project, "time": split})
-        client.tool("project_config_update", {"projectPath": project, "padding": 64, "cornerRadius": 42, "shadow": 0, "backgroundHex": "#000000", "backgroundStyle": "solid", "captionsEnabled": True, "exportFrameRate": 30, "exportResolution": "720p", "exportCodec": "h264", "exportHardwareAcceleration": True, "recordingCountdownSeconds": 0, "hideAppWhileRecording": False})
+        client.tool("project_config_update", {"projectPath": project, "padding": 64, "cornerRadius": 42, "shadow": 0, "backgroundHex": "#000000", "backgroundStyle": "solid", "captionsEnabled": True, "clickEffects": True, "clickSoundsEnabled": True, "clickSoundStyle": "pop", "exportFrameRate": 30, "exportResolution": "720p", "exportCodec": "h264", "exportHardwareAcceleration": True, "recordingCountdownSeconds": 0, "hideAppWhileRecording": False})
         client.tool("zoom_add", {"projectPath": project, "start": duration * 0.12, "end": duration * 0.32, "scale": 1.62, "centerX": 0.58, "centerY": 0.42, "transitionIn": 0.28, "transitionOut": 0.34})
         client.tool("layout_add", {"projectPath": project, "start": duration * 0.18, "end": duration * 0.58, "mode": "overlay", "anchor": "bottomRight", "size": 0.22, "cornerRadius": 28})
         client.tool("mask_add", {"projectPath": project, "start": duration * 0.40, "end": duration * 0.72, "x": 0.74, "y": 0.18, "width": 0.18, "height": 0.18, "cornerRadius": 24})

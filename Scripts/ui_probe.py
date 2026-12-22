@@ -274,8 +274,9 @@ class UIProbe:
             'tell application "System Events"\n'
             f'set targetProcess to first process whose unix id is {pid}\n'
             'set frontmost of targetProcess to true\n'
-            'delay 0.15\n'
+            'delay 0.45\n'
             f'{key_expression(keycode)}{using}\n'
+            'delay 0.2\n'
             'return name of first process whose frontmost is true\n'
             'end tell'
         )
@@ -982,7 +983,7 @@ class UIProbe:
 
 
 def key_expression(keycode):
-    letters = {1: "s", 2: "d", 6: "z", 11: "b", 35: "p"}
+    letters = {1: "s", 2: "d", 6: "z", 11: "b", 35: "p", 49: "space"}
     if int(keycode) in letters:
         return f'keystroke "{letters[int(keycode)]}"'
     return f"key code {int(keycode)}"

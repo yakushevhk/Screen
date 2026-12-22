@@ -52,6 +52,12 @@ SMOKE TEST PASSED
 
 GitHub Actions runs the same build + smoke test on pushes and pull requests.
 
+## Native end-to-end UI probe
+
+`Scripts/ui_probe.py` builds a real CGEvent/Accessibility harness, launches the signed-local app on a macOS window server and drives the actual controls rather than calling MCP state mutations. It is intentionally strict about physical input: an AXPress fallback is treated as a failure.
+
+Coverage includes playback click/Space/slider/frame stepping, native menu commands and Preview Focus hotkeys, split/heal, context-menu duplicate/delete, clip edge trims, fast body-drag reordering, direct zoom-lane move/edge resize, layer creation through camera/mask/caption/keys/title/callout/arrow/spotlight controls, lower-rail scrolling, save-overwrite, recording mode segmented controls, speaker-notes checkbox/text focus behavior, timeline magnification controls/hotkeys, `⌘B` split and undo/redo shortcuts, inspector scrolling, toolbar export through the save panel, ScreenCaptureKit recording start/pause/resume/marker/stop/import, compact 980×640 and intermediate 1180×720 adaptive layouts, and the empty-project state. External window captures verify that real video pixels are present even though AVPlayer layers are omitted by `NSView.cacheDisplay`.
+
 ## Manual verification performed during development
 
 | Area | Result |

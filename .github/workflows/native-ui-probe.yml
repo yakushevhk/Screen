@@ -1,0 +1,72 @@
+name: native-ui-probe
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: native-ui-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate SF Symbols
+        run: python3 Scripts/validate_sf_symbols.py
+      - name: Install image validation dependency
+        run: |
+          python3 -m venv /tmp/openstudio-ui-venv
+          /tmp/openstudio-ui-venv/bin/pip install pillow
+      - name: Typecheck UI event helper
+        run: swiftc -typecheck Scripts/ui_event_helper.swift
+      - name: Restore cached app build
+        id: app-build-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: OpenStudioNative.app
+          key: ui-probe-app-v2-macos15-${{ runner.arch }}-${{ hashFiles('build.sh', 'Sources/**', 'Resources/**') }}
+      - name: Build app
+        if: steps.app-build-cache.outputs.cache-hit != 'true'
+        run: ./build.sh
+      - name: Save app build cache immediately
+        if: steps.app-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: OpenStudioNative.app
+          key: ui-probe-app-v2-macos15-${{ runner.arch }}-${{ hashFiles('build.sh', 'Sources/**', 'Resources/**') }}
+      - name: Try to enlarge virtual display
+        run: |
+          brew install displayplacer >/tmp/displayplacer-brew.log 2>&1 || true
+          cat /tmp/displayplacer-brew.log | tail -20
+          if command -v displayplacer >/dev/null 2>&1; then
+            echo '--- modes before ---'
+            displayplacer list 2>&1 || true
+            displayplacer "id:1 res:1920x1080 hz:60 color_depth:7 scaling:off origin:(0,0) degree:0" 2>&1 || true
+            echo '--- modes after ---'
+            displayplacer list 2>&1 || true
+          fi
+          system_profiler SPDisplaysDataType 2>/dev/null | head -80 || true
+      - name: Probe native UI
+        run: |
+          /tmp/openstudio-ui-venv/bin/python Scripts/ui_probe.py /tmp/openstudio-ui-probe
+      - name: Diagnostic AppleScript access
+        if: always()
+        run: |
+          echo '--- processes ---'
+          osascript -e 'tell application "System Events" to return name of processes' 2>&1 || true
+      - name: Collect application crash reports
+        if: always()
+        run: |
+          mkdir -p /tmp/openstudio-ui-probe/crash-reports
+          cp ~/Library/Logs/DiagnosticReports/OpenStudioNative* /tmp/openstudio-ui-probe/crash-reports/ 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/*.ips /tmp/openstudio-ui-probe/crash-reports/ 2>/dev/null || true
+          ls -la /tmp/openstudio-ui-probe/crash-reports
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-ui-probe-artifacts
+          path: |
+            /tmp/openstudio-ui-probe
+          if-no-files-found: ignore

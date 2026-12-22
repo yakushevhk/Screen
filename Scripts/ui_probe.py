@@ -278,14 +278,8 @@ class UIProbe:
         self.screenshot(f"probe-menu-{menu_title.lower()}-{item_title.lower().replace(' ', '-')}.png", full_screen=True)
         item_x = float(menu_item["x"]) + float(menu_item["width"]) / 2
         item_y = float(menu_item["y"]) + float(menu_item["height"]) / 2
-        # Menu item coordinates are captured while the menu is open. Reopen it
-        # with a single held mouse gesture: macOS menu tracking often ignores a
-        # second synthetic click after the initial mouse-up, while the classic
-        # press-drag-release gesture follows the same physical path users can take.
-        self.key(53, label=label + " close menu before drag selection")
-        time.sleep(0.3)
-        output = self.helper_cmd("drag", x, y, item_x, item_y)
-        self.log.append({"action": "menu-drag-select", "label": label, "x": round(item_x, 1), "y": round(item_y, 1), "fromX": round(x, 1), "fromY": round(y, 1), "menuItem": menu_item, "output": output})
+        output = self.helper_cmd("click", item_x, item_y)
+        self.log.append({"action": "click", "label": label, "x": round(item_x, 1), "y": round(item_y, 1), "menuItem": menu_item, "output": output})
         time.sleep(0.45)
 
     def helper_key(self, keycode, *modifiers, label):

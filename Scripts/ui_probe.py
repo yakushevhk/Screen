@@ -1364,6 +1364,22 @@ class UIProbe:
         Path(path).write_text(json.dumps(payload, indent=2, sort_keys=True))
 
 
+def assert_adaptive_launch_size(report, width, height, label, probe):
+    # `--ui-size` is applied with NSWindow.setContentSize. contentWidth/Height
+    # are therefore the requested editable viewport; contentLayoutRect can be
+    # shorter when macOS materializes the unified toolbar chrome, and at very
+    # compact widths that chrome can collapse again. Assert the real content
+    # size exactly and use layout only as a clipping sanity check.
+    content_width = float(report.get("contentWidth", 0))
+    content_height = float(report.get("contentHeight", 0))
+    layout_width = float(report.get("layoutWidth", 0))
+    layout_height = float(report.get("layoutHeight", 0))
+    if abs(content_width - width) > 4 or abs(content_height - height) > 4:
+        raise AssertionError(f"{label} adaptive layout did not reach requested content dimensions: content {content_width}x{content_height}, layout {layout_width}x{layout_height}, window {probe.width}x{probe.height}")
+    if layout_width < width - 4 or layout_height < height - 36:
+        raise AssertionError(f"{label} adaptive layout is clipped beyond normal macOS chrome: content {content_width}x{content_height}, layout {layout_width}x{layout_height}")
+
+
 def key_expression(keycode, modifiers=()):
     # AppleScript's raw key-code form can drop unmodified arrow keys inside
     # headless runner sessions. The historical ASCII control-character form
@@ -1396,8 +1412,7 @@ def main():
         probe.wait_for_editable(timeout=30)
         probe.geometry()
         compact_layout = probe.report(required=True)
-        if abs(float(compact_layout.get("layoutWidth", 0)) - 980) > 4 or abs(float(compact_layout.get("layoutHeight", 0)) - 640) > 4:
-            raise AssertionError(f"compact adaptive layout did not reach requested dimensions: layout {compact_layout.get('layoutWidth')}x{compact_layout.get('layoutHeight')}, window {probe.width}x{probe.height}")
+        assert_adaptive_launch_size(compact_layout, 980, 640, "compact", probe)
         probe.screenshot("probe-compact.png")
         compact_before = probe.report(required=True)
         probe.assert_change("previewFocusMode", compact_before, lambda: probe.click_target("preview.focus", 980 - 235, 61, "compact focus preview"), "compact-focus-preview click", ax_query="preview.focus")
@@ -1414,8 +1429,7 @@ def main():
         probe.wait_for_editable(timeout=30)
         probe.geometry()
         medium_layout = probe.report(required=True)
-        if abs(float(medium_layout.get("layoutWidth", 0)) - 1180) > 4 or abs(float(medium_layout.get("layoutHeight", 0)) - 720) > 4:
-            raise AssertionError(f"medium adaptive layout did not reach requested dimensions: layout {medium_layout.get('layoutWidth')}x{medium_layout.get('layoutHeight')}, window {probe.width}x{probe.height}")
+        assert_adaptive_launch_size(medium_layout, 1180, 720, "medium", probe)
         probe.screenshot("probe-medium.png")
         probe.stop()
 

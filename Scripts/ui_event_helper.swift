@@ -120,7 +120,7 @@ func scroll(x: Double, y: Double, delta: Int32) {
     print("scrolled \(delta) at \(Int(x)),\(Int(y))")
 }
 
-func postKey(_ keyCode: UInt16, down isDown: Bool, flags: CGEventFlags, source: CGEventSource?, flagsChanged: Bool = false) {
+func postKey(_ keyCode: UInt16, down isDown: Bool, flags: CGEventFlags, source: CGEventSource?, flagsChanged: Bool = false, targetPID: pid_t? = nil) {
     guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: isDown) else {
         fail("could not create key event")
     }
@@ -132,10 +132,18 @@ func postKey(_ keyCode: UInt16, down isDown: Bool, flags: CGEventFlags, source: 
     if flagsChanged {
         event.type = .flagsChanged
     }
-    post(event)
+    if let targetPID {
+        // Keyboard events posted only to the HID tap can vanish on headless
+        // runners even when posting permission is granted. Targeting the
+        // editor process preserves real keyDown/keyUp delivery without
+        // depending on which process happens to be frontmost at that instant.
+        event.postToPid(targetPID)
+    } else {
+        post(event)
+    }
 }
 
-func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
+func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool, targetPID: pid_t) {
     let source = eventSource()
     var flags = CGEventFlags()
     if command { flags.insert(.maskCommand) }
@@ -154,7 +162,7 @@ func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
         activeFlags.insert(genericFlag)
         activeFlags.insert(deviceFlag)
         pressedModifiers.append((keyCode, genericFlag, deviceFlag))
-        postKey(keyCode, down: true, flags: activeFlags, source: source, flagsChanged: true)
+        postKey(keyCode, down: true, flags: activeFlags, source: source, flagsChanged: true, targetPID: targetPID)
         usleep(25_000)
     }
 
@@ -162,15 +170,15 @@ func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
     if shift { pressModifier(56, genericFlag: .maskShift, deviceMask: UInt64(NX_DEVICELSHIFTKEYMASK)) }
     if option { pressModifier(58, genericFlag: .maskAlternate, deviceMask: UInt64(NX_DEVICELALTKEYMASK)) }
 
-    postKey(keyCode, down: true, flags: activeFlags.isEmpty ? flags : activeFlags, source: source)
+    postKey(keyCode, down: true, flags: activeFlags.isEmpty ? flags : activeFlags, source: source, targetPID: targetPID)
     usleep(35_000)
-    postKey(keyCode, down: false, flags: activeFlags.isEmpty ? flags : activeFlags, source: source)
+    postKey(keyCode, down: false, flags: activeFlags.isEmpty ? flags : activeFlags, source: source, targetPID: targetPID)
     usleep(35_000)
 
     for modifier in pressedModifiers.reversed() {
         activeFlags.remove(modifier.genericFlag)
         activeFlags.remove(modifier.deviceFlag)
-        postKey(modifier.keyCode, down: false, flags: activeFlags, source: source, flagsChanged: true)
+        postKey(modifier.keyCode, down: false, flags: activeFlags, source: source, flagsChanged: true, targetPID: targetPID)
         usleep(20_000)
     }
     usleep(90_000)
@@ -179,7 +187,7 @@ func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
 
 
 
-func typeText(_ text: String) {
+func typeText(_ text: String, targetPID: pid_t) {
     let source = eventSource()
     let utf16 = Array(text.utf16)
     guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
@@ -190,9 +198,9 @@ func typeText(_ text: String) {
         down.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: buffer.baseAddress)
         up.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: buffer.baseAddress)
     }
-    post(down)
+    down.postToPid(targetPID)
     usleep(30_000)
-    post(up)
+    up.postToPid(targetPID)
     usleep(70_000)
     print("typed \(text.count) characters")
 }
@@ -350,15 +358,17 @@ case "axmove":
 case "screens":
     displays()
 case "type":
-    guard arguments.count >= 3 else { fail("type requires text") }
-    typeText(arguments[2])
+    guard arguments.count >= 4, let targetPID = pid_t(arguments.last ?? "") else { fail("type requires text and target pid") }
+    typeText(arguments[2], targetPID: targetPID)
 case "key":
-    guard arguments.count >= 3, let keyCode = UInt16(arguments[2]) else { fail("key requires keyCode") }
+    guard arguments.count >= 4, let keyCode = UInt16(arguments[2]), let targetPID = pid_t(arguments.last ?? "") else { fail("key requires keyCode and target pid") }
+    let modifiers = arguments[3..<(arguments.count - 1)]
     key(
         keyCode: keyCode,
-        command: arguments.contains("command"),
-        shift: arguments.contains("shift"),
-        option: arguments.contains("option")
+        command: modifiers.contains("command"),
+        shift: modifiers.contains("shift"),
+        option: modifiers.contains("option"),
+        targetPID: targetPID
     )
 default:
     fail("unknown command \(arguments[1])")

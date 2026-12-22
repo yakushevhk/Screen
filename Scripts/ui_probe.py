@@ -282,7 +282,7 @@ class UIProbe:
         time.sleep(0.45)
 
     def helper_key(self, keycode, *modifiers, label):
-        output = self.helper_cmd("key", str(keycode), *modifiers)
+        output = self.helper_cmd("key", str(keycode), *modifiers, self.process.pid)
         self.log.append({"action": "key", "label": label, "output": output, "route": "cg-event"})
         time.sleep(0.45)
 
@@ -315,7 +315,7 @@ class UIProbe:
         time.sleep(0.25)
 
     def type_text(self, text, label):
-        output = self.helper_cmd("type", text)
+        output = self.helper_cmd("type", text, self.process.pid)
         self.log.append({"action": "type", "label": label, "output": output})
         time.sleep(0.3)
 

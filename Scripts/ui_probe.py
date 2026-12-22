@@ -802,7 +802,7 @@ class UIProbe:
             ]
             for send in routes:
                 send()
-                deadline = time.time() + 1.4
+                deadline = time.time() + 4.0
                 while time.time() < deadline:
                     value = float(self.report(required=True).get("currentTime", 0))
                     if predicate(value):

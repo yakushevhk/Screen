@@ -540,6 +540,7 @@ struct PlaybackControls: View {
             // between mouse-down and release; Equatable preserves its hit target
             // while the timestamp and slider continue updating normally.
             TransportButton(isPlaying: state.isPlaying, action: state.togglePlayback)
+                .equatable()
             Text(formatTime(state.currentTime)).monospacedDigit()
             Slider(value: Binding(get: { state.currentTime }, set: { state.seek($0) }), in: 0...max(state.duration, 0.01))
                 .accessibilityLabel(Text("Playback position"))

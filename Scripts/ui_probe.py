@@ -135,7 +135,9 @@ class UIProbe:
         args = [str(APP), "--ui-size", f"{width}x{height}", "--ui-probe-report", str(self.report_path)]
         if project and not empty:
             args += ["--open", str(project)]
-        self.process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.process_output_path = self.work / "openstudio-process.log"
+        self.process_output = open(self.process_output_path, "w", encoding="utf-8")
+        self.process = subprocess.Popen(args, stdout=self.process_output, stderr=subprocess.STDOUT, text=True)
         self.wait_for_window()
         activation = self.helper_cmd("activate", self.process.pid)
         self.log.append({"action": "activate", "output": activation})
@@ -145,6 +147,9 @@ class UIProbe:
         time.sleep(0.8)
 
     def stop(self):
+        if getattr(self, "process_output", None):
+            self.process_output.close()
+            self.process_output = None
         if self.process and self.process.poll() is None:
             self.process.terminate()
             try:

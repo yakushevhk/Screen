@@ -1336,6 +1336,29 @@ class UIProbe:
         for _ in range(8):
             self.scroll_inspector(-240)
         self.screenshot("probe-inspector-bottom.png")
+
+        # The top format picker is a real NSPopUpButton rather than a static
+        # export label. Open it with the physical mouse, move through the menu
+        # with hardware key events and capture the codec-specific inspector state.
+        format_before = self.report(required=True)
+        def choose_webm():
+            self.click_ax_control_global("MP4", "export format picker open")
+            for _ in range(4):
+                self.helper_key(125, label="export format menu down")
+            self.helper_key(36, label="export format choose webm")
+        webm_state = self.assert_change("exportFormat", format_before, choose_webm, "export-format-picker webm")
+        if webm_state.get("exportFormat") != "webm":
+            raise AssertionError(f"format picker landed on the wrong value: {webm_state.get('exportFormat')}")
+        self.screenshot("probe-export-webm-controls.png")
+        def choose_mp4():
+            self.click_ax_control_global("WEBM", "export format picker reopen")
+            for _ in range(4):
+                self.helper_key(126, label="export format menu up")
+            self.helper_key(36, label="export format choose mp4")
+        mp4_state = self.assert_change("exportFormat", webm_state, choose_mp4, "export-format-picker mp4")
+        if mp4_state.get("exportFormat") != "mp4":
+            raise AssertionError(f"format picker did not restore MP4: {mp4_state.get('exportFormat')}")
+
         for _ in range(8):
             self.scroll_inspector(240)
 
@@ -1447,7 +1470,14 @@ class UIProbe:
         self.log.append({"assertion": "deferred-probe-failure", "error": message, "passed": False})
 
     def write_summary(self, path, final):
-        payload = {"final": final, "window": self.window, "log": self.log}
+        payload = {
+            "final": final,
+            "window": self.window,
+            "log": self.log,
+            "passedAssertions": sum(1 for entry in self.log if entry.get("passed") is True),
+            "accessibilityFallbacks": sum(1 for entry in self.log if entry.get("accessibilityFallback")),
+            "eventRetries": sum(1 for entry in self.log if entry.get("eventRetry")),
+        }
         Path(path).write_text(json.dumps(payload, indent=2, sort_keys=True))
 
 

@@ -67,8 +67,10 @@ def main():
         "probe-inspector-click-effects-external.png": ["click-effects-ui.png"],
         "probe-inspector-click-sounds-external.png": ["click-sound-controls.png"],
         "probe-inspector-title-external.png": ["title-card-controls.png"],
+        "probe-inspector-annotations-external.png": ["annotation-controls.png"],
         "probe-inspector-audio-external.png": ["audio-mastering-controls.png"],
-        "probe-inspector-bottom-external.png": ["export-share-controls.png", "export-webm-apng-controls.png"],
+        "probe-inspector-bottom-external.png": ["export-share-controls.png"],
+        "probe-export-webm-controls-external.png": ["export-webm-apng-controls.png"],
     }
     written = []
     missing = []

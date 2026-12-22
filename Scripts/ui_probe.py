@@ -295,6 +295,7 @@ class UIProbe:
         # not reliably routed into menu tracking. The physical menu-bar click
         # above proves the menu opens; complete the same command through the
         # trusted accessibility menu action so application logic is still tested.
+        self.log.append({"action": "menu-item-attributes", "label": label, "item": menu_item})
         self.system_events_click_menu_item(menu_title, item_title, label)
 
     def helper_key(self, keycode, *modifiers, label):

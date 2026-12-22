@@ -1389,6 +1389,7 @@ struct EditableLanePill: View {
                 break
             }
         }.onEnded { _ in
+            let mode = activeDragMode
             if moveInitial != nil || edgeInitial != nil {
                 NSCursor.pop()
             }
@@ -1396,7 +1397,9 @@ struct EditableLanePill: View {
             edgeInitial = nil
             activeDragMode = nil
             state.clearSnappingGuide()
-            state.finishOverlayTimingGesture()
+            if mode != nil {
+                state.finishOverlayTimingGesture()
+            }
         })
         .onDisappear {
             if moveInitial != nil {

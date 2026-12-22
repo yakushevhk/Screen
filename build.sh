@@ -15,6 +15,7 @@ swiftc "$SWIFT_OPTIMIZATION" -num-threads "$SWIFT_COMPILE_THREADS" -o OpenStudio
 mkdir -p OpenStudioNative.app/Contents/MacOS OpenStudioNative.app/Contents/Resources
 cp OpenStudioNative OpenStudioNative.app/Contents/MacOS/
 cp Resources/Info.plist OpenStudioNative.app/Contents/Info.plist
+cp Resources/AppIcon.icns OpenStudioNative.app/Contents/Resources/AppIcon.icns
 SIGN_IDENTITY="-"
 if security find-identity 2>/dev/null | grep -q "OpenStudio Native Code Signing"; then
   SIGN_IDENTITY="OpenStudio Native Code Signing"

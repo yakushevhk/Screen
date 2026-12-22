@@ -34,6 +34,18 @@ def crop_window(path):
     return image.crop(bbox)
 
 
+def crop_recording_controls(path):
+    image = Image.open(path).convert("RGB")
+    # The capture HUD is a separate floating NSPanel centered just below the
+    # macOS menu bar. A window crop cannot contain it, and a whole-app crop
+    # would make the compact drawing controls illegible in documentation.
+    left = max(0, int(image.width * 0.34))
+    right = min(image.width, int(image.width * 0.66))
+    top = 18 if image.height > 500 else 0
+    bottom = min(image.height, top + int(image.height * 0.25))
+    return image.crop((left, top, right, bottom))
+
+
 def main():
     artifact_dir = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path("/tmp/openstudio-ui-probe")
     output_dir = ROOT / "assets" / "screenshots"
@@ -65,7 +77,7 @@ def main():
         if not source.exists():
             missing.append(source_name)
             continue
-        cropped = crop_window(source)
+        cropped = crop_recording_controls(source) if source_name == "probe-recording-active-external.png" else crop_window(source)
         for destination in destinations:
             target = output_dir / destination
             cropped.save(target)

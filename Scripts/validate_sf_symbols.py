@@ -31,9 +31,13 @@ def extract_symbols():
             if "systemName:" in line or "systemImage:" in line:
                 symbols.update(shaped_literals(line))
             if ("RailButton(" in line or "ControlButton(" in line or "InspectorItemHeader(" in line) and "icon:" in line:
-                match = re.search(r'icon:\s*"([^"]+)"', line)
-                if match:
-                    symbols.add(match.group(1))
+                # Most buttons pass a literal directly, while transport controls
+                # use a playing/paused ternary on the same line. Every lowercase
+                # dotted literal on these call sites is part of the icon API.
+                symbols.update(shaped_literals(line))
+        for line in text.splitlines():
+            if "isPlaying ?" in line:
+                symbols.update(shaped_literals(line))
         for match in re.finditer(r"var icon: String \{(?P<body>.*?)\n    \}\n\n    var label", text, re.S):
             symbols.update(shaped_literals(match.group("body")))
         for match in re.finditer(r"func annotationIcon\([^)]*\) -> String \{(?P<body>.*?)\n    \}\n", text, re.S):

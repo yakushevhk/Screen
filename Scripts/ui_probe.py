@@ -833,6 +833,8 @@ class UIProbe:
             self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview", counter_key="previewFocusToggleCount"), "preview-menu-focus-preview click")
         except Exception as error:
             self.defer_failure(error)
+        if self.process and self.process.poll() is not None:
+            raise AssertionError("application exited immediately after the Preview Focus menu command")
         menu_focused = self.report(required=True)
         try:
             self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview", counter_key="previewFocusToggleCount"), "preview-menu-leave-focus-preview click")

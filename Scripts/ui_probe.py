@@ -488,6 +488,16 @@ class UIProbe:
                 return
         self.click(fallback_x, fallback_y, label)
 
+    def click_ax_control_global(self, query, label):
+        element = self.choose_visible_control(query)
+        if not element:
+            raise AssertionError(f"accessibility target for {label} was not found: {query}")
+        gx = float(element["x"]) + float(element["width"]) / 2
+        gy = float(element["y"]) + float(element["height"]) / 2
+        output = self.helper_cmd("click", gx, gy)
+        self.log.append({"action": "click", "label": label, "query": query, "x": round(gx, 1), "y": round(gy, 1), "accessibility": element, "output": output})
+        time.sleep(0.45)
+
     def choose_visible_control(self, query, occurrence=0):
         matches = self.axfind(query)
         candidates = [m for m in matches if m.get("width", 0) > 3 and m.get("height", 0) > 3 and m.get("enabled", True)]
@@ -719,6 +729,19 @@ class UIProbe:
         self.assert_change("isRecordingPaused", resumed, lambda: self.key(49, "option", label="option-space recording pause"), "recording-pause hotkey")
         hotkey_paused = self.report(required=True)
         self.assert_change("isRecordingPaused", hotkey_paused, lambda: self.key(49, "option", label="option-space recording resume"), "recording-resume hotkey")
+        # The floating capture HUD is a separate nonactivating panel outside the
+        # editor window, so the normal window-clipped targeting helper cannot
+        # reach it. Toggle a real drawing tool on/off through physical clicks;
+        # this proves the panel accepts input while leaving no overlay active to
+        # intercept the remaining stop/marker controls.
+        drawing_off = self.report(required=True)
+        self.assert_change("recordingDrawingTool", drawing_off, lambda: self.click_ax_control_global("Pen", "recording pen tool enable"), "recording-pen-tool enable")
+        drawing_on = self.report(required=True)
+        self.assert_change("recordingDrawingTool", drawing_on, lambda: self.click_ax_control_global("Pen", "recording pen tool disable"), "recording-pen-tool disable")
+        # Capture the live floating control surface while recording is active;
+        # post-stop editor screenshots cannot prove that its compact monochrome
+        # icons/controls render correctly.
+        self.screenshot("probe-recording-active.png")
         # Live recorder events are private until capture finalization, so the
         # click and hotkey are both injected now and the final imported count
         # below proves that each path contributed one marker.
@@ -1126,7 +1149,10 @@ class UIProbe:
         order_before = self.report(required=True).get("clipOrder", [])
         body_x = self.timeline_x(first_center)
         self.drag(body_x, clip_y, body_x + 500, clip_y, "timeline clip reorder")
-        deadline = time.time() + 3
+        # As with overlay lanes, a fast HID drag can arrive as one late batch.
+        # Observe the single physical gesture for a long window instead of
+        # re-dragging and potentially reordering twice.
+        deadline = time.time() + 8
         while time.time() < deadline:
             order_after = self.report(required=True).get("clipOrder", [])
             if order_before and order_after and order_after[0] != order_before[0]:
@@ -1294,7 +1320,9 @@ class UIProbe:
         # at once. Capture each section where it actually lives before continuing
         # to the export/share bottom. These captures are non-destructive: they do
         # not open file pickers or start analysis/recording actions.
-        self.capture_inspector_section("Click effects", "cursor and click-effects inspector", "probe-inspector-cursor.png")
+        self.capture_inspector_section("Show re-rendered cursor", "cursor inspector", "probe-inspector-cursor.png")
+        self.capture_inspector_section("Click effects", "click-effects inspector", "probe-inspector-click-effects.png")
+        self.capture_inspector_section("Click sounds", "click-sound inspector", "probe-inspector-click-sounds.png")
         self.capture_inspector_section("Apply title cards", "title-card inspector", "probe-inspector-title.png")
         self.capture_inspector_section("Apply annotations", "annotation inspector", "probe-inspector-annotations.png")
         self.capture_inspector_section("Auto duck music", "audio mastering inspector", "probe-inspector-audio.png")

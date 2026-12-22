@@ -259,7 +259,7 @@ struct LeftRail: View {
     var compact = false
 
     var body: some View {
-        ScrollView {
+        ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 if !compact { RailSection(title: "CREATE") }
                 RailButton(icon: "record.circle", title: "Screen", subtitle: "Capture display", active: state.isRecording, compact: compact, action: state.toggleRecording)
@@ -946,6 +946,13 @@ enum UIProbeTimelineDiagnostics {
     nonisolated(unsafe) static var clipBodyLastWidth: Double = 0
     nonisolated(unsafe) static var clipBodyLastProposedCenter: Double = -1
     nonisolated(unsafe) static var clipBodyLastInsertion: Int = -1
+    nonisolated(unsafe) static var overlayMoveTranslations: [Double] = []
+    nonisolated(unsafe) static var overlayMoveLocationDeltas: [Double] = []
+    nonisolated(unsafe) static var overlayMoveFinalTranslationX: Double = 0
+    nonisolated(unsafe) static var overlayMoveFinalLocationDeltaX: Double = 0
+    nonisolated(unsafe) static var overlayMoveLastStartLocationX: Double = 0
+    nonisolated(unsafe) static var overlayMoveLastWidth: Double = 0
+    nonisolated(unsafe) static var overlayMoveLastTrackWidth: Double = 0
 }
 
 struct ClipBlock: View {
@@ -1419,6 +1426,15 @@ struct EditableLanePill: View {
         // mouse-down, making lane resizing physically unreachable in real use.
         .highPriorityGesture(DragGesture(minimumDistance: 1).onChanged { value in
             beginLaneDragIfNeeded(startLocation: value.startLocation)
+            if activeDragMode == .move {
+                if UIProbeTimelineDiagnostics.overlayMoveTranslations.count < 40 {
+                    UIProbeTimelineDiagnostics.overlayMoveTranslations.append(Double(value.translation.width))
+                    UIProbeTimelineDiagnostics.overlayMoveLocationDeltas.append(Double(value.location.x - value.startLocation.x))
+                }
+                UIProbeTimelineDiagnostics.overlayMoveLastStartLocationX = Double(value.startLocation.x)
+                UIProbeTimelineDiagnostics.overlayMoveLastWidth = Double(width)
+                UIProbeTimelineDiagnostics.overlayMoveLastTrackWidth = Double(trackWidth)
+            }
             applyLaneDrag(translationX: value.translation.width, countProbeEvent: true)
         }.onEnded { value in
             // A physical drag can deliver only mouse-down/up plus its final
@@ -1426,7 +1442,15 @@ struct EditableLanePill: View {
             // and apply that final absolute translation here as well; otherwise
             // fast real-world drags undershoot even though the pill was hit.
             beginLaneDragIfNeeded(startLocation: value.startLocation)
-            applyLaneDrag(translationX: effectiveDragTranslationX(value), countProbeEvent: false)
+            let finalTranslationX = effectiveDragTranslationX(value)
+            if activeDragMode == .move {
+                UIProbeTimelineDiagnostics.overlayMoveFinalTranslationX = Double(value.translation.width)
+                UIProbeTimelineDiagnostics.overlayMoveFinalLocationDeltaX = Double(value.location.x - value.startLocation.x)
+                UIProbeTimelineDiagnostics.overlayMoveLastStartLocationX = Double(value.startLocation.x)
+                UIProbeTimelineDiagnostics.overlayMoveLastWidth = Double(width)
+                UIProbeTimelineDiagnostics.overlayMoveLastTrackWidth = Double(trackWidth)
+            }
+            applyLaneDrag(translationX: finalTranslationX, countProbeEvent: false)
             let mode = activeDragMode
             if moveInitial != nil || edgeInitial != nil {
                 NSCursor.pop()
@@ -1588,7 +1612,7 @@ struct InspectorView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("INSPECTOR").font(.system(size: 10, weight: .heavy)).foregroundStyle(.secondary).tracking(1.2)
                     RecordingInspector()

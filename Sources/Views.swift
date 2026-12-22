@@ -74,6 +74,16 @@ struct StudioRootView: View {
             .tint(accent)
             .onAppear {
                 state.installPreviewFocusMenuCommand()
+                // SwiftUI finishes constructing system menus after the first
+                // scene appearance. Retry at deterministic post-launch points;
+                // the installer reuses an existing item rather than duplicating it.
+                for delay in [0.2, 0.8, 1.6] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                        Task { @MainActor in
+                            state.installPreviewFocusMenuCommand()
+                        }
+                    }
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     // Do not launch with inspector text focus: a first-responder
                     // text field silently disables editor hotkeys until the user

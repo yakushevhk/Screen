@@ -78,6 +78,7 @@ class UIProbe:
         self.helper = self.work / "ui-event-helper"
         self.report_path = self.work / "report.json"
         self.log = []
+        self.deferred_failures = []
         self.process = None
         self.window = None
         self.content_top = 0
@@ -844,9 +845,25 @@ class UIProbe:
         magnification_menu_closed = self.report(required=True)
         self.assert_change("timelineMagnification", magnification_menu_closed, lambda: self.click_menu_item("Timeline", "Zoom Timeline In", "timeline menu zoom in"), "timeline-menu-zoom-in click")
         menu_closed = self.report(required=True)
-        self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview", counter_key="previewFocusToggleCount"), "preview-menu-focus-preview click")
+        try:
+            self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview", counter_key="previewFocusToggleCount"), "preview-menu-focus-preview click")
+        except Exception as error:
+            self.defer_failure(error)
         menu_focused = self.report(required=True)
-        self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview", counter_key="previewFocusToggleCount"), "preview-menu-leave-focus-preview click")
+        try:
+            self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview", counter_key="previewFocusToggleCount"), "preview-menu-leave-focus-preview click")
+        except Exception as error:
+            self.defer_failure(error)
+        self.key(53, label="escape after deferred preview menu probe")
+        # Menu activation is independently diagnosed below through the toolbar
+        # and hotkey paths. Normalize focus mode without incrementing the hotkey
+        # counter so failure of the experimental menu-input path cannot prevent
+        # the remaining end-to-end surface from being exercised in one run.
+        if self.report(required=True).get("previewFocusMode"):
+            self.click_target("preview.focus", self.width - 235, 61, "normalize focus mode after menu probe", ax_query="preview.focus")
+            deadline = time.time() + 3
+            while time.time() < deadline and self.report(required=True).get("previewFocusMode"):
+                time.sleep(0.15)
         focus_hotkeyed = self.assert_key_counter("previewFocusToggleCount", unfocused, lambda: self.key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
         if not focus_hotkeyed.get("previewFocusMode"):
             raise AssertionError(f"focus hotkey incremented the action but did not enter focus mode: {focus_hotkeyed}")
@@ -1254,6 +1271,11 @@ class UIProbe:
         capsule_left = rail + (center_width - capsule_width) / 2
         return capsule_left + 31
 
+    def defer_failure(self, error):
+        message = str(error)
+        self.deferred_failures.append(message)
+        self.log.append({"assertion": "deferred-probe-failure", "error": message, "passed": False})
+
     def write_summary(self, path, final):
         payload = {"final": final, "window": self.window, "log": self.log}
         Path(path).write_text(json.dumps(payload, indent=2, sort_keys=True))
@@ -1325,7 +1347,10 @@ def main():
         if fallbacks:
             labels = ", ".join(str(entry.get("assertion", "unknown")) for entry in fallbacks)
             raise AssertionError(f"synthetic clicks were swallowed and required AXPress fallback: {labels}")
-        probe.write_summary(work / "ui-probe-summary.json", {**final, "compact": compact})
+        final_payload = {**final, "compact": compact, "deferredFailures": probe.deferred_failures}
+        probe.write_summary(work / "ui-probe-summary.json", final_payload)
+        if probe.deferred_failures:
+            raise AssertionError("deferred probe failures: " + " | ".join(probe.deferred_failures))
         print("native-ui-probe ok")
     except Exception as error:
         try:

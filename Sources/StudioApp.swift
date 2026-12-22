@@ -60,7 +60,10 @@ struct OpenStudioNativeApp: App {
                 Button("Zoom Timeline In") { state.adjustTimelineMagnification(multiplying: 1.35) }.keyboardShortcut("+", modifiers: [.command]).disabled(!state.canEdit)
                 Button("Zoom Timeline Out") { state.adjustTimelineMagnification(multiplying: 1 / 1.35) }.keyboardShortcut("-", modifiers: [.command]).disabled(!state.canEdit)
             }
-            CommandGroup(after: .sidebar) {
+            CommandGroup(before: .toolbar) {
+                // The toolbar placement anchors inside the system View menu even
+                // when this editor hides its toolbar; the sidebar placement only
+                // renders the item on macOS 15 without connecting its action.
                 // Keep the menu identity stable. A state-dependent title causes
                 // the command to be rebuilt after every toggle, while a Toggle
                 // command can match its key equivalent without performing its

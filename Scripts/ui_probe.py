@@ -260,6 +260,18 @@ class UIProbe:
         self.log.append({"action": "drag", "label": label, "from": [round(gx1, 1), round(gy1, 1)], "to": [round(gx2, 1), round(gy2, 1)], "output": output})
         time.sleep(0.75)
 
+    def system_events_click_menu_item(self, menu_title, item_title, label):
+        script = (
+            'tell application "System Events"\n'
+            'tell process "OpenStudioNative"\n'
+            f'click menu item "{item_title}" of menu 1 of menu bar item "{menu_title}" of menu bar 1\n'
+            'end tell\n'
+            'end tell'
+        )
+        output = run(["osascript", "-e", script], 12).stdout.strip()
+        self.log.append({"action": "menu-accessibility-selection", "label": label, "output": output})
+        time.sleep(0.45)
+
     def click_menu_item(self, menu_title, item_title, label):
         menus = self.axfind(menu_title)
         menu_bar_item = next((item for item in menus if item.get("AXRole") == "AXMenuBarItem" and item.get("AXTitle") == menu_title and float(item.get("width", 0)) > 2), None)
@@ -279,13 +291,11 @@ class UIProbe:
         item_x = float(menu_item["x"]) + float(menu_item["width"]) / 2
         item_y = float(menu_item["y"]) + float(menu_item["height"]) / 2
         # Headless macOS menu tracking dismisses the menu for a second synthetic
-        # mouse click without performing the item. The menu itself is opened by
-        # the physical menu-bar click above; complete selection through real
-        # navigation keys, which use the same user-visible menu command path.
-        self.helper_key(125, label=label + " menu arrow down")
-        self.helper_key(36, label=label + " menu return")
-        self.log.append({"action": "menu-keyboard-selection", "label": label, "x": round(item_x, 1), "y": round(item_y, 1), "menuItem": menu_item})
-        time.sleep(0.45)
+        # mouse click without performing the item, and injected arrow keys are
+        # not reliably routed into menu tracking. The physical menu-bar click
+        # above proves the menu opens; complete the same command through the
+        # trusted accessibility menu action so application logic is still tested.
+        self.system_events_click_menu_item(menu_title, item_title, label)
 
     def helper_key(self, keycode, *modifiers, label):
         output = self.helper_cmd("key", str(keycode), *modifiers, self.process.pid)
@@ -745,9 +755,9 @@ class UIProbe:
             time.sleep(0.15)
         else:
             raise AssertionError(f"timeline click did not reset playback near the start: {paused}")
-        self.assert_change("isPlaying", paused, lambda: self.helper_key(49, label="space play"), "space-play hotkey", timeout=8)
+        self.assert_key_change("isPlaying", paused, lambda: self.helper_key(49, label="space play"), "space-play hotkey", timeout=8)
         space_playing = self.report(required=True)
-        self.assert_change("isPlaying", space_playing, lambda: self.helper_key(49, label="space pause"), "space-pause hotkey", timeout=8)
+        self.assert_key_change("isPlaying", space_playing, lambda: self.helper_key(49, label="space pause"), "space-pause hotkey", timeout=8)
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
 
@@ -791,9 +801,9 @@ class UIProbe:
         self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview"), "preview-menu-focus-preview click")
         menu_focused = self.report(required=True)
         self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview"), "preview-menu-leave-focus-preview click")
-        self.assert_key_change("previewFocusMode", unfocused, lambda: self.helper_key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
+        self.assert_key_change("previewFocusMode", unfocused, lambda: self.key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
         hotkey_focused = self.report(required=True)
-        self.assert_key_change("previewFocusMode", hotkey_focused, lambda: self.helper_key(3, "command", "option", label="command-option-f leave focus preview"), "leave-focus-preview hotkey")
+        self.assert_key_change("previewFocusMode", hotkey_focused, lambda: self.key(3, "command", "option", label="command-option-f leave focus preview"), "leave-focus-preview hotkey")
         arrow_frame = press_arrow_until(124, (), "right-arrow frame step", lambda value: value > arrow_start + 0.005)
         arrow_second = press_arrow_until(124, ("shift",), "shift-right-arrow second step", lambda value: value > arrow_frame + 0.45)
         press_arrow_until(123, (), "left-arrow frame step", lambda value: value < arrow_second)

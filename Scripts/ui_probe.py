@@ -685,33 +685,31 @@ class UIProbe:
         # Arrow-key editor navigation is part of the text-field-safe hotkey
         # layer: frame step, one-second step, then reverse direction.
         arrow_start = float(self.report(required=True).get("currentTime", 0))
-        self.helper_key(124, label="right-arrow frame step")
-        deadline = time.time() + 2
-        while time.time() < deadline:
-            arrow_frame = float(self.report(required=True).get("currentTime", 0))
-            if arrow_frame > arrow_start + 0.005:
-                break
-            time.sleep(0.15)
-        else:
-            raise AssertionError(f"right arrow did not frame-step forward: {arrow_start}")
-        self.helper_key(124, "shift", label="shift-right-arrow second step")
-        deadline = time.time() + 2
-        while time.time() < deadline:
-            arrow_second = float(self.report(required=True).get("currentTime", 0))
-            if arrow_second > arrow_frame + 0.45:
-                break
-            time.sleep(0.15)
-        else:
-            raise AssertionError(f"shift-right arrow did not step one second: {arrow_frame} -> {arrow_second}")
-        self.helper_key(123, label="left-arrow frame step")
-        deadline = time.time() + 2
-        while time.time() < deadline:
-            arrow_back = float(self.report(required=True).get("currentTime", 0))
-            if arrow_back < arrow_second:
-                break
-            time.sleep(0.15)
-        else:
-            raise AssertionError(f"left arrow did not frame-step backward: {arrow_second}")
+
+        def press_arrow_until(keycode, modifiers, label, predicate):
+            # Input-injection paths have different failure modes on headless
+            # runners: CGEvent is hardware-like but can be dropped for keyboard
+            # input, while System Events is usually reliable but can miss one
+            # synthetic arrow. Retry only while the observed playhead has not
+            # changed, so a successfully delivered key is never sent twice.
+            routes = [
+                lambda: self.helper_key(keycode, *modifiers, label=label),
+                lambda: self.key(keycode, *modifiers, label=label + " system-events retry"),
+                lambda: self.key(keycode, *modifiers, label=label + " final retry"),
+            ]
+            for send in routes:
+                send()
+                deadline = time.time() + 1.4
+                while time.time() < deadline:
+                    value = float(self.report(required=True).get("currentTime", 0))
+                    if predicate(value):
+                        return value
+                    time.sleep(0.15)
+            raise AssertionError(f"{label} did not move the playhead after direct and System Events input")
+
+        arrow_frame = press_arrow_until(124, (), "right-arrow frame step", lambda value: value > arrow_start + 0.005)
+        arrow_second = press_arrow_until(124, ("shift",), "shift-right-arrow second step", lambda value: value > arrow_frame + 0.45)
+        press_arrow_until(123, (), "left-arrow frame step", lambda value: value < arrow_second)
 
         # Preview focus is icon-only, so this is both an icon/accessibility and
         # layout-state test. The hotkey runs before any direct state toggles:

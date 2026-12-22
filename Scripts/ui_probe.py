@@ -823,6 +823,8 @@ class UIProbe:
         self.assert_change("playbackToggleCount", playback_menu_closed, lambda: self.click_menu_item("Timeline", "Play/Pause", "timeline menu play pause"), "timeline-menu-play-pause click")
         playback_menu_toggled = self.report(required=True)
         self.assert_change("playbackToggleCount", playback_menu_toggled, lambda: self.click_menu_item("Timeline", "Play/Pause", "timeline menu play pause again"), "timeline-menu-play-pause second click")
+        magnification_menu_closed = self.report(required=True)
+        self.assert_change("timelineMagnification", magnification_menu_closed, lambda: self.click_menu_item("Timeline", "Zoom Timeline In", "timeline menu zoom in"), "timeline-menu-zoom-in click")
         menu_closed = self.report(required=True)
         self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview"), "preview-menu-focus-preview click")
         menu_focused = self.report(required=True)

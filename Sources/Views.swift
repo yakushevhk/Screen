@@ -857,11 +857,15 @@ struct ClipThumbnailStrip: View {
                 Color.clear
             }
         }
-        // Thumbnails describe the source media, not the transient trim gesture.
-        // Keying the task/cache by stable media revision prevents a decode storm
-        // while the user drag-trims or reorders clips.
+        // Thumbnails describe the clip's visible source range. The loader
+        // debounces/cancels stale requests, so including the rounded trim range
+        // keeps split and trimmed segments truthful without starting a decode
+        // for every intermediate pixel of a drag.
         .task(id: Self.cacheKey(for: clip)) {
-            images = await Self.load(clip: clip)
+            let loaded = await Self.load(clip: clip)
+            if !loaded.isEmpty {
+                images = loaded
+            }
         }
     }
 
@@ -869,7 +873,9 @@ struct ClipThumbnailStrip: View {
         let attributes = try? FileManager.default.attributesOfItem(atPath: clip.mediaPath)
         let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
-        return "\(clip.mediaPath)|\(modified)|\(size)"
+        let start = (clip.sourceStart * 10).rounded() / 10
+        let end = (clip.sourceEnd * 10).rounded() / 10
+        return "\(clip.mediaPath)|\(modified)|\(size)|\(start)-\(end)"
     }
 
     private nonisolated static func load(clip: TimelineClip) async -> [NSImage] {
@@ -879,8 +885,15 @@ struct ClipThumbnailStrip: View {
         if let cached = ThumbnailCache.shared.object(forKey: key) {
             return cached as? [NSImage] ?? []
         }
+        // Coalesce rapid trim revisions before touching AVFoundation. SwiftUI
+        // cancels this task as soon as the clip timing key changes again.
+        try? await Task.sleep(nanoseconds: 160_000_000)
+        if Task.isCancelled { return [] }
         let asset = AVURLAsset(url: URL(fileURLWithPath: clip.mediaPath))
         let duration = (try? await asset.load(.duration).seconds) ?? max(clip.sourceEnd, 0.1)
+        let sourceStart = max(0, min(duration, clip.sourceStart))
+        let sourceEnd = max(sourceStart + 0.05, min(duration, clip.sourceEnd))
+        let sourceDuration = max(0.05, sourceEnd - sourceStart)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 240, height: 120)
@@ -888,7 +901,7 @@ struct ClipThumbnailStrip: View {
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.08, preferredTimescale: 600)
         var output: [NSImage] = []
         for fraction in [0.08, 0.5, 0.92] {
-            let time = max(0, duration * fraction)
+            let time = sourceStart + sourceDuration * fraction
             if let cgImage = try? await generator.cgImage(at: CMTime(seconds: time, preferredTimescale: 600)) {
                 output.append(NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height)))
             }

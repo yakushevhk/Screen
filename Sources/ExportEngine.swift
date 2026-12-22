@@ -526,7 +526,6 @@ enum ExportEngine {
         guard format != .proRes else { return result }
 
         let rates = estimatedBitrates(settings: settings, outputSize: outputSize)
-        let quality = qualityValue(settings.exportQuality)
         var compression: [String: Any] = [
             AVVideoAverageBitRateKey: rates.video,
             AVVideoMaxKeyFrameIntervalKey: max(1, Int((fps * max(0.5, settings.exportKeyframeSeconds)).rounded())),

@@ -860,7 +860,7 @@ class UIProbe:
         # counter so failure of the experimental menu-input path cannot prevent
         # the remaining end-to-end surface from being exercised in one run.
         if self.report(required=True).get("previewFocusMode"):
-            self.click_target("preview.focus", self.width - 235, 61, "normalize focus mode after menu probe", ax_query="preview.focus")
+            self.click_target("preview.focus", self.width - 235, 61, "normalize focus mode after menu probe")
             deadline = time.time() + 3
             while time.time() < deadline and self.report(required=True).get("previewFocusMode"):
                 time.sleep(0.15)

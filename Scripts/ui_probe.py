@@ -275,10 +275,11 @@ class UIProbe:
         if not menu_item:
             self.key(53, label="escape dismiss unsuccessful menu")
             raise AssertionError(f"menu item {item_title} did not become clickable: {items}")
+        self.screenshot(f"probe-menu-{menu_title.lower()}-{item_title.lower().replace(' ', '-')}.png", full_screen=True)
         x = float(menu_item["x"]) + float(menu_item["width"]) / 2
         y = float(menu_item["y"]) + float(menu_item["height"]) / 2
         output = self.helper_cmd("click", x, y)
-        self.log.append({"action": "click", "label": label, "x": round(x, 1), "y": round(y, 1), "output": output})
+        self.log.append({"action": "click", "label": label, "x": round(x, 1), "y": round(y, 1), "menuItem": menu_item, "output": output})
         time.sleep(0.45)
 
     def helper_key(self, keycode, *modifiers, label):

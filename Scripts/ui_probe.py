@@ -275,7 +275,7 @@ class UIProbe:
             f'set targetProcess to first process whose unix id is {pid}\n'
             'set frontmost of targetProcess to true\n'
             'delay 0.45\n'
-            f'{key_expression(keycode)}{using}\n'
+            f'{key_expression(keycode, modifiers)}{using}\n'
             'delay 0.2\n'
             'return name of first process whose frontmost is true\n'
             'end tell'
@@ -540,9 +540,18 @@ class UIProbe:
         self.assert_change("isRecordingPaused", recording, lambda: self.click_target("top.recording-pause", self.width - 270, 61, "recording pause"), "recording-pause click", ax_query="top.recording-pause")
         paused = self.report(required=True)
         self.assert_change("isRecordingPaused", paused, lambda: self.click_target("top.recording-pause", self.width - 270, 61, "recording resume"), "recording-resume click", ax_query="top.recording-pause")
+        resumed = self.report(required=True)
+        self.assert_change("isRecordingPaused", resumed, lambda: self.key(49, "option", label="option-space recording pause"), "recording-pause hotkey")
+        hotkey_paused = self.report(required=True)
+        self.assert_change("isRecordingPaused", hotkey_paused, lambda: self.key(49, "option", label="option-space recording resume"), "recording-resume hotkey")
+        # Live recorder events are private until capture finalization, so the
+        # click and hotkey are both injected now and the final imported count
+        # below proves that each path contributed one marker.
         self.click_target("top.recording-marker", self.width - 205, 61, "recording marker")
-        time.sleep(0.5)
-        self.click_target("top.record", self.width - 130, 61, "toolbar stop recording")
+        time.sleep(0.25)
+        self.key(46, "command", "shift", label="command-shift-m recording marker")
+        time.sleep(0.25)
+        self.key(47, "command", "shift", label="command-shift-period stop recording")
         deadline = time.time() + 35
         while time.time() < deadline:
             current = self.report(required=True)
@@ -553,8 +562,8 @@ class UIProbe:
             time.sleep(0.4)
         else:
             raise AssertionError(f"recorded media did not open in the editor: {current}")
-        if int(current.get("recordingMarkerCount", 0)) < 1:
-            raise AssertionError(f"recording marker was not captured into interaction events: {current}")
+        if int(current.get("recordingMarkerCount", 0)) < 2:
+            raise AssertionError(f"recording marker click/hotkey were not both captured into interaction events: {current}")
         self.screenshot("probe-recording-roundtrip.png")
 
     def probe_editor(self):
@@ -603,6 +612,37 @@ class UIProbe:
         self.assert_change("isPlaying", space_playing, lambda: self.key(49, label="space pause"), "space-pause hotkey", timeout=3)
         if self.report(required=True).get("currentTime", 0) <= 0.01:
             raise AssertionError("playback time did not advance after play click")
+
+        # Arrow-key editor navigation is part of the text-field-safe hotkey
+        # layer: frame step, one-second step, then reverse direction.
+        arrow_start = float(self.report(required=True).get("currentTime", 0))
+        self.key(124, label="right-arrow frame step")
+        deadline = time.time() + 2
+        while time.time() < deadline:
+            arrow_frame = float(self.report(required=True).get("currentTime", 0))
+            if arrow_frame > arrow_start + 0.005:
+                break
+            time.sleep(0.15)
+        else:
+            raise AssertionError(f"right arrow did not frame-step forward: {arrow_start}")
+        self.key(124, "shift", label="shift-right-arrow second step")
+        deadline = time.time() + 2
+        while time.time() < deadline:
+            arrow_second = float(self.report(required=True).get("currentTime", 0))
+            if arrow_second > arrow_frame + 0.45:
+                break
+            time.sleep(0.15)
+        else:
+            raise AssertionError(f"shift-right arrow did not step one second: {arrow_frame} -> {arrow_second}")
+        self.key(123, label="left-arrow frame step")
+        deadline = time.time() + 2
+        while time.time() < deadline:
+            arrow_back = float(self.report(required=True).get("currentTime", 0))
+            if arrow_back < arrow_second:
+                break
+            time.sleep(0.15)
+        else:
+            raise AssertionError(f"left arrow did not frame-step backward: {arrow_second}")
 
         # Preview focus is icon-only, so this is both an icon/accessibility and
         # layout-state test.
@@ -664,12 +704,30 @@ class UIProbe:
         windows_with_menu = self.raw_window_count()
         menu_items = self.axfind("Duplicate Clip")
         self.screenshot("probe-timeline-context-menu.png", full_screen=True)
-        self.key(53, label="escape dismiss context menu")
-        # Menu windows are sometimes owned/reported differently by WindowServer
-        # on CI, so the accessibility menu item is the semantic signal and the
-        # raw window count remains supporting evidence rather than the only test.
-        if not menu_items and windows_before_menu >= 0 and windows_with_menu <= windows_before_menu:
-            raise AssertionError(f"clip context menu did not appear: windows {windows_before_menu} -> {windows_with_menu}")
+        menu_target = next((item for item in menu_items if item.get("enabled", True) and float(item.get("width", 0)) > 4 and float(item.get("height", 0)) > 4), None)
+        if not menu_target:
+            self.key(53, label="escape dismiss context menu")
+            raise AssertionError(f"clip context menu did not expose a clickable Duplicate Clip item: windows {windows_before_menu} -> {windows_with_menu}, items={menu_items}")
+        menu_count_before = int(self.report(required=True).get("clipCount", 0))
+        menu_x = float(menu_target["x"]) + float(menu_target["width"]) / 2
+        menu_y = float(menu_target["y"]) + float(menu_target["height"]) / 2
+        output = self.helper_cmd("click", menu_x, menu_y)
+        self.log.append({"action": "click", "label": "context menu duplicate clip", "x": round(menu_x, 1), "y": round(menu_y, 1), "output": output})
+        deadline = time.time() + 4
+        while time.time() < deadline:
+            if int(self.report(required=True).get("clipCount", 0)) == menu_count_before + 1:
+                break
+            time.sleep(0.2)
+        else:
+            raise AssertionError(f"context menu Duplicate Clip did not duplicate: {menu_count_before} -> {self.report(required=True).get('clipCount')}")
+        self.key(51, label="delete context-menu duplicate")
+        deadline = time.time() + 4
+        while time.time() < deadline:
+            if int(self.report(required=True).get("clipCount", 0)) == menu_count_before:
+                break
+            time.sleep(0.2)
+        else:
+            raise AssertionError("delete did not remove the context-menu duplicate")
 
         left_edge_x = self.timeline_x(0)
         before_duration = float(self.report(required=True).get("duration", 0))
@@ -861,6 +919,10 @@ class UIProbe:
             raise AssertionError("timeline zoom-in did not increase magnification")
         self.screenshot("probe-timeline-magnification.png")
         self.assert_change("timelineMagnification", enlarged, lambda: self.click_target("timeline.zoom-out", zoom_out_x, self.height - 166, "timeline zoom out"), "timeline-zoom-out click", ax_query="timeline.zoom-out")
+        magnification_before_hotkey = self.report(required=True)
+        self.assert_change("timelineMagnification", magnification_before_hotkey, lambda: self.key(24, "command", "shift", label="command-shift-equals timeline zoom in"), "command-plus timeline magnification")
+        magnification_enlarged_hotkey = self.report(required=True)
+        self.assert_change("timelineMagnification", magnification_enlarged_hotkey, lambda: self.key(27, "command", label="command-minus timeline zoom out"), "command-minus timeline magnification")
 
         # Keyboard coverage: split uses Cmd+B and undo/redo use the native menu
         # equivalents, while remaining safe outside text fields.
@@ -987,12 +1049,15 @@ class UIProbe:
         Path(path).write_text(json.dumps(payload, indent=2, sort_keys=True))
 
 
-def key_expression(keycode):
+def key_expression(keycode, modifiers=()):
     if int(keycode) == 49:
         return "keystroke space"
     letters = {1: "s", 2: "d", 3: "f", 6: "z", 11: "b", 35: "p"}
     if int(keycode) in letters:
-        return f'keystroke "{letters[int(keycode)]}"'
+        letter = letters[int(keycode)]
+        if "shift" in modifiers:
+            letter = letter.upper()
+        return f'keystroke "{letter}"'
     return f"key code {int(keycode)}"
 
 

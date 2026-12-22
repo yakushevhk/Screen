@@ -983,7 +983,9 @@ class UIProbe:
 
 
 def key_expression(keycode):
-    letters = {1: "s", 2: "d", 6: "z", 11: "b", 35: "p", 49: "space"}
+    if int(keycode) == 49:
+        return "keystroke space"
+    letters = {1: "s", 2: "d", 6: "z", 11: "b", 35: "p"}
     if int(keycode) in letters:
         return f'keystroke "{letters[int(keycode)]}"'
     return f"key code {int(keycode)}"

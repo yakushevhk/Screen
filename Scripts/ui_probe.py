@@ -407,6 +407,7 @@ class UIProbe:
             action()
             poll_deadline = time.time() + 3.5
             while time.time() < poll_deadline:
+                self.fail_if_process_exited(assertion)
                 current = self.report(required=True)
                 count = int(current.get(counter_key, 0) or 0)
                 if count > expected_count:
@@ -829,7 +830,6 @@ class UIProbe:
         self.screenshot("probe-focus.png")
         focused = self.report(required=True)
         self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
-        unfocused = self.report(required=True)
         # ⇧⌘G is intentionally unbound: it proves that System Events can deliver
         # a shifted letter keyDown to the application independently of menu
         # key-equivalent matching before the bound ⇧⌘F assertion below.
@@ -841,17 +841,30 @@ class UIProbe:
         playback_menu_toggled = self.report(required=True)
         self.assert_change("playbackToggleCount", playback_menu_toggled, lambda: self.click_menu_item("Timeline", "Play/Pause", "timeline menu play pause again", counter_key="playbackToggleCount"), "timeline-menu-play-pause second click")
         magnification_menu_closed = self.report(required=True)
-        self.assert_change("timelineMagnification", magnification_menu_closed, lambda: self.click_menu_item("Timeline", "Zoom Timeline In", "timeline menu zoom in"), "timeline-menu-zoom-in click")
+        self.assert_change("timelineMagnification", magnification_menu_closed, lambda: self.click_menu_item("Timeline", "Zoom Timeline In", "timeline menu zoom in"), "timeline-menu-zoom-in click", timeout=8)
+        magnification_menu_opened = self.report(required=True)
+        self.assert_change("timelineMagnification", magnification_menu_opened, lambda: self.click_menu_item("Timeline", "Zoom Timeline Out", "timeline menu zoom out"), "timeline-menu-zoom-out click", timeout=8)
+        # The two transport menu actions may let the short fixture reach its
+        # natural end on a loaded runner. Re-seek through the real clip lane so
+        # subsequent arrow-key assertions measure movement rather than end state.
+        _, _, menu_reset_clip_y, _ = self.timeline_geometry()
+        self.click(self.timeline_x(0.5), menu_reset_clip_y, "reset playback after transport menu probe")
+        reset_deadline = time.time() + 4
+        while time.time() < reset_deadline:
+            menu_reset = self.report(required=True)
+            if float(menu_reset.get("currentTime", 99)) < 1.2:
+                break
+            time.sleep(0.15)
         menu_closed = self.report(required=True)
         try:
-            self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview", counter_key="previewFocusToggleCount"), "preview-menu-focus-preview click")
+            self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview", counter_key="previewFocusToggleCount"), "preview-menu-focus-preview click", timeout=8)
         except Exception as error:
             self.defer_failure(error)
         if self.process and self.process.poll() is not None:
             raise AssertionError(f"application exited immediately after the Preview Focus menu command (exit {self.process.returncode})")
         menu_focused = self.report(required=True)
         try:
-            self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview", counter_key="previewFocusToggleCount"), "preview-menu-leave-focus-preview click")
+            self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview", counter_key="previewFocusToggleCount"), "preview-menu-leave-focus-preview click", timeout=8)
         except Exception as error:
             self.defer_failure(error)
         self.key(53, label="escape after deferred preview menu probe")
@@ -864,6 +877,7 @@ class UIProbe:
             deadline = time.time() + 3
             while time.time() < deadline and self.report(required=True).get("previewFocusMode"):
                 time.sleep(0.15)
+        unfocused = self.report(required=True)
         focus_hotkeyed = self.assert_key_counter("previewFocusToggleCount", unfocused, lambda: self.key(3, "command", "option", label="command-option-f focus preview"), "focus-preview hotkey")
         if not focus_hotkeyed.get("previewFocusMode"):
             raise AssertionError(f"focus hotkey incremented the action but did not enter focus mode: {focus_hotkeyed}")

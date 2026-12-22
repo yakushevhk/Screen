@@ -693,8 +693,8 @@ class UIProbe:
             # synthetic arrow. Retry only while the observed playhead has not
             # changed, so a successfully delivered key is never sent twice.
             routes = [
-                lambda: self.helper_key(keycode, *modifiers, label=label),
-                lambda: self.key(keycode, *modifiers, label=label + " system-events retry"),
+                lambda: self.key(keycode, *modifiers, label=label),
+                lambda: self.helper_key(keycode, *modifiers, label=label + " targeted retry"),
                 lambda: self.key(keycode, *modifiers, label=label + " final retry"),
             ]
             for send in routes:
@@ -1131,10 +1131,13 @@ class UIProbe:
 
 
 def key_expression(keycode, modifiers=()):
-    # System Events key codes produce hardware-like keyDown events while still
-    # letting the current keyboard layout derive characters for menu matching.
-    # They are measurably more reliable than Unicode keystroke injection for
-    # both plain keys (Space/arrows) and command-letter shortcuts.
+    # AppleScript's raw key-code form can drop unmodified arrow keys inside
+    # headless runner sessions. The historical ASCII control-character form
+    # takes System Events' normal keyboard-input path and is the primary route;
+    # key codes remain correct for ordinary keys and command-letter shortcuts.
+    arrows = {123: 28, 124: 29, 125: 31, 126: 30}
+    if int(keycode) in arrows:
+        return f"keystroke (ASCII character {arrows[int(keycode)]})"
     return f"key code {int(keycode)}"
 
 

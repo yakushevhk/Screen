@@ -189,6 +189,7 @@ final class StudioState: ObservableObject {
     private var previewFocusMenuTarget: StudioMenuActionTarget?
 
     init() {
+        OpenStudioApplication.hotkeyState = self
         recentProjectPaths = UserDefaults.standard.stringArray(forKey: "recentProjectPaths") ?? []
         customPresetNames = ((try? PresetStore.load()) ?? [:]).keys.sorted()
         refreshShareDestinations()
@@ -456,6 +457,10 @@ final class StudioState: ObservableObject {
             return true
         }
         return false
+    }
+
+    func consumeApplicationKeyDown(_ event: NSEvent) -> Bool {
+        handleRecordingHotkey(event) || handleEditingHotkey(event)
     }
 
     private func handleRecordingHotkey(_ event: NSEvent) -> Bool {

@@ -1,6 +1,25 @@
 import SwiftUI
 import Darwin
 
+/// Principal application object used when a menu key equivalent must be
+/// intercepted before NSApplication performs menu matching. Only the specific
+/// Preview Focus key is consumed here; all other keys continue through super
+/// and therefore through normal menus, windows, and local monitors.
+@objc(OpenStudioApplication)
+final class OpenStudioApplication: NSApplication {
+    @MainActor static weak var hotkeyState: StudioState?
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 3 {
+            let handled = MainActor.assumeIsolated {
+                Self.hotkeyState?.consumeApplicationKeyDown(event) ?? false
+            }
+            if handled { return }
+        }
+        super.sendEvent(event)
+    }
+}
+
 @main
 struct OpenStudioNativeApp: App {
     @StateObject private var state = StudioState()

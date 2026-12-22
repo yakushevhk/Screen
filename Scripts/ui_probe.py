@@ -956,20 +956,20 @@ class UIProbe:
         # command already fired. Escape is what a user would press to dismiss a
         # stuck menu; it is harmless when the menu closed normally.
         self.key(53, label="escape after context menu duplicate")
-        body_recheck_before = self.report(required=True)
-        self.click(self.timeline_x(first_center), clip_y, "post-context clip body hit diagnostic")
-        body_recheck = self.report(required=True)
-        self.log.append({"action": "post-context-body-hit-diagnostic", "before": body_recheck_before.get("clipBodyDragCount"), "after": body_recheck.get("clipBodyDragCount")})
-
         left_edge_x = self.timeline_x(0)
         before_duration = float(self.report(required=True).get("duration", 0))
-        hit_probe = self.report(required=True)
         ax_left_trim = self.ax_center_local("timeline.clip.trim-left") or (left_edge_x + 12, clip_y)
-        self.click(ax_left_trim[0], ax_left_trim[1], "timeline left-edge hit diagnostic")
-        hit_after = self.report(required=True)
-        self.log.append({"action": "timeline-edge-hit-diagnostic", "target": [round(ax_left_trim[0], 1), round(ax_left_trim[1], 1)], "before": hit_probe.get("clipBodyDragCount"), "after": hit_after.get("clipBodyDragCount"), "trimBefore": hit_probe.get("clipTrimDragCount"), "trimAfter": hit_after.get("clipTrimDragCount")})
         self.drag(ax_left_trim[0], ax_left_trim[1], ax_left_trim[0] + 60, ax_left_trim[1], "timeline left-edge trim")
-        left_trimmed_duration = float(self.report(required=True).get("duration", 0))
+        # Synthetic HID delivery on the virtualized runner is asynchronous. As
+        # with toggle keys, one physical drag gets one long observation window;
+        # polling immediately can mistake a still-queued gesture for a failure.
+        left_trimmed_duration = before_duration
+        trim_deadline = time.time() + 5
+        while time.time() < trim_deadline:
+            left_trimmed_duration = float(self.report(required=True).get("duration", 0))
+            if left_trimmed_duration < before_duration - 0.25:
+                break
+            time.sleep(0.2)
         if left_trimmed_duration >= before_duration - 0.25:
             raise AssertionError(f"timeline left-edge drag did not trim duration: {before_duration} -> {left_trimmed_duration}")
         self.key(6, "command", label="command-z undo left trim")
@@ -978,7 +978,13 @@ class UIProbe:
         edge_x = self.timeline_x(first_end)
         before_duration = float(self.report(required=True).get("duration", 0))
         self.drag(edge_x - 12, clip_y, edge_x - 92, clip_y, "timeline right-edge trim")
-        trimmed_duration = float(self.report(required=True).get("duration", 0))
+        trimmed_duration = before_duration
+        trim_deadline = time.time() + 5
+        while time.time() < trim_deadline:
+            trimmed_duration = float(self.report(required=True).get("duration", 0))
+            if trimmed_duration < before_duration - 0.25:
+                break
+            time.sleep(0.2)
         if trimmed_duration >= before_duration - 0.25:
             raise AssertionError(f"timeline edge drag did not trim duration: {before_duration} -> {trimmed_duration}")
         self.key(6, "command", label="command-z undo trim")

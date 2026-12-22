@@ -824,12 +824,19 @@ struct TimelineTracks: View {
             .offset(x: xPosition(state.currentTime) - 1, y: 0)
     }
 
+    private var laneContentWidth: CGFloat {
+        // Clip and overlay lanes have six points of horizontal breathing room.
+        // Timing geometry must use the same inner width as that padding, or the
+        // final edges drift twelve points out of the visible/clickable lane.
+        max(1, width - 12)
+    }
+
     private func laneWidth(for duration: Double) -> CGFloat {
-        max(5, width * CGFloat(duration / max(state.duration, 0.01)))
+        max(5, laneContentWidth * CGFloat(duration / max(state.duration, 0.01)))
     }
 
     private func xPosition(_ time: Double) -> CGFloat {
-        width * CGFloat(max(0, min(1, time / max(state.duration, 0.01))))
+        laneContentWidth * CGFloat(max(0, min(1, time / max(state.duration, 0.01))))
     }
 }
 

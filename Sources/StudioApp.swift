@@ -58,7 +58,7 @@ struct OpenStudioNativeApp: App {
                 Button("Zoom Timeline In") { state.adjustTimelineMagnification(multiplying: 1.35) }.keyboardShortcut("+", modifiers: [.command]).disabled(!state.canEdit)
                 Button("Zoom Timeline Out") { state.adjustTimelineMagnification(multiplying: 1 / 1.35) }.keyboardShortcut("-", modifiers: [.command]).disabled(!state.canEdit)
             }
-            CommandMenu("View") {
+            CommandGroup(after: .sidebar) {
                 Button(state.previewFocusMode ? "Show Editing Panels" : "Focus Preview", action: state.togglePreviewFocusMode)
                     .keyboardShortcut("p", modifiers: [.command, .shift])
             }

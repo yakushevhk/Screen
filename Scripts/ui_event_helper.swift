@@ -112,6 +112,10 @@ func drag(x1: Double, y1: Double, x2: Double, y2: Double) {
         post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left))
         usleep(24_000)
     }
+    // Hold the final position briefly before release. macOS coalesces dragged
+    // events aggressively on virtualized GPUs; without this settling window the
+    // last—and therefore largest—translation can still be queued behind mouse-up.
+    usleep(180_000)
     if let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: CGPoint(x: x2, y: y2), mouseButton: .left) {
         up.setIntegerValueField(.mouseEventClickState, value: 1)
         post(up)

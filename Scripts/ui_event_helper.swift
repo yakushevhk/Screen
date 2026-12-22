@@ -134,12 +134,42 @@ func key(keyCode: UInt16, command: Bool, shift: Bool, option: Bool) {
     if command { flags.insert(.maskCommand) }
     if shift { flags.insert(.maskShift) }
     if option { flags.insert(.maskAlternate) }
-    // Menu/key-equivalent delivery follows the flags attached to the key event.
-    // Posting separate physical modifier key events makes the HID keyboard state
-    // inconsistent on CI and can prevent the letter key from reaching the app at all.
+
+    // AppKit key-equivalent matching consults the HID keyboard state as well as
+    // the flags field. Reproduce the physical modifier progression for modified
+    // shortcuts; a target-letter event with only synthetic flags is not reliably
+    // recognized as Command/Option combinations by macOS 15 menu dispatch.
+    var activeFlags = CGEventFlags()
+    var pressedModifiers: [(keyCode: UInt16, flag: CGEventFlags)] = []
+    if command {
+        activeFlags.insert(.maskCommand)
+        pressedModifiers.append((55, .maskCommand))
+        postKey(55, down: true, flags: activeFlags, source: source)
+        usleep(25_000)
+    }
+    if shift {
+        activeFlags.insert(.maskShift)
+        pressedModifiers.append((56, .maskShift))
+        postKey(56, down: true, flags: activeFlags, source: source)
+        usleep(25_000)
+    }
+    if option {
+        activeFlags.insert(.maskAlternate)
+        pressedModifiers.append((58, .maskAlternate))
+        postKey(58, down: true, flags: activeFlags, source: source)
+        usleep(25_000)
+    }
+
     postKey(keyCode, down: true, flags: flags, source: source)
     usleep(35_000)
     postKey(keyCode, down: false, flags: flags, source: source)
+    usleep(35_000)
+
+    for modifier in pressedModifiers.reversed() {
+        activeFlags.remove(modifier.flag)
+        postKey(modifier.keyCode, down: false, flags: activeFlags, source: source)
+        usleep(20_000)
+    }
     usleep(90_000)
     print("key \(keyCode)")
 }

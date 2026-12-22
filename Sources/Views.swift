@@ -505,6 +505,52 @@ struct EmptyPreview: View {
     }
 }
 
+struct NativeTransportButton: NSViewRepresentable {
+    let isPlaying: Bool
+    let action: () -> Void
+
+    final class Coordinator: NSObject {
+        var action: () -> Void
+        init(action: @escaping () -> Void) { self.action = action }
+        @objc func performAction() { action() }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(action: action)
+    }
+
+    private func symbol(for playing: Bool) -> NSImage? {
+        NSImage(systemSymbolName: playing ? "pause.fill" : "play.fill", accessibilityDescription: nil)
+    }
+
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton()
+        button.isBordered = false
+        button.setButtonType(.momentaryChange)
+        button.imagePosition = .imageOnly
+        button.imageScaling = .scaleProportionallyDown
+        button.image = symbol(for: isPlaying)
+        button.contentTintColor = .black
+        button.wantsLayer = true
+        button.layer?.backgroundColor = NSColor.white.cgColor
+        button.layer?.cornerRadius = 17
+        button.layer?.masksToBounds = true
+        button.focusRingType = .none
+        button.refusesFirstResponder = true
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.performAction)
+        button.setAccessibilityLabel(isPlaying ? "Pause playback" : "Play")
+        button.setAccessibilityIdentifier("playback.toggle")
+        return button
+    }
+
+    func updateNSView(_ nsView: NSButton, context: Context) {
+        context.coordinator.action = action
+        nsView.image = symbol(for: isPlaying)
+        nsView.setAccessibilityLabel(isPlaying ? "Pause playback" : "Play")
+    }
+}
+
 struct TransportButton: View, Equatable {
     let isPlaying: Bool
     let action: () -> Void
@@ -514,20 +560,13 @@ struct TransportButton: View, Equatable {
     }
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: 14, weight: .bold))
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(accent))
-                .foregroundStyle(.black)
-        }
-        .buttonStyle(.plain)
-        // Plain image buttons otherwise rely on SwiftUI's visual hit-shape
-        // inference over a layered NSViewRepresentable. Make the circular
-        // transport target explicit so the whole white button is clickable.
-        .contentShape(Circle())
-        .accessibilityLabel(Text(isPlaying ? "Pause playback" : "Play"))
-        .accessibilityIdentifier("playback.toggle")
+        // A real AppKit button keeps native mouse tracking independent of the
+        // 10 Hz playback-time redraws around it; SwiftUI image buttons could
+        // occasionally lose the mouse-up on slower Macs even with stable layout.
+        NativeTransportButton(isPlaying: isPlaying, action: action)
+            .frame(width: 34, height: 34)
+            .accessibilityLabel(Text(isPlaying ? "Pause playback" : "Play"))
+            .accessibilityIdentifier("playback.toggle")
     }
 }
 

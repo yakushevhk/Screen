@@ -860,7 +860,7 @@ struct ClipThumbnailStrip: View {
         // for every intermediate pixel of a drag.
         .task(id: Self.cacheKey(for: clip)) {
             let loaded = await Self.load(clip: clip)
-            let unchanged = loaded.count == images.count && zip(loaded, images).allSatisfy { $0 === $1 }
+            let unchanged = loaded.count == images.count && zip(loaded, images).allSatisfy { pair in pair.0 === pair.1 }
             if !loaded.isEmpty && !unchanged {
                 images = loaded
             }

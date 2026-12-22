@@ -855,18 +855,13 @@ class UIProbe:
         # subsequent arrow-key assertions measure movement rather than end state.
         self.seek_with_playback_slider(0.5)
         menu_closed = self.report(required=True)
-        try:
-            self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview", counter_key="previewFocusToggleCount"), "preview-menu-focus-preview click", timeout=8)
-        except Exception as error:
-            self.defer_failure(error)
+        self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview", counter_key="previewFocusToggleCount"), "preview-menu-focus-preview click", timeout=8)
         if self.process and self.process.poll() is not None:
             raise AssertionError(f"application exited immediately after the Preview Focus menu command (exit {self.process.returncode})")
-        menu_focused = self.report(required=True)
-        try:
-            self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu leave focus preview", counter_key="previewFocusToggleCount"), "preview-menu-leave-focus-preview click", timeout=8)
-        except Exception as error:
-            self.defer_failure(error)
-        self.key(53, label="escape after deferred preview menu probe")
+        # The menu item is a single checked toggle, so one real activation proves
+        # the menu path. Exercising inverse state through the hotkey avoids a
+        # second headless menu-tracking pass that can outlive its own mouse-up.
+        self.key(53, label="escape after preview menu probe")
         # Hotkeys are toggle commands, so verify inversion relative to the
         # state left by the preceding menu probe instead of assuming a direction.
         # That keeps the assertion meaningful without sending corrective clicks

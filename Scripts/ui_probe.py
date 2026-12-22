@@ -800,7 +800,7 @@ class UIProbe:
         # window/area/display modes and require the model value to follow each
         # click. Window mode remains safe because no recording starts.
         inspector_left = self.width - (304 if self.width >= 1240 else 264)
-        mode_y = 183
+        mode_y = 163
         self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.window", inspector_left + 158, mode_y, "inspector window mode"), "inspector-window-mode click", ax_query="recording.mode.window")
         self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.area", inspector_left + 229, mode_y, "inspector area mode"), "inspector-area-mode click", ax_query="recording.mode.area")
         self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.display", inspector_left + 74, mode_y, "inspector display mode"), "inspector-display-mode click", ax_query="recording.mode.display")
@@ -808,9 +808,9 @@ class UIProbe:
         # Native checkbox chrome is replaced by the monochrome Amulet control;
         # toggle it in both directions so custom drawing is also proven clickable.
         notes_checkbox = self.report(required=True)
-        self.assert_change("speakerNotesShown", notes_checkbox, lambda: self.click_target("Speaker notes visible", inspector_left + 78, 660, "speaker-notes visibility checkbox"), "speaker-notes-checkbox off", ax_query="Speaker notes visible")
+        self.assert_change("speakerNotesShown", notes_checkbox, lambda: self.click_target("Speaker notes visible", inspector_left + 34, 617, "speaker-notes visibility checkbox"), "speaker-notes-checkbox off", ax_query="Speaker notes visible")
         notes_checkbox_off = self.report(required=True)
-        self.assert_change("speakerNotesShown", notes_checkbox_off, lambda: self.click_target("Speaker notes visible", inspector_left + 78, 660, "speaker-notes visibility checkbox on"), "speaker-notes-checkbox on", ax_query="Speaker notes visible")
+        self.assert_change("speakerNotesShown", notes_checkbox_off, lambda: self.click_target("Speaker notes visible", inspector_left + 34, 617, "speaker-notes visibility checkbox on"), "speaker-notes-checkbox on", ax_query="Speaker notes visible")
 
         # Editable inspector text must receive real key input. Besides proving
         # the control itself, the trailing space verifies that editor-wide

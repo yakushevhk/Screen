@@ -590,11 +590,11 @@ struct RecordingControlView: View {
                         .lineLimit(2)
                         .frame(maxWidth: 320, alignment: .leading)
                 }
-                .transition(.opacity)
+                // Recording HUD content appears instantly: transition rendering
+                // can hit Metal loader failures on virtualized/older GPUs.
             }
             if !notes.isEmpty {
                 TeleprompterText(text: notes, startedAt: state.recordingStartedAt)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .padding(.horizontal, 13)

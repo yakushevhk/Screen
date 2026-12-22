@@ -973,7 +973,14 @@ class UIProbe:
         if left_trimmed_duration >= before_duration - 0.25:
             raise AssertionError(f"timeline left-edge drag did not trim duration: {before_duration} -> {left_trimmed_duration}")
         self.key(6, "command", label="command-z undo left trim")
-        time.sleep(0.7)
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            restored_left = float(self.report(required=True).get("duration", 0))
+            if abs(restored_left - before_duration) < 0.08:
+                break
+            time.sleep(0.2)
+        else:
+            raise AssertionError(f"undo did not restore left trim before the right-edge probe: {before_duration} -> {restored_left}")
 
         edge_x = self.timeline_x(first_end)
         before_duration = float(self.report(required=True).get("duration", 0))
@@ -1013,7 +1020,14 @@ class UIProbe:
                 raise AssertionError(f"zoom lane body drag did not move timing: {zoom_start} -> {moved_start}")
             self.screenshot("probe-timeline-overlay-drag.png")
             self.key(6, "command", label="command-z undo zoom lane drag")
-            time.sleep(0.7)
+            deadline = time.time() + 4
+            while time.time() < deadline:
+                restored_zoom = self.report(required=True)
+                if abs(float(restored_zoom.get("firstZoomStart", -1)) - zoom_start) < 0.08 and abs(float(restored_zoom.get("firstZoomEnd", -1)) - zoom_end) < 0.08:
+                    break
+                time.sleep(0.2)
+            else:
+                raise AssertionError(f"undo did not restore zoom lane timing before edge resize: {restored_zoom}")
 
             zoom_right_edge = self.timeline_x(zoom_end)
             self.drag(zoom_right_edge - 7, zoom_y, zoom_right_edge + 43, zoom_y, "timeline zoom edge resize")

@@ -34,11 +34,18 @@ struct StudioRootView: View {
                         VStack(spacing: 0) {
                             ZStack(alignment: .bottom) {
                                 PreviewCanvas()
-                                if state.canEdit {
-                                    PlaybackControls()
-                                        .padding(.horizontal, 30)
-                                        .padding(.bottom, 16)
-                                }
+                                PlaybackControls()
+                                    .padding(.horizontal, 30)
+                                    .padding(.bottom, 16)
+                                    // Keep the control tree present from launch. Inserting a
+                                    // native/playback overlay only after media loads can leave
+                                    // SwiftUI's mouse hit registration stale until an unrelated
+                                    // state change; hidden-and-disabled preserves the empty UI
+                                    // while giving the control a stable identity.
+                                    .opacity(state.canEdit ? 1 : 0)
+                                    .disabled(!state.canEdit)
+                                    .allowsHitTesting(state.canEdit)
+                                    .accessibilityHidden(!state.canEdit)
                             }
                             TimelineView()
                         }

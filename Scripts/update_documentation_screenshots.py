@@ -9,9 +9,25 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def crop_window(path):
     image = Image.open(path).convert("RGB")
+    scan = image
+    # Context-menu evidence is intentionally a full-screen capture because the
+    # menu is a separate AppKit window. Blank the macOS menu bar and Dock before
+    # thresholding; otherwise their bright pixels expand the crop beyond the
+    # black desktop surrounding the application. The context menu itself can
+    # legitimately extend below the editor window, so only the actual bar/Dock
+    # bands are removed.
+    if image.width >= 1800 and image.height >= 1000:
+        scan = image.copy()
+        pixels = scan.load()
+        for y in range(0, 30):
+            for x in range(image.width):
+                pixels[x, y] = (0, 0, 0)
+        for y in range(max(0, image.height - 95), image.height):
+            for x in range(image.width):
+                pixels[x, y] = (0, 0, 0)
     # Pillow runs the threshold/bounding-box scan in C. A per-pixel Python scan
     # is needlessly slow for the several full-screen captures promoted here.
-    mask = image.convert("L").point(lambda value: 255 if value > 10 else 0)
+    mask = scan.convert("L").point(lambda value: 255 if value > 10 else 0)
     bbox = mask.getbbox()
     if not bbox:
         raise ValueError(f"could not find application window in {path}")
@@ -33,7 +49,10 @@ def main():
         "probe-timeline-magnification-external.png": ["timeline-magnification.png"],
         "probe-save-overwrite-external.png": ["save-overwrite.png"],
         "probe-export-complete-external.png": ["release-export-complete.png"],
-        "probe-inspector-bottom-external.png": ["audio-mastering-controls.png", "export-share-controls.png", "export-webm-apng-controls.png"],
+        "probe-inspector-cursor-external.png": ["cursor-emphasis-controls.png", "click-effects-ui.png", "click-sound-controls.png"],
+        "probe-inspector-title-external.png": ["title-card-controls.png"],
+        "probe-inspector-audio-external.png": ["audio-mastering-controls.png"],
+        "probe-inspector-bottom-external.png": ["export-share-controls.png", "export-webm-apng-controls.png"],
     }
     written = []
     missing = []

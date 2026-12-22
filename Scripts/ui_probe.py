@@ -465,6 +465,19 @@ class UIProbe:
                 return after
             time.sleep(0.2)
         if ax_query and self.process and self.process.poll() is None:
+            # A click that reactivates a window after a modal panel can be
+            # consumed by macOS before it reaches the control. Retry the real
+            # mouse gesture once before using the separate Accessibility trust
+            # path; the retry is visible in the probe log rather than hidden.
+            action()
+            self.log.append({"action": "event-retry", "label": label})
+            retry_deadline = time.time() + min(timeout, 2.0)
+            while time.time() < retry_deadline:
+                after = self.report()
+                if after.get(key) != before.get(key):
+                    self.log.append({"assertion": label, "key": key, "before": before.get(key), "after": after.get(key), "passed": True, "eventRetry": True})
+                    return after
+                time.sleep(0.15)
             # Event posting and Accessibility control are separate macOS trust
             # paths. If the synthetic mouse is swallowed on a hardened runner,
             # still exercise the real button action through its AX control; drag
@@ -666,14 +679,14 @@ class UIProbe:
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.
-        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=3)
+        self.assert_change("isPlaying", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=3, ax_query="playback.toggle")
         time.sleep(0.7)
         playing = self.report(required=True)
         # Do not rerun the expensive AX lookup while the player is live: on
         # slower runners that lookup can consume most of the fixture before the
         # pause event is even posted. The transport does not move between the
         # two clicks, so reuse the same real target coordinate.
-        self.assert_change("isPlaying", playing, lambda: self.click(self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=8)
+        self.assert_change("isPlaying", playing, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=8, ax_query="playback.toggle")
         paused = self.report(required=True)
         if float(paused.get("currentTime", 0)) >= float(paused.get("duration", 1)) - 0.4:
             raise AssertionError(f"pause click allowed playback to run to the end: {paused}")

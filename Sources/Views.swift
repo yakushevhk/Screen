@@ -53,6 +53,7 @@ struct StudioRootView: View {
             .animation(.easeInOut(duration: 0.22), value: state.previewFocusMode)
             .tint(accent)
             .onAppear {
+                state.installPreviewFocusMenuCommand()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     // Do not launch with inspector text focus: a first-responder
                     // text field silently disables editor hotkeys until the user

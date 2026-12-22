@@ -60,19 +60,6 @@ struct OpenStudioNativeApp: App {
                 Button("Zoom Timeline In") { state.adjustTimelineMagnification(multiplying: 1.35) }.keyboardShortcut("+", modifiers: [.command]).disabled(!state.canEdit)
                 Button("Zoom Timeline Out") { state.adjustTimelineMagnification(multiplying: 1 / 1.35) }.keyboardShortcut("-", modifiers: [.command]).disabled(!state.canEdit)
             }
-            CommandGroup(before: .toolbar) {
-                // The toolbar placement anchors inside the system View menu even
-                // when this editor hides its toolbar; the sidebar placement only
-                // renders the item on macOS 15 without connecting its action.
-                // Keep the menu identity stable. A state-dependent title causes
-                // the command to be rebuilt after every toggle, while a Toggle
-                // command can match its key equivalent without performing its
-                // action through SwiftUI's menu-command bridge on macOS. A
-                // stable explicit Button is the reliable menu representation;
-                // the toolbar eye icon already communicates the current state.
-                Button("Preview Focus", action: state.togglePreviewFocusMode)
-                    .keyboardShortcut("F", modifiers: [.command, .shift])
-            }
         }
     }
 }

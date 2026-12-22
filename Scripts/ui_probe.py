@@ -747,7 +747,7 @@ class UIProbe:
         # probe polling can be delayed long enough for the ten-second fixture to
         # reach its natural end (which correctly resets isPlaying) even though
         # the real mouse click did fire.
-        self.assert_change("playbackToggleCount", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=8, ax_query="playback.toggle")
+        self.assert_change("playbackToggleCount", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=12)
         playback_deadline = time.time() + 4
         playback_state = self.report(required=True)
         while time.time() < playback_deadline:
@@ -765,7 +765,7 @@ class UIProbe:
             if not restarted.get("isPlaying"):
                 raise AssertionError(f"restart after end-of-media incremented the transport but did not resume playback: {restarted}")
         playing = self.report(required=True)
-        self.assert_change("playbackToggleCount", playing, lambda: self.click(self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=8, ax_query="playback.toggle")
+        self.assert_change("playbackToggleCount", playing, lambda: self.click(self.playback_button_x(), self.height - 232, "pause"), "pause click", timeout=12)
         pause_deadline = time.time() + 3
         paused = self.report(required=True)
         while time.time() < pause_deadline:

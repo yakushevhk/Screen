@@ -942,6 +942,14 @@ class UIProbe:
             time.sleep(0.2)
         else:
             raise AssertionError("delete did not remove the context-menu duplicate")
+        # Headless menu tracking can leave an invisible mouse shield after the
+        # command already fired. Escape is what a user would press to dismiss a
+        # stuck menu; it is harmless when the menu closed normally.
+        self.key(53, label="escape after context menu duplicate")
+        body_recheck_before = self.report(required=True)
+        self.click(self.timeline_x(first_center), clip_y, "post-context clip body hit diagnostic")
+        body_recheck = self.report(required=True)
+        self.log.append({"action": "post-context-body-hit-diagnostic", "before": body_recheck_before.get("clipBodyDragCount"), "after": body_recheck.get("clipBodyDragCount")})
 
         left_edge_x = self.timeline_x(0)
         before_duration = float(self.report(required=True).get("duration", 0))

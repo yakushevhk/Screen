@@ -774,19 +774,10 @@ class UIProbe:
         if paused.get("isPlaying"):
             raise AssertionError(f"pause click incremented the transport without pausing playback: {paused}")
         # Delayed synthetic input can let the first transport click carry the
-        # ten-second fixture close to its end. Return near the beginning through
-        # a real timeline click so the Space assertions measure keyboard control
-        # rather than natural end-of-media reset timing.
-        _, _, reset_clip_y, _ = self.timeline_geometry()
-        self.click(self.timeline_x(0.5), reset_clip_y, "reset playback near start")
-        reset_deadline = time.time() + 4
-        while time.time() < reset_deadline:
-            paused = self.report(required=True)
-            if float(paused.get("currentTime", 99)) < 1.2:
-                break
-            time.sleep(0.15)
-        else:
-            raise AssertionError(f"timeline click did not reset playback near the start: {paused}")
+        # ten-second fixture close to its end. Reset through the transport slider;
+        # the clip-body gesture itself is asserted later in timeline manipulation.
+        self.seek_with_playback_slider(0.5)
+        paused = self.report(required=True)
         space_playing = self.assert_key_counter("playbackToggleCount", paused, lambda: self.key(49, label="space play"), "space-play hotkey", timeout=10)
         if space_playing.get("isPlaying") == paused.get("isPlaying"):
             raise AssertionError(f"space play incremented the transport action but did not invert playback: {paused.get('isPlaying')} -> {space_playing}")
@@ -842,16 +833,9 @@ class UIProbe:
         magnification_menu_opened = self.report(required=True)
         self.assert_change("timelineMagnification", magnification_menu_opened, lambda: self.click_menu_item("Timeline", "Zoom Timeline Out", "timeline menu zoom out"), "timeline-menu-zoom-out click", timeout=8)
         # The two transport menu actions may let the short fixture reach its
-        # natural end on a loaded runner. Re-seek through the real clip lane so
+        # natural end on a loaded runner. Re-seek through the transport slider so
         # subsequent arrow-key assertions measure movement rather than end state.
-        _, _, menu_reset_clip_y, _ = self.timeline_geometry()
-        self.click(self.timeline_x(0.5), menu_reset_clip_y, "reset playback after transport menu probe")
-        reset_deadline = time.time() + 4
-        while time.time() < reset_deadline:
-            menu_reset = self.report(required=True)
-            if float(menu_reset.get("currentTime", 99)) < 1.2:
-                break
-            time.sleep(0.15)
+        self.seek_with_playback_slider(0.5)
         menu_closed = self.report(required=True)
         try:
             self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("Preview", "Preview Focus", "preview menu focus preview", counter_key="previewFocusToggleCount"), "preview-menu-focus-preview click", timeout=8)

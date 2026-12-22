@@ -386,6 +386,7 @@ class UIProbe:
             action()
             poll_deadline = time.time() + 1.5
             while time.time() < poll_deadline:
+                self.fail_if_process_exited(assertion)
                 current = self.report(required=True)
                 if current.get(key) != expected:
                     self.log.append({"assertion": assertion, "key": key, "before": expected, "after": current.get(key), "passed": True, "windowKey": current.get("windowKey"), "firstResponderType": current.get("firstResponderType")})
@@ -394,6 +395,10 @@ class UIProbe:
         current = self.report(required=True)
         self.log.append({"assertion": assertion, "key": key, "before": expected, "after": current.get(key), "passed": False})
         raise AssertionError(f"{assertion}: {key} did not change ({expected!r} -> {current.get(key)!r})")
+
+    def fail_if_process_exited(self, context):
+        if self.process and self.process.poll() is not None:
+            raise AssertionError(f"application exited during {context} (exit {self.process.returncode})")
 
     def assert_key_counter(self, counter_key, before, action, assertion, timeout=5):
         expected_count = int(before.get(counter_key, 0) or 0)
@@ -512,6 +517,7 @@ class UIProbe:
         action()
         deadline = time.time() + timeout
         while time.time() < deadline:
+            self.fail_if_process_exited(label)
             after = self.report()
             if after.get(key) != before.get(key):
                 self.log.append({"assertion": label, "key": key, "before": before.get(key), "after": after.get(key), "passed": True, "windowKey": after.get("windowKey"), "firstResponderType": after.get("firstResponderType")})

@@ -623,20 +623,26 @@ struct TimelineView: View {
             GeometryReader { geometry in
                 let endPadding: CGFloat = state.timelineMagnification > 1.01 ? 32 : 0
                 let trackWidth = max(geometry.size.width, geometry.size.width * CGFloat(state.timelineMagnification))
-                ScrollView(.horizontal, showsIndicators: true) {
-                    TimelineTracks(width: trackWidth)
-                        .frame(width: trackWidth, height: timelineTrackHeight)
-                        // Reserve a small trailing runway while magnified so the
-                        // final clip edge and its invisible trim zone are never
-                        // flush with the clipped viewport edge.
-                        .padding(.trailing, endPadding)
+                Group {
+                    if state.timelineMagnification <= 1.01 {
+                        // At 1× the timeline exactly fits. Do not instantiate an
+                        // AppKit scroll view at all: even with scrolling disabled,
+                        // HostingScrollView/NSClipView can win edge mouse tracking
+                        // before SwiftUI's trim gestures on macOS.
+                        TimelineTracks(width: trackWidth)
+                            .frame(width: trackWidth, height: timelineTrackHeight)
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: true) {
+                            TimelineTracks(width: trackWidth)
+                                .frame(width: trackWidth, height: timelineTrackHeight)
+                                // Reserve a small trailing runway while magnified so the
+                                // final clip edge and its invisible trim zone are never
+                                // flush with the clipped viewport edge.
+                                .padding(.trailing, endPadding)
+                        }
+                    }
                 }
                 .frame(width: geometry.size.width, height: timelineTrackHeight)
-                // At 1× the content exactly fits the viewport. Leaving scroll
-                // tracking enabled there gives the rubber-band/scroll recognizer
-                // a chance to steal horizontal trim and reorder drags even though
-                // there is nowhere meaningful to scroll.
-                .scrollDisabled(state.timelineMagnification <= 1.01)
                 // Clip the horizontally scrolling track to the viewport. Without
                 // this, magnified lane content can paint outside the timeline
                 // container when SwiftUI re-layouts the scrollable width.

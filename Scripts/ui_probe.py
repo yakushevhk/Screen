@@ -1050,7 +1050,10 @@ class UIProbe:
         if zoom_start >= 0 and zoom_end > zoom_start:
             zoom_x = self.timeline_x((zoom_start + zoom_end) / 2)
             self.drag(zoom_x, zoom_y, zoom_x + 100, zoom_y, "timeline zoom lane drag")
-            deadline = time.time() + 3
+            # HID drags are sometimes delivered as a late coalesced batch on the
+            # virtualized runner. Never resend the gesture; give the one real
+            # drag enough time to finish instead of creating a false negative.
+            deadline = time.time() + 8
             while time.time() < deadline:
                 moved_start = float(self.report(required=True).get("firstZoomStart", -1))
                 if abs(moved_start - zoom_start) > 0.2:
@@ -1072,7 +1075,7 @@ class UIProbe:
 
             zoom_right_edge = self.timeline_x(zoom_end)
             self.drag(zoom_right_edge - 10, zoom_y, zoom_right_edge + 40, zoom_y, "timeline zoom edge resize")
-            deadline = time.time() + 3
+            deadline = time.time() + 8
             while time.time() < deadline:
                 resized_end = float(self.report(required=True).get("firstZoomEnd", -1))
                 if resized_end > zoom_end + 0.15:

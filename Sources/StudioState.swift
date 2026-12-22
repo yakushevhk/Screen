@@ -178,6 +178,7 @@ final class StudioState: ObservableObject {
     private var uiProbeLastKeyEvent = ""
 
     init() {
+        OpenStudioApplication.hotkeyState = self
         recentProjectPaths = UserDefaults.standard.stringArray(forKey: "recentProjectPaths") ?? []
         customPresetNames = ((try? PresetStore.load()) ?? [:]).keys.sorted()
         refreshShareDestinations()
@@ -202,7 +203,9 @@ final class StudioState: ObservableObject {
         localHotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             let semanticModifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            self.uiProbeLastKeyEvent = "keyCode=\(event.keyCode) modifiers=\(semanticModifiers.rawValue)"
+            let probeCharacters = event.charactersIgnoringModifiers ?? ""
+            let probeScalars = probeCharacters.unicodeScalars.map { String(format: "U+%04X", $0.value) }.joined(separator: ",")
+            self.uiProbeLastKeyEvent = "keyCode=\(event.keyCode) modifiers=\(semanticModifiers.rawValue) chars=\(probeCharacters) scalars=\(probeScalars)"
             guard self.handleRecordingHotkey(event) || self.handleEditingHotkey(event) else { return event }
             return nil
         }
@@ -455,6 +458,10 @@ final class StudioState: ObservableObject {
             return true
         }
         return false
+    }
+
+    func consumeApplicationKeyDown(_ event: NSEvent) -> Bool {
+        handleRecordingHotkey(event) || handleEditingHotkey(event)
     }
 
     private func handleRecordingHotkey(_ event: NSEvent) -> Bool {

@@ -87,7 +87,7 @@ Right-click a clip for direct context actions: **Split at Pointer** uses the exa
 
 The editor is adaptive down to a 980×640 window: below 1120 px the left rail becomes an icon-only command column with tooltips/accessibility labels, below 1240 px the inspector uses its compact width, and Preview Focus remains available when the composition needs the full window. Automation or repeated manual testing can preopen a package with `OpenStudioNative --open /path/to/project.openstudio`.
 
-Keyboard editing is deliberately text-field-safe: `Space` plays/pauses, arrow keys frame-step, `Shift`+arrow keys step one second, `Delete` removes the selected clip, `⌘B` splits at the playhead, `⌘D` duplicates it, `⌘+`/`⌘-` magnify the timeline and `⌘Z`/`⇧⌘Z` undo/redo only when a text field is not editing. `⌥⌘P` toggles Preview Focus, hiding both editing panels so the composition and timeline use the full window width. Save remains standard `⌘S`; it is never intercepted by the split command.
+Keyboard editing is deliberately text-field-safe: `Space` plays/pauses, arrow keys frame-step, `Shift`+arrow keys step one second, `Delete` removes the selected clip, `⌘B` splits at the playhead, `⌘D` duplicates it, `⌘+`/`⌘-` magnify the timeline and `⌘Z`/`⇧⌘Z` undo/redo only when a text field is not editing. `⇧⌘F` toggles Preview Focus, hiding both editing panels so the composition and timeline use the full window width. Save remains standard `⌘S`; it is never intercepted by the split command.
 
 ![Direct overlay lane editing on open Big Buck Bunny footage](../assets/screenshots/timeline-overlay-lanes.png)
 

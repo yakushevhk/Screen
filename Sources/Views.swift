@@ -70,7 +70,9 @@ struct StudioRootView: View {
                 }
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.86), value: state.showQuickExport)
-            .animation(.easeInOut(duration: 0.22), value: state.previewFocusMode)
+            // Focus mode deliberately swaps panels without a large animated
+            // transition: the instantaneous layout is faster and avoids Metal
+            // transition rendering on virtualized/headless GPUs.
             .tint(accent)
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {

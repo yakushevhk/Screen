@@ -260,6 +260,27 @@ class UIProbe:
         self.log.append({"action": "drag", "label": label, "from": [round(gx1, 1), round(gy1, 1)], "to": [round(gx2, 1), round(gy2, 1)], "output": output})
         time.sleep(0.75)
 
+    def click_menu_item(self, menu_title, item_title, label):
+        menus = self.axfind(menu_title)
+        menu_bar_item = next((item for item in menus if item.get("AXRole") == "AXMenuBarItem" and item.get("AXTitle") == menu_title and float(item.get("width", 0)) > 2), None)
+        if not menu_bar_item:
+            raise AssertionError(f"menu bar item not found for {menu_title}: {menus}")
+        x = float(menu_bar_item["x"]) + float(menu_bar_item["width"]) / 2
+        y = float(menu_bar_item["y"]) + float(menu_bar_item["height"]) / 2
+        output = self.helper_cmd("click", x, y)
+        self.log.append({"action": "click", "label": label + " menu bar", "x": round(x, 1), "y": round(y, 1), "output": output})
+        time.sleep(0.55)
+        items = self.axfind(item_title)
+        menu_item = next((item for item in items if item.get("AXRole") == "AXMenuItem" and item.get("AXTitle") == item_title and item.get("enabled", True) and float(item.get("width", 0)) > 4 and float(item.get("height", 0)) > 4), None)
+        if not menu_item:
+            self.key(53, label="escape dismiss unsuccessful menu")
+            raise AssertionError(f"menu item {item_title} did not become clickable: {items}")
+        x = float(menu_item["x"]) + float(menu_item["width"]) / 2
+        y = float(menu_item["y"]) + float(menu_item["height"]) / 2
+        output = self.helper_cmd("click", x, y)
+        self.log.append({"action": "click", "label": label, "x": round(x, 1), "y": round(y, 1), "output": output})
+        time.sleep(0.45)
+
     def key(self, keycode, *modifiers, label):
         # System Events owns macOS's accessibility input path and generates the
         # complete physical modifier/key sequence. Use it for plain keys too so
@@ -615,6 +636,27 @@ class UIProbe:
                     break
                 time.sleep(0.2)
 
+        # Shifted-letter menu matching is diagnosed independently with Save As:
+        # unlike Focus Preview it lives in the standard File menu and simply
+        # opens a panel that can be dismissed without changing the fixture.
+        windows_before_save_as = self.raw_window_count()
+        self.key(1, "command", "shift", label="command-shift-s save-as panel")
+        deadline = time.time() + 4
+        save_as_panel_opened = False
+        while time.time() < deadline:
+            if windows_before_save_as >= 0 and self.raw_window_count() > windows_before_save_as:
+                save_as_panel_opened = True
+                break
+            time.sleep(0.2)
+        self.log.append({"action": "menu-key-equivalent-probe", "shortcut": "command-shift-s", "opened": save_as_panel_opened, "windowsBefore": windows_before_save_as, "windowsAfter": self.raw_window_count(), "lastKeyEvent": self.report(required=True).get("lastKeyEvent", "")})
+        if save_as_panel_opened:
+            self.key(53, label="escape dismiss save-as panel")
+            deadline = time.time() + 3
+            while time.time() < deadline:
+                if self.raw_window_count() <= windows_before_save_as:
+                    break
+                time.sleep(0.2)
+
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.
@@ -684,6 +726,10 @@ class UIProbe:
         self.assert_change("previewFocusMode", unfocused, lambda: self.key(3, "command", "shift", label="command-shift-f focus preview"), "focus-preview hotkey")
         hotkey_focused = self.report(required=True)
         self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(3, "command", "shift", label="command-shift-f leave focus preview"), "leave-focus-preview hotkey")
+        menu_closed = self.report(required=True)
+        self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("View", "Focus Preview", "view menu focus preview"), "view-menu-focus-preview click")
+        menu_focused = self.report(required=True)
+        self.assert_change("previewFocusMode", menu_focused, lambda: self.click_menu_item("View", "Show Editing Panels", "view menu leave focus preview"), "view-menu-leave-focus-preview click")
 
         # Move the playhead deterministically into the first clip, split through
         # the rail, then heal the boundary through the adjacent rail command.

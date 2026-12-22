@@ -275,7 +275,7 @@ class UIProbe:
             f'set targetProcess to first process whose unix id is {pid}\n'
             'set frontmost of targetProcess to true\n'
             'delay 0.15\n'
-            f'key code {int(keycode)}{using}\n'
+            f'{key_expression(keycode)}{using}\n'
             'return name of first process whose frontmost is true\n'
             'end tell'
         )
@@ -979,6 +979,13 @@ class UIProbe:
     def write_summary(self, path, final):
         payload = {"final": final, "window": self.window, "log": self.log}
         Path(path).write_text(json.dumps(payload, indent=2, sort_keys=True))
+
+
+def key_expression(keycode):
+    letters = {1: "s", 2: "d", 6: "z", 11: "b", 35: "p"}
+    if int(keycode) in letters:
+        return f'keystroke "{letters[int(keycode)]}"'
+    return f"key code {int(keycode)}"
 
 
 def main():

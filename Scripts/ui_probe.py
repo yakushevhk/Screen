@@ -518,6 +518,11 @@ class UIProbe:
         if int(capture_inputs.get("availableDisplayCount", 0)) < 1 and int(capture_inputs.get("availableWindowCount", 0)) < 1:
             self.log.append({"action": "recording-roundtrip", "skipped": "the app could not enumerate any ScreenCaptureKit inputs in this runner"})
             return
+        # Export completion reveals the output in Finder. Bring the editor back
+        # to the front explicitly so the first toolbar click is a real control
+        # press rather than merely window activation.
+        self.helper_cmd("activate", self.process.pid)
+        time.sleep(0.5)
         self.click_target("top.record", self.width - 130, 61, "toolbar record")
         deadline = time.time() + 20
         while time.time() < deadline:

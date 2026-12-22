@@ -709,13 +709,9 @@ class UIProbe:
             raise AssertionError(f"left arrow did not frame-step backward: {arrow_second}")
 
         # Preview focus is icon-only, so this is both an icon/accessibility and
-        # layout-state test.
-        before = self.report(required=True)
-        focus_x = self.width - 235
-        self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 61, "focus preview"), "focus-preview click", ax_query="preview.focus")
-        self.screenshot("probe-focus.png")
-        focused = self.report(required=True)
-        self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
+        # layout-state test. The hotkey runs before any direct state toggles:
+        # that ordering also diagnoses whether dynamic menu-title rebuilding is
+        # what invalidates the menu key equivalent.
         unfocused = self.report(required=True)
         # ⇧⌘G is intentionally unbound: it proves that System Events can deliver
         # a shifted letter keyDown to the application independently of menu
@@ -726,6 +722,12 @@ class UIProbe:
         self.assert_change("previewFocusMode", unfocused, lambda: self.key(3, "command", "shift", label="command-shift-f focus preview"), "focus-preview hotkey")
         hotkey_focused = self.report(required=True)
         self.assert_change("previewFocusMode", hotkey_focused, lambda: self.key(3, "command", "shift", label="command-shift-f leave focus preview"), "leave-focus-preview hotkey")
+        before = self.report(required=True)
+        focus_x = self.width - 235
+        self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 61, "focus preview"), "focus-preview click", ax_query="preview.focus")
+        self.screenshot("probe-focus.png")
+        focused = self.report(required=True)
+        self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
         menu_closed = self.report(required=True)
         self.assert_change("previewFocusMode", menu_closed, lambda: self.click_menu_item("View", "Focus Preview", "view menu focus preview"), "view-menu-focus-preview click")
         menu_focused = self.report(required=True)
@@ -1126,14 +1128,10 @@ class UIProbe:
 
 
 def key_expression(keycode, modifiers=()):
-    if int(keycode) == 49:
-        return "keystroke space"
-    letters = {1: "s", 2: "d", 3: "f", 5: "g", 6: "z", 11: "b", 35: "p"}
-    if int(keycode) in letters:
-        letter = letters[int(keycode)]
-        if "shift" in modifiers:
-            letter = letter.upper()
-        return f'keystroke "{letter}"'
+    # System Events key codes produce hardware-like keyDown events while still
+    # letting the current keyboard layout derive characters for menu matching.
+    # They are measurably more reliable than Unicode keystroke injection for
+    # both plain keys (Space/arrows) and command-letter shortcuts.
     return f"key code {int(keycode)}"
 
 

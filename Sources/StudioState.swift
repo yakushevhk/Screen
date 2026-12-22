@@ -430,9 +430,10 @@ final class StudioState: ObservableObject {
             return true
         }
         // Keep the menu item visible for discovery, but handle the shortcut in
-        // the editor monitor as well. macOS 15 can consume a dynamically rebound
-        // menu key equivalent without delivering its target/action reliably.
-        if event.keyCode == 3, modifiers == [.command, .shift] {
+        // the editor monitor. Shift-Command-F is consumed by macOS before the
+        // application on some systems; Command-Option-F remains mnemonic and is
+        // delivered reliably while avoiding a menu key-equivalent dispatch path.
+        if event.keyCode == 3, modifiers == [.command, .option] {
             togglePreviewFocusMode()
             return true
         }
@@ -717,7 +718,7 @@ final class StudioState: ObservableObject {
         item.action = #selector(StudioMenuActionTarget.performMenuAction)
         // The shortcut is intentionally not menu-owned: a consumed menu key
         // equivalent would never reach the editor hotkey monitor on macOS 15.
-        // Keeping the item unbound lets Shift-Command-F use the reliable local
+        // Keeping the item unbound lets Command-Option-F use the reliable local
         // editing-hotkey path while this item remains clickable in the menu.
         item.keyEquivalent = ""
         item.keyEquivalentModifierMask = []

@@ -41,7 +41,7 @@ def crop_recording_controls(path):
     # would make the compact drawing controls illegible in documentation.
     left = max(0, int(image.width * 0.34))
     right = min(image.width, int(image.width * 0.66))
-    top = 18 if image.height > 500 else 0
+    top = 30 if image.height > 500 else 0
     bottom = min(image.height, top + int(image.height * 0.25))
     return image.crop((left, top, right, bottom))
 

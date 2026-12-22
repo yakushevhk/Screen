@@ -16,7 +16,9 @@ struct OpenStudioNativeApp: App {
         WindowGroup("OpenStudio Native") {
             StudioRootView()
                 .environmentObject(state)
-                .frame(minWidth: 980, minHeight: 640)
+                // 612pt of layout plus the 28pt unified toolbar keeps the whole
+                // window resizable down to the intended 980×640 compact size.
+                .frame(minWidth: 980, minHeight: 612)
                 .preferredColorScheme(.dark)
         }
         .windowStyle(.hiddenTitleBar)

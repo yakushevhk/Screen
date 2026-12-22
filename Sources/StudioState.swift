@@ -332,6 +332,8 @@ final class StudioState: ObservableObject {
             "recordingMode": settings.recordingMode.rawValue,
             "speakerNotes": settings.speakerNotes,
             "speakerNotesShown": settings.speakerNotesShown,
+            "availableDisplayCount": availableDisplays.count,
+            "availableWindowCount": availableWindows.count,
             "canvasPadding": settings.padding,
             "canvasCornerRadius": settings.cornerRadius,
             "canvasShadow": settings.shadow,

@@ -322,6 +322,7 @@ final class StudioState: ObservableObject {
             "playbackToggleCount": Self.playbackToggleCount,
             "currentTime": currentTime,
             "duration": duration,
+            "timelineDocumentDuration": TimelineMapper.duration(for: clips),
             "timelineMagnification": timelineMagnification,
             "clipCount": clips.count,
             "clipOrder": clips.map { $0.id.uuidString },

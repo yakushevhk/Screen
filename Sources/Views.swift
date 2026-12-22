@@ -413,6 +413,12 @@ struct PreviewCanvas: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .simultaneousGesture(TapGesture().onEnded {
+            // Preview clicks have no editing action of their own, so they are
+            // the natural focus escape hatch after inspector text input. Make
+            // that explicit instead of depending on AppKit hit-view fallback.
+            NSApplication.shared.keyWindow?.makeFirstResponder(nil)
+        })
         .overlay(alignment: .top) {
             if state.isRecording && !state.settings.speakerNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(state.settings.speakerNotes)

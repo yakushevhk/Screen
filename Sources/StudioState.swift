@@ -713,15 +713,14 @@ final class StudioState: ObservableObject {
         // SwiftUI's command bridge can register this key equivalent without
         // invoking the Button closure on macOS 15. Rebind the visible item to a
         // plain target/action pair; AppKit then uses one native path for menu
-        // clicks and for Shift-Command-F.
+        // clicks while the shortcut stays on the editor hotkey path.
         item.target = target
         item.action = #selector(StudioMenuActionTarget.performMenuAction)
-        // The shortcut is intentionally not menu-owned: a consumed menu key
-        // equivalent would never reach the editor hotkey monitor on macOS 15.
-        // Keeping the item unbound lets Command-Option-F use the reliable local
-        // editing-hotkey path while this item remains clickable in the menu.
-        item.keyEquivalent = ""
-        item.keyEquivalentModifierMask = []
+        // Bind the shortcut here as well as in the SwiftUI command so both the
+        // visible menu item and its Command-Option-F key equivalent share this
+        // native target/action path.
+        item.keyEquivalent = "f"
+        item.keyEquivalentModifierMask = NSEvent.ModifierFlags([.command, .option])
         item.isEnabled = true
         previewFocusMenuTarget = target
         return true

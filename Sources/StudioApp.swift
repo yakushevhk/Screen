@@ -40,9 +40,11 @@ struct OpenStudioNativeApp: App {
             CommandMenu("Preview") {
                 // System View-menu placement is rebuilt by SwiftUI on macOS 15
                 // and can disconnect or discard imperative items. The app-owned
-                // Preview menu keeps the command discoverable; its keyboard
-                // shortcut is handled by the editor hotkey layer.
+                // Preview menu keeps the command discoverable; the native
+                // target rebind below makes its Command-Option-F shortcut use
+                // one reliable action path.
                 Button("Preview Focus", action: state.togglePreviewFocusMode)
+                    .keyboardShortcut("f", modifiers: [.command, .option])
             }
             CommandMenu("Timeline") {
                 Button("Play/Pause", action: state.togglePlayback).disabled(!state.canEdit)

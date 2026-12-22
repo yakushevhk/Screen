@@ -107,7 +107,7 @@ The timeline header carries a compact `1.0×–8.0×` magnification control plus
 
 ![Timeline context menu on real footage](assets/screenshots/timeline-context-menu.png)
 
-Right-click a clip for direct editing actions: select, split at the exact pointer position, split at the playhead when it is inside that clip, duplicate (`⌘D`), move/heal/delete and choose the transition after that boundary. The dedicated **Timeline** menu exposes playback, split, clip movement and magnification commands; selected clips can also move with `⌘⌥←` / `⌘⌥→`, while frame stepping, Delete and Space remain text-field-safe through the editor hotkey layer. `⇧⌘F` toggles Preview Focus without colliding with macOS Page Setup/Preview-pane shortcuts.
+Right-click a clip for direct editing actions: select, split at the exact pointer position, split at the playhead when it is inside that clip, duplicate (`⌘D`), move/heal/delete and choose the transition after that boundary. The dedicated **Timeline** menu exposes playback, split, clip movement and magnification commands; selected clips can also move with `⌘⌥←` / `⌘⌥→`, while frame stepping, Delete and Space remain text-field-safe through the editor hotkey layer. `⌘⌥F` toggles Preview Focus without colliding with macOS Page Setup/Preview-pane shortcuts or the system-reserved Shift-Command-F path.
 
 ### Direct overlay lane editing
 

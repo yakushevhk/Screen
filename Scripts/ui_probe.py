@@ -262,7 +262,7 @@ class UIProbe:
         self.ensure_local_x_visible((x1 + x2) / 2)
         gx1, gy1 = self.point(x1, y1)
         gx2, gy2 = self.point(x2, y2)
-        output = self.helper_cmd("drag", gx1, gy1, gx2, gy2, self.process.pid, timeout=15)
+        output = self.helper_cmd("drag", gx1, gy1, gx2, gy2, timeout=15)
         self.log.append({"action": "drag", "label": label, "from": [round(gx1, 1), round(gy1, 1)], "to": [round(gx2, 1), round(gy2, 1)], "output": output})
         time.sleep(0.75)
 
@@ -598,7 +598,7 @@ class UIProbe:
                 # Keep the synthetic drag inside the knob's hit area at the endpoints;
                 # macOS sliders do not necessarily capture a mouse-down exactly on the
                 # final fractional track pixel.
-                output = self.helper_cmd("drag", x + 5 + (width - 10) * current, y, x + 5 + (width - 10) * target, y, self.process.pid, timeout=15)
+                output = self.helper_cmd("drag", x + 5 + (width - 10) * current, y, x + 5 + (width - 10) * target, y, timeout=15)
                 self.log.append({"action": "drag", "label": "playback slider seek", "target": seconds, "attempt": attempt + 1, "output": output})
                 time.sleep(0.55)
             deadline = time.time() + 4

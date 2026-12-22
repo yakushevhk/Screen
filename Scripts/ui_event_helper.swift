@@ -68,7 +68,10 @@ func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false,
     let source = eventSource()
     let button: CGMouseButton = right ? .right : .left
     postMouse(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: button), targetPID: targetPID)
-    usleep(45_000)
+    // Let the window server finish the pointer move before the button down;
+    // otherwise a virtualized runner can pair the down event with stale cursor
+    // position and hit whatever the pointer happened to touch previously.
+    usleep(120_000)
     if let down = CGEvent(mouseEventSource: source, mouseType: right ? .rightMouseDown : .leftMouseDown, mouseCursorPosition: point, mouseButton: button) {
         down.setIntegerValueField(.mouseEventClickState, value: 1)
         postMouse(down, targetPID: targetPID)
@@ -87,7 +90,7 @@ func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false,
     // Event posting is asynchronous at the HID tap. Keep the short-lived helper
     // process alive briefly after the final event so macOS cannot drop the tail
     // of a click/key sequence merely because the posting process exited.
-    usleep(70_000)
+    usleep(220_000)
     let actual = CGEvent(source: nil)?.location ?? .zero
     print("\(right ? "right-clicked" : "clicked") \(Int(x)),\(Int(y)) cursor=\(Int(actual.x)),\(Int(actual.y))")
 }

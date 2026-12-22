@@ -179,7 +179,7 @@ struct TopBar: View {
                 Button("Cancel", action: state.cancelExport)
                     .buttonStyle(StudioButtonStyle(compact: true))
             }
-            if !state.isExporting {
+            if !state.isExporting && !(state.isRecording && compact) {
                 Picker("Format", selection: $state.exportFormat) {
                     ForEach(StudioExportFormat.allCases, id: \.self) { format in
                         Text(format.rawValue.uppercased()).tag(format)
@@ -188,9 +188,11 @@ struct TopBar: View {
                 .pickerStyle(.menu)
                 .frame(width: compact ? 118 : 136)
             }
-            Button(action: state.importMedia) { Label("Import", systemImage: "square.and.arrow.down") }
-                .buttonStyle(StudioButtonStyle())
-                .accessibilityIdentifier("top.import")
+            if !(state.isRecording && compact) {
+                Button(action: state.importMedia) { Label("Import", systemImage: "square.and.arrow.down") }
+                    .buttonStyle(StudioButtonStyle())
+                    .accessibilityIdentifier("top.import")
+            }
             Button(action: state.togglePreviewFocusMode) {
                 Image(systemName: state.previewFocusMode ? "eye.fill" : "eye")
                     .font(.system(size: 13, weight: .semibold))
@@ -223,10 +225,12 @@ struct TopBar: View {
             }
             .buttonStyle(StudioButtonStyle(prominent: true, danger: state.isRecording))
             .accessibilityIdentifier("top.record")
-            Button(action: state.export) { Label("Export", systemImage: "arrow.up.forward.app") }
-                .buttonStyle(StudioButtonStyle(prominent: true))
-                .accessibilityIdentifier("top.export")
-                .disabled(!state.canEdit || state.isExporting)
+            if !(state.isRecording && compact) {
+                Button(action: state.export) { Label("Export", systemImage: "arrow.up.forward.app") }
+                    .buttonStyle(StudioButtonStyle(prominent: true))
+                    .accessibilityIdentifier("top.export")
+                    .disabled(!state.canEdit || state.isExporting)
+            }
         }
         .padding(.horizontal, 16)
         .frame(height: 58)

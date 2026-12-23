@@ -643,6 +643,34 @@ class UIProbe:
             return output
         raise RuntimeError(f"screencapture failed for {name}")
 
+    def targeted_mouse_diagnostic(self, query, label):
+        # Diagnostic only: post the same real CG mouse sequence directly to the
+        # editor process after a HID-routed click failed. If this targeted event
+        # toggles the control, the app hit test was capable of handling the click
+        # and the failure belongs to WindowServer/HID routing; if it does not,
+        # the control/layout itself remains suspect. The probe still fails.
+        element = self.choose_visible_control(query)
+        if not element:
+            self.log.append({"action": "targeted-mouse-diagnostic", "label": label, "query": query, "error": "target not found"})
+            return
+        gx = float(element["x"]) + float(element["width"]) / 2
+        gy = float(element["y"]) + float(element["height"]) / 2
+        output = self.helper_cmd("click", gx, gy, self.process.pid)
+        time.sleep(2.0)
+        state = self.report(required=True)
+        self.log.append({
+            "action": "targeted-mouse-diagnostic",
+            "label": label,
+            "query": query,
+            "x": round(gx, 1),
+            "y": round(gy, 1),
+            "output": output,
+            "playbackToggleCount": state.get("playbackToggleCount"),
+            "isPlaying": state.get("isPlaying"),
+            "lastMouseHitTest": state.get("lastMouseHitTest"),
+            "lastMouseUpHitTest": state.get("lastMouseUpHitTest"),
+        })
+
     def assert_change(self, key, before, action, label, timeout=8, ax_query=None):
         action()
         deadline = time.time() + timeout
@@ -913,7 +941,11 @@ class UIProbe:
         # probe polling can be delayed long enough for the ten-second fixture to
         # reach its natural end (which correctly resets isPlaying) even though
         # the real mouse click did fire.
-        self.assert_change("playbackToggleCount", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=12)
+        try:
+            self.assert_change("playbackToggleCount", report, lambda: self.click_target("playback.toggle", self.playback_button_x(), self.height - 232, "play"), "play click", timeout=12)
+        except AssertionError:
+            self.targeted_mouse_diagnostic("playback.toggle", "play click")
+            raise
         playback_deadline = time.time() + 4
         playback_state = self.report(required=True)
         while time.time() < playback_deadline:

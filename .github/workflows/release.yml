@@ -1,0 +1,107 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to dry-run without publishing (must match Info.plist and CHANGELOG.md)
+        required: true
+        type: string
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.version || '' }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      RELEASE_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install media tools
+        run: Scripts/install_ffmpeg_ci.sh
+
+      - name: Validate release metadata
+        run: |
+          set -euo pipefail
+          version="${RELEASE_VERSION#v}"
+          plist_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
+          if [ "$plist_version" != "$version" ]; then
+            echo "Info.plist version $plist_version does not match release $RELEASE_VERSION" >&2
+            exit 1
+          fi
+          python3 Scripts/extract_release_notes.py CHANGELOG.md "$version" release-notes.md
+
+      - name: Validate SF Symbols
+        run: python3 Scripts/validate_sf_symbols.py
+
+      - name: Build universal app
+        env:
+          BUILD_ARCHITECTURES: "arm64 x86_64"
+        run: ./build.sh
+
+      - name: Validate executable metadata
+        run: |
+          python3 Scripts/validate_binary_metadata.py \
+            OpenStudioNative.app/Contents/MacOS/OpenStudioNative \
+            --min-macos 14.0 \
+            --require-arch arm64 \
+            --require-arch x86_64
+
+      - name: Smoke test
+        run: python3 Scripts/smoke_test.py
+
+      - name: Probe native UI
+        run: |
+          python3 -m venv /tmp/openstudio-ui-venv
+          /tmp/openstudio-ui-venv/bin/pip install pillow
+          /tmp/openstudio-ui-venv/bin/python Scripts/ui_probe.py /tmp/openstudio-release-ui-probe
+
+      - name: Package release archive
+        run: |
+          set -euo pipefail
+          version="${RELEASE_VERSION#v}"
+          package="OpenStudioNative-${version}-macos.zip"
+          rm -f "$package" "$package.sha256"
+          ditto -c -k --sequesterRsrc --keepParent OpenStudioNative.app "$package"
+          unzip -l "$package" | grep -q 'OpenStudioNative.app/Contents/MacOS/OpenStudioNative'
+          unzip -l "$package" | grep -q 'OpenStudioNative.app/Contents/Resources/AppIcon.icns'
+          unzip -l "$package" | grep -q 'OpenStudioNative.app/Contents/_CodeSignature/CodeResources'
+          shasum -a 256 "$package" > "$package.sha256"
+          ls -lh "$package" "$package.sha256"
+
+      - name: Upload dry-run package
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenStudioNative-release-dry-run
+          path: |
+            OpenStudioNative-*-macos.zip
+            OpenStudioNative-*-macos.zip.sha256
+            release-notes.md
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_VERSION#v}"
+          package="OpenStudioNative-${version}-macos.zip"
+          title="OpenStudio Native ${version}"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "$title" --notes-file release-notes.md
+            gh release upload "$GITHUB_REF_NAME" "$package" "$package.sha256" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$package" "$package.sha256" --title "$title" --notes-file release-notes.md
+          fi

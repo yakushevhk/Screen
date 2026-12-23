@@ -199,7 +199,7 @@ brew install ffmpeg whisper-cpp
 
 ## Download
 
-Prebuilt macOS app archives are published on the [Releases](https://github.com/yakushevhk/Screen/releases) page when available. They are locally signed rather than notarized; building from source below is the recommended path, and macOS may require right-click → Open for a downloaded prebuilt app.
+Universal Apple Silicon + Intel macOS app archives are published on the [Releases](https://github.com/yakushevhk/Screen/releases) page when available. Each archive targets macOS 14+, has a matching `.sha256` checksum file and is packaged by the automated tag-release workflow. Builds are locally signed rather than notarized; building from source below is the recommended path, and macOS may require right-click → Open for a downloaded prebuilt app.
 
 ## Build and run
 
@@ -285,6 +285,7 @@ Details: [docs/sharing.md](docs/sharing.md).
 - [Project package format](docs/project-format.md)
 - [Sharing and upload destinations](docs/sharing.md)
 - [Reverse-engineering notes](docs/reverse-engineering.md)
+- [Release process](docs/releasing.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Changelog](CHANGELOG.md)

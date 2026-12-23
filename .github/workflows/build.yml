@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install media tools
-        run: brew install ffmpeg
+        run: Scripts/install_ffmpeg_ci.sh
       - name: Validate SF Symbols
         run: python3 Scripts/validate_sf_symbols.py
       - name: Build app

@@ -1,4 +1,5 @@
 .DS_Store
+.build/
 OpenStudioNative
 OpenStudioNative.app/
 *.openstudio/

@@ -19,8 +19,8 @@ if [ "$(uname -m)" = "x86_64" ]; then
   workdir="$(mktemp -d)"
   trap 'rm -rf "$workdir"' EXIT
   cd "$workdir"
-  curl -fL --retry 3 -o "ffmpeg-${ffmpeg_version}.zip" "https://evermeet.cx/ffmpeg/ffmpeg-${ffmpeg_version}.zip"
-  curl -fL --retry 3 -o "ffprobe-${ffmpeg_version}.zip" "https://evermeet.cx/ffmpeg/ffprobe-${ffmpeg_version}.zip"
+  curl -fL --connect-timeout 20 --max-time 180 --retry 3 -o "ffmpeg-${ffmpeg_version}.zip" "https://evermeet.cx/ffmpeg/ffmpeg-${ffmpeg_version}.zip"
+  curl -fL --connect-timeout 20 --max-time 180 --retry 3 -o "ffprobe-${ffmpeg_version}.zip" "https://evermeet.cx/ffmpeg/ffprobe-${ffmpeg_version}.zip"
   printf '%s  %s\n' "$ffmpeg_sha" "ffmpeg-${ffmpeg_version}.zip" | shasum -a 256 -c -
   printf '%s  %s\n' "$ffprobe_sha" "ffprobe-${ffmpeg_version}.zip" | shasum -a 256 -c -
   unzip -q -o "ffmpeg-${ffmpeg_version}.zip"

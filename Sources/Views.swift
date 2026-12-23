@@ -59,7 +59,6 @@ struct StudioRootView: View {
                                 // preserves the same compact capsule without depending on overlay
                                 // hit ordering.
                                 .opacity(state.canEdit ? 1 : 0)
-                                .disabled(!state.canEdit)
                                 .accessibilityHidden(!state.canEdit)
                             TimelineView()
                         }
@@ -547,10 +546,11 @@ struct EmptyPreview: View {
 
 struct TransportButton: View, Equatable {
     let isPlaying: Bool
+    let isEnabled: Bool
     let action: () -> Void
 
     static func == (lhs: TransportButton, rhs: TransportButton) -> Bool {
-        lhs.isPlaying == rhs.isPlaying
+        lhs.isPlaying == rhs.isPlaying && lhs.isEnabled == rhs.isEnabled
     }
 
     var body: some View {
@@ -562,11 +562,11 @@ struct TransportButton: View, Equatable {
                 .foregroundStyle(.black)
         }
         .buttonStyle(.plain)
-        // Keep the circular target explicit and the view identity stable while
-        // the surrounding time labels redraw at playback cadence. Native SwiftUI
-        // hit routing is also more reliable across macOS runners than embedding
-        // a small AppKit button inside the composited player overlay.
-        .contentShape(Circle())
+        // Keep the view identity stable while the surrounding time labels redraw
+        // at playback cadence. Enabled state participates in equality so the
+        // first empty-to-editable transition refreshes SwiftUI's mouse hit
+        // registration instead of leaving the control with launch-time state.
+        .disabled(!isEnabled)
         .accessibilityLabel(Text(isPlaying ? "Pause playback" : "Play"))
         .accessibilityIdentifier("playback.toggle")
     }
@@ -579,7 +579,7 @@ struct PlaybackControls: View {
             // Keep the transport outside the per-tick time-label redraw path;
             // only the playing glyph needs to update while time text and the
             // slider continue to refresh around it.
-            TransportButton(isPlaying: state.isPlaying, action: state.togglePlayback)
+            TransportButton(isPlaying: state.isPlaying, isEnabled: state.canEdit, action: state.togglePlayback)
                 .equatable()
             Text(formatTime(state.currentTime)).monospacedDigit()
             Slider(value: Binding(get: { state.currentTime }, set: { state.seek($0) }), in: 0...max(state.duration, 0.01))

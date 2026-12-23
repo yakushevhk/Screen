@@ -352,6 +352,33 @@ struct RailButton: View {
 /// disabled — can remain the AppKit hit-test owner above the SwiftUI transport
 /// overlay and swallow real mouse clicks. A plain layer host displays the same
 /// video without competing for events.
+struct PreviewFocusClickSurface: NSViewRepresentable {
+    func makeNSView(context: Context) -> PreviewFocusClickView {
+        PreviewFocusClickView()
+    }
+
+    func updateNSView(_ nsView: PreviewFocusClickView, context: Context) {}
+}
+
+final class PreviewFocusClickView: NSView {
+    override var acceptsFirstResponder: Bool { false }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        // A text edit can make AppKit route key status through the temporary
+        // field-editor machinery on macOS 15. Without explicit click-through,
+        // the first physical click back into the editor is consumed only for
+        // activation and never reaches the SwiftUI canvas gesture.
+        true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        for window in NSApplication.shared.windows where window.isVisible {
+            window.endEditing(for: nil)
+            window.makeFirstResponder(nil)
+        }
+    }
+}
+
 struct PlayerView: NSViewRepresentable {
     let player: AVPlayer
 
@@ -399,6 +426,8 @@ struct PreviewCanvas: View {
     var body: some View {
         ZStack {
             StudioTheme.background
+            PreviewFocusClickSurface()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             if state.canEdit {
                 PlayerView(player: state.player)
                     // Video is passive editor content. Besides the AppKit host
@@ -428,18 +457,9 @@ struct PreviewCanvas: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // The player layer is intentionally passive, so give the canvas itself
-        // an explicit rectangular hit region. Without this, macOS can treat the
-        // layer-covered preview as empty space and never deliver the tap that
-        // resigns inspector text focus.
-        .contentShape(Rectangle())
-        .onTapGesture {
-            // Preview clicks have no editing action of their own, so they are
-            // the natural focus escape hatch after inspector text input. Keep
-            // this as an ordinary lower-priority tap: a simultaneous gesture can
-            // race the transport button's mouse-up completion on Apple Silicon.
-            NSApplication.shared.keyWindow?.makeFirstResponder(nil)
-        }
+        // The player layer is intentionally passive, so the canvas includes a
+        // native click-through surface which explicitly ends field-editor text
+        // input even when the first click is also reactivating the window.
         .overlay(alignment: .top) {
             if state.isRecording && !state.settings.speakerNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(state.settings.speakerNotes)

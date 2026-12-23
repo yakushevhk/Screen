@@ -865,7 +865,7 @@ class UIProbe:
         except Exception as error:
             hits = [{"error": str(error)}]
         self.log.append({"action": "hit-windows", "label": label, "x": round(gx, 1), "y": round(gy, 1), "hits": hits})
-        return gx, gy
+        return gx, gy, hits
 
     def probe_speaker_notes_focus(self):
         # Inspector segmented controls are real controls too: switch recording
@@ -949,8 +949,23 @@ class UIProbe:
         canvas_x = self.central_x()
         canvas_y = 150
         gx = gy = 0
+        candidates = [
+            (canvas_x, canvas_y),
+            (max(260, canvas_x - 300), canvas_y),
+            (canvas_x, canvas_y + 150),
+            (max(260, canvas_x - 300), canvas_y + 150),
+        ]
+        for candidate_index, (candidate_x, candidate_y) in enumerate(candidates):
+            gx, gy, hits = self.hit_windows_at_local(candidate_x, candidate_y, "speaker focus escape target scan")
+            blocking = [hit for hit in hits if hit.get("owner") == "UserNotificationCenter"]
+            if not blocking:
+                canvas_x, canvas_y = candidate_x, candidate_y
+                self.log.append({"action": "speaker-focus-target-selected", "x": round(gx, 1), "y": round(gy, 1), "candidateIndex": candidate_index})
+                break
+        else:
+            self.log.append({"action": "speaker-focus-target-blocked", "candidates": len(candidates)})
         for attempt in range(3):
-            gx, gy = self.hit_windows_at_local(canvas_x, canvas_y, "speaker focus escape target" if attempt == 0 else f"speaker focus escape target retry {attempt + 1}")
+            gx, gy, _ = self.hit_windows_at_local(canvas_x, canvas_y, "speaker focus escape target" if attempt == 0 else f"speaker focus escape target retry {attempt + 1}")
             self.click(canvas_x, canvas_y, "leave speaker notes focus" if attempt == 0 else f"leave speaker notes focus retry {attempt + 1}")
             deadline = time.time() + 3
             while time.time() < deadline:

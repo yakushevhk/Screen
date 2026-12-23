@@ -57,9 +57,10 @@ struct StudioRootView: View {
                                 // that an overlay could render and expose correct Accessibility
                                 // geometry while still losing mouse hit routing; a dedicated strip
                                 // preserves the same compact capsule without depending on overlay
-                                // hit ordering.
-                                .opacity(state.canEdit ? 1 : 0)
-                                .accessibilityHidden(!state.canEdit)
+                                // hit ordering. Keep the strip visible (dimmed until media is
+                                // editable) rather than hiding it at launch: visibility and hit
+                                // registration then never need to be rediscovered dynamically.
+                                .opacity(state.canEdit ? 1 : 0.38)
                             TimelineView()
                         }
                         if !state.previewFocusMode {
@@ -583,6 +584,7 @@ struct PlaybackControls: View {
                 .equatable()
             Text(formatTime(state.currentTime)).monospacedDigit()
             Slider(value: Binding(get: { state.currentTime }, set: { state.seek($0) }), in: 0...max(state.duration, 0.01))
+                .disabled(!state.canEdit)
                 .accessibilityLabel(Text("Playback position"))
                 .accessibilityIdentifier("playback.position")
             Text(formatTime(state.duration)).monospacedDigit()

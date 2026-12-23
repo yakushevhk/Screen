@@ -1665,9 +1665,6 @@ def main():
                     break
                 probe.helper_cmd("activate", probe.process.pid)
                 time.sleep(0.3)
-            probe.click(probe.central_x(), 150, "activate editor window")
-            probe.helper_cmd("activate", probe.process.pid)
-            time.sleep(0.8)
             probe.probe_speaker_notes_focus()
             probe.write_summary(work / "ui-probe-summary.json", {"mode": "speaker-focus", "report": probe.report()})
             print("native-ui-probe ok")

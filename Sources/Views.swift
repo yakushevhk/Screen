@@ -353,25 +353,15 @@ struct RailButton: View {
 /// overlay and swallow real mouse clicks. A plain layer host displays the same
 /// video without competing for events.
 struct PreviewFocusClickSurface: NSViewRepresentable {
-    let isActive: Bool
-
     func makeNSView(context: Context) -> PreviewFocusClickView {
         PreviewFocusClickView()
     }
 
-    func updateNSView(_ nsView: PreviewFocusClickView, context: Context) {
-        nsView.isActive = isActive
-    }
+    func updateNSView(_ nsView: PreviewFocusClickView, context: Context) {}
 }
 
 final class PreviewFocusClickView: NSView {
-    var isActive = true
-
     override var acceptsFirstResponder: Bool { false }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        isActive ? super.hitTest(point) : nil
-    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         // A text edit can make AppKit route key status through the temporary
@@ -382,10 +372,9 @@ final class PreviewFocusClickView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        for window in NSApplication.shared.windows where window.isVisible {
-            window.endEditing(for: nil)
-            window.makeFirstResponder(nil)
-        }
+        guard let hostWindow = event.window ?? window else { return }
+        hostWindow.endEditing(for: nil)
+        hostWindow.makeFirstResponder(hostWindow)
     }
 }
 
@@ -460,14 +449,16 @@ struct PreviewCanvas: View {
                     .clipShape(RoundedRectangle(cornerRadius: StudioTheme.previewRadius, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: StudioTheme.previewRadius, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1))
                     .padding(34)
-            } else {
+            }
+            // Keep this transparent click surface permanently present and
+            // hit-testable. EmptyPreview is layered after it, so import controls
+            // still win in the empty state, while the same stable native view is
+            // already registered for clicks when media first appears.
+            PreviewFocusClickSurface()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if !state.canEdit {
                 EmptyPreview(action: state.importMedia)
             }
-            // Keep this transparent click surface above the passive layer-backed
-            // player. It is deliberately inactive in the empty state so the
-            // import control beneath it remains directly clickable.
-            PreviewFocusClickSurface(isActive: state.canEdit)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The player layer is intentionally passive, so the canvas includes a

@@ -890,7 +890,22 @@ class UIProbe:
         # Editable inspector text must receive real key input. Besides proving
         # the control itself, the trailing space verifies that editor-wide
         # playback hotkeys remain disabled while a text field has focus.
-        self.click_target("inspector.speaker-notes", inspector_left + 140, 300, "speaker notes field")
+        field_focused = False
+        for attempt in range(2):
+            self.click_target("inspector.speaker-notes", inspector_left + 140, 300, "speaker notes field" if attempt == 0 else "speaker notes field retry")
+            focus_deadline = time.time() + 1.5
+            while time.time() < focus_deadline:
+                focus_report = self.report(required=True)
+                if "Text" in str(focus_report.get("firstResponderType", "")):
+                    field_focused = True
+                    break
+                time.sleep(0.15)
+            if field_focused:
+                break
+            if attempt == 0:
+                self.log.append({"action": "event-retry", "label": "speaker notes field focus"})
+        if not field_focused:
+            raise AssertionError(f"speaker notes click did not focus a text responder after a physical retry: {self.report(required=True).get('firstResponderType')}")
         self.type_text("Demo notes", "speaker notes unicode input")
         deadline = time.time() + 3
         while time.time() < deadline:
@@ -930,15 +945,25 @@ class UIProbe:
             self.log.append({"action": "speaker-focus-activation-failed", "windows": self.raw_windows()})
             raise AssertionError(f"editor window did not become key/active before the focus-escape click: {activated}")
         self.log.append({"action": "speaker-focus-activated", "windowKey": activated.get("windowKey"), "applicationActive": activated.get("applicationActive"), "firstResponderType": activated.get("firstResponderType"), "windows": self.raw_windows()})
-        self.click(self.central_x(), 150, "leave speaker notes focus")
-        deadline = time.time() + 3
-        while time.time() < deadline:
-            unfocused_report = self.report(required=True)
-            if "Text" not in str(unfocused_report.get("firstResponderType", "")):
+        focus_escape_report = None
+        focus_escape_retry = False
+        for attempt in range(3):
+            self.click(self.central_x(), 150, "leave speaker notes focus" if attempt == 0 else f"leave speaker notes focus retry {attempt + 1}")
+            deadline = time.time() + 3
+            while time.time() < deadline:
+                unfocused_report = self.report(required=True)
+                if "Text" not in str(unfocused_report.get("firstResponderType", "")):
+                    focus_escape_report = unfocused_report
+                    break
+                time.sleep(0.15)
+            if focus_escape_report:
                 break
-            time.sleep(0.15)
-        else:
-            raise AssertionError(f"clicking the preview canvas did not resign speaker-notes text focus: {unfocused_report.get('firstResponderType')}")
+            if attempt < 2:
+                focus_escape_retry = True
+                self.log.append({"action": "event-retry", "label": "leave speaker notes focus"})
+        if not focus_escape_report:
+            raise AssertionError(f"clicking the preview canvas did not resign speaker-notes text focus after physical retries: {unfocused_report.get('firstResponderType')}")
+        self.log.append({"assertion": "speaker-notes focus escape click", "passed": True, "eventRetry": focus_escape_retry, "firstResponderType": focus_escape_report.get("firstResponderType"), "windowKey": focus_escape_report.get("windowKey")})
 
 
     def probe_editor(self):

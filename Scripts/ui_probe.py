@@ -253,6 +253,12 @@ class UIProbe:
         self.log.append({"action": "right-click", "label": label, "x": round(gx, 1), "y": round(gy, 1), "output": output})
         time.sleep(0.55)
 
+    def raw_windows(self):
+        try:
+            return json.loads(self.helper_cmd("windows", self.process.pid) or "[]")
+        except Exception:
+            return []
+
     def raw_window_count(self):
         try:
             return len(json.loads(self.helper_cmd("windows", self.process.pid) or "[]"))
@@ -851,6 +857,79 @@ class UIProbe:
         shutil.copy2(capture_source, self.work / ("recorded-capture" + capture_source.suffix))
         self.screenshot("probe-recording-roundtrip.png")
 
+    def probe_speaker_notes_focus(self):
+        # Inspector segmented controls are real controls too: switch recording
+        # window/area/display modes and require the model value to follow each
+        # click. Window mode remains safe because no recording starts.
+        inspector_left = self.width - (304 if self.width >= 1240 else 264)
+        mode_y = 163
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.window", inspector_left + 158, mode_y, "inspector window mode"), "inspector-window-mode click", ax_query="recording.mode.window")
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.area", inspector_left + 229, mode_y, "inspector area mode"), "inspector-area-mode click", ax_query="recording.mode.area")
+        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.display", inspector_left + 74, mode_y, "inspector display mode"), "inspector-display-mode click", ax_query="recording.mode.display")
+
+        # Native checkbox chrome is replaced by the monochrome Amulet control;
+        # toggle it in both directions so custom drawing is also proven clickable.
+        notes_checkbox = self.report(required=True)
+        self.assert_change("speakerNotesShown", notes_checkbox, lambda: self.click_target("Speaker notes visible", inspector_left + 34, 617, "speaker-notes visibility checkbox"), "speaker-notes-checkbox off", ax_query="Speaker notes visible")
+        notes_checkbox_off = self.report(required=True)
+        self.assert_change("speakerNotesShown", notes_checkbox_off, lambda: self.click_target("Speaker notes visible", inspector_left + 34, 617, "speaker-notes visibility checkbox on"), "speaker-notes-checkbox on", ax_query="Speaker notes visible")
+
+        # Editable inspector text must receive real key input. Besides proving
+        # the control itself, the trailing space verifies that editor-wide
+        # playback hotkeys remain disabled while a text field has focus.
+        self.click_target("inspector.speaker-notes", inspector_left + 140, 300, "speaker notes field")
+        self.type_text("Demo notes", "speaker notes unicode input")
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            notes_report = self.report(required=True)
+            if "Demo notes" in str(notes_report.get("speakerNotes", "")):
+                break
+            time.sleep(0.2)
+        else:
+            raise AssertionError(f"speaker notes field did not receive typed text: {notes_report}")
+        if "Text" not in str(notes_report.get("firstResponderType", "")):
+            raise AssertionError(f"speaker notes click did not focus a text responder: {notes_report.get('firstResponderType')}")
+        notes_before_space = str(notes_report.get("speakerNotes", ""))
+        self.helper_key(49, label="space inside focused speaker notes")
+        deadline = time.time() + 2
+        while time.time() < deadline:
+            notes_after_space = self.report(required=True)
+            if len(str(notes_after_space.get("speakerNotes", ""))) > len(notes_before_space) and not notes_after_space.get("isPlaying"):
+                break
+            time.sleep(0.15)
+        else:
+            raise AssertionError(f"space did not edit focused speaker notes or triggered playback: {notes_after_space}")
+        # Keyboard text injection is intentionally targeted at the editor PID so
+        # it can measure text input independently of frontmost-process timing.
+        # Before testing the focus-escape click, restore the real precondition a
+        # user is in while editing: the editor itself is active and key. Keep
+        # the raw window list in diagnostics so a hidden field-editor/panel
+        # window is visible if activation ever fails on a headless runner.
+        pre_activation = self.report(required=True)
+        self.log.append({"action": "speaker-focus-pre-activation", "windowKey": pre_activation.get("windowKey"), "applicationActive": pre_activation.get("applicationActive"), "firstResponderType": pre_activation.get("firstResponderType"), "windows": self.raw_windows()})
+        self.helper_cmd("activate", self.process.pid)
+        activation_deadline = time.time() + 4
+        while time.time() < activation_deadline:
+            activated = self.report(required=True)
+            if activated.get("windowKey") and activated.get("applicationActive"):
+                break
+            self.helper_cmd("activate", self.process.pid)
+            time.sleep(0.3)
+        else:
+            self.log.append({"action": "speaker-focus-activation-failed", "windows": self.raw_windows()})
+            raise AssertionError(f"editor window did not become key/active before the focus-escape click: {activated}")
+        self.log.append({"action": "speaker-focus-activated", "windowKey": activated.get("windowKey"), "applicationActive": activated.get("applicationActive"), "firstResponderType": activated.get("firstResponderType"), "windows": self.raw_windows()})
+        self.click(self.central_x(), 150, "leave speaker notes focus")
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            unfocused_report = self.report(required=True)
+            if "Text" not in str(unfocused_report.get("firstResponderType", "")):
+                break
+            time.sleep(0.15)
+        else:
+            raise AssertionError(f"clicking the preview canvas did not resign speaker-notes text focus: {unfocused_report.get('firstResponderType')}")
+
+
     def probe_editor(self):
         report = self.report(required=True)
         self.geometry()
@@ -1306,56 +1385,7 @@ class UIProbe:
         else:
             raise AssertionError("command-s did not save the rich probe project")
 
-        # Inspector segmented controls are real controls too: switch recording
-        # window/area/display modes and require the model value to follow each
-        # click. Window mode remains safe because no recording starts.
-        inspector_left = self.width - (304 if self.width >= 1240 else 264)
-        mode_y = 163
-        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.window", inspector_left + 158, mode_y, "inspector window mode"), "inspector-window-mode click", ax_query="recording.mode.window")
-        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.area", inspector_left + 229, mode_y, "inspector area mode"), "inspector-area-mode click", ax_query="recording.mode.area")
-        self.assert_change("recordingMode", self.report(required=True), lambda: self.click_target("recording.mode.display", inspector_left + 74, mode_y, "inspector display mode"), "inspector-display-mode click", ax_query="recording.mode.display")
-
-        # Native checkbox chrome is replaced by the monochrome Amulet control;
-        # toggle it in both directions so custom drawing is also proven clickable.
-        notes_checkbox = self.report(required=True)
-        self.assert_change("speakerNotesShown", notes_checkbox, lambda: self.click_target("Speaker notes visible", inspector_left + 34, 617, "speaker-notes visibility checkbox"), "speaker-notes-checkbox off", ax_query="Speaker notes visible")
-        notes_checkbox_off = self.report(required=True)
-        self.assert_change("speakerNotesShown", notes_checkbox_off, lambda: self.click_target("Speaker notes visible", inspector_left + 34, 617, "speaker-notes visibility checkbox on"), "speaker-notes-checkbox on", ax_query="Speaker notes visible")
-
-        # Editable inspector text must receive real key input. Besides proving
-        # the control itself, the trailing space verifies that editor-wide
-        # playback hotkeys remain disabled while a text field has focus.
-        self.click_target("inspector.speaker-notes", inspector_left + 140, 300, "speaker notes field")
-        self.type_text("Demo notes", "speaker notes unicode input")
-        deadline = time.time() + 3
-        while time.time() < deadline:
-            notes_report = self.report(required=True)
-            if "Demo notes" in str(notes_report.get("speakerNotes", "")):
-                break
-            time.sleep(0.2)
-        else:
-            raise AssertionError(f"speaker notes field did not receive typed text: {notes_report}")
-        if "Text" not in str(notes_report.get("firstResponderType", "")):
-            raise AssertionError(f"speaker notes click did not focus a text responder: {notes_report.get('firstResponderType')}")
-        notes_before_space = str(notes_report.get("speakerNotes", ""))
-        self.helper_key(49, label="space inside focused speaker notes")
-        deadline = time.time() + 2
-        while time.time() < deadline:
-            notes_after_space = self.report(required=True)
-            if len(str(notes_after_space.get("speakerNotes", ""))) > len(notes_before_space) and not notes_after_space.get("isPlaying"):
-                break
-            time.sleep(0.15)
-        else:
-            raise AssertionError(f"space did not edit focused speaker notes or triggered playback: {notes_after_space}")
-        self.click(self.central_x(), 150, "leave speaker notes focus")
-        deadline = time.time() + 3
-        while time.time() < deadline:
-            unfocused_report = self.report(required=True)
-            if "Text" not in str(unfocused_report.get("firstResponderType", "")):
-                break
-            time.sleep(0.15)
-        else:
-            raise AssertionError(f"clicking the preview canvas did not resign speaker-notes text focus: {unfocused_report.get('firstResponderType')}")
+        self.probe_speaker_notes_focus()
 
         # Timeline magnification controls are compact icon buttons; use both and
         # require the model value to move in the correct direction.
@@ -1600,6 +1630,23 @@ def main():
     probe = UIProbe(work)
     try:
         probe.launch(project=project, width=1440, height=900)
+        if os.environ.get("UI_PROBE_MODE") == "speaker-focus":
+            probe.wait_for_editable(timeout=30)
+            probe.geometry()
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                activation_state = probe.report(required=True)
+                if activation_state.get("windowKey") and activation_state.get("applicationActive"):
+                    break
+                probe.helper_cmd("activate", probe.process.pid)
+                time.sleep(0.3)
+            probe.click(probe.central_x(), 150, "activate editor window")
+            probe.helper_cmd("activate", probe.process.pid)
+            time.sleep(0.8)
+            probe.probe_speaker_notes_focus()
+            probe.write_summary(work / "ui-probe-summary.json", {"mode": "speaker-focus", "report": probe.report()})
+            print("native-ui-probe ok")
+            return
         final = probe.probe_editor()
         probe.stop()
 

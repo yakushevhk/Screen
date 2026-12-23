@@ -2,6 +2,15 @@ name: native-ui-probe
 
 on:
   workflow_dispatch:
+    inputs:
+      probe_mode:
+        description: Probe scope
+        required: true
+        default: full
+        type: choice
+        options:
+          - full
+          - speaker-focus
 
 concurrency:
   group: native-ui-probe-${{ github.ref }}
@@ -49,6 +58,8 @@ jobs:
           fi
           system_profiler SPDisplaysDataType 2>/dev/null | head -80 || true
       - name: Probe native UI
+        env:
+          UI_PROBE_MODE: ${{ inputs.probe_mode || 'full' }}
         run: |
           /tmp/openstudio-ui-venv/bin/python Scripts/ui_probe.py /tmp/openstudio-ui-probe
       - name: Diagnostic AppleScript access

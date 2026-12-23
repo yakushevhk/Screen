@@ -79,6 +79,14 @@ jobs:
           /tmp/openstudio-ui-venv/bin/pip install pillow
           /tmp/openstudio-ui-venv/bin/python Scripts/ui_probe.py /tmp/openstudio-release-ui-probe
 
+      - name: Upload UI probe diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ui-probe-artifacts
+          path: /tmp/openstudio-release-ui-probe
+          if-no-files-found: ignore
+
       - name: Package release archive
         run: |
           set -euo pipefail

@@ -198,6 +198,8 @@ Click feedback includes nine resolution-independent procedural visual styles: Ri
 brew install ffmpeg whisper-cpp
 ```
 
+Homebrew, `~/.local/bin` and `PATH` installations are detected automatically; `OPENSTUDIO_FFMPEG` and `OPENSTUDIO_FFPROBE` can point at explicit executables when needed.
+
 ## Download
 
 Universal Apple Silicon + Intel macOS app archives are published on the [Releases](https://github.com/yakushevhk/Screen/releases) page when available. Each archive targets macOS 14+, has a matching `.sha256` checksum file and is packaged by the automated tag-release workflow. Builds are locally signed rather than notarized; building from source below is the recommended path, and macOS may require right-click → Open for a downloaded prebuilt app.

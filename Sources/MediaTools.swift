@@ -1,18 +1,29 @@
 import Foundation
 
 enum MediaTools {
-    static func ffmpegPath() -> String? {
-        for path in ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"] where FileManager.default.isExecutableFile(atPath: path) {
+    private static func toolPath(named name: String, overrideVariable: String) -> String? {
+        if let override = ProcessInfo.processInfo.environment[overrideVariable], !override.isEmpty,
+           FileManager.default.isExecutableFile(atPath: override) {
+            return override
+        }
+        let userLocal = "\(NSHomeDirectory())/.local/bin/\(name)"
+        for path in ["/opt/homebrew/bin/\(name)", "/usr/local/bin/\(name)", userLocal, "/usr/bin/\(name)"]
+        where FileManager.default.isExecutableFile(atPath: path) {
             return path
+        }
+        for directory in (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":") {
+            let path = "\(directory)/\(name)"
+            if FileManager.default.isExecutableFile(atPath: path) { return path }
         }
         return nil
     }
 
+    static func ffmpegPath() -> String? {
+        toolPath(named: "ffmpeg", overrideVariable: "OPENSTUDIO_FFMPEG")
+    }
+
     static func ffprobePath() -> String? {
-        for path in ["/opt/homebrew/bin/ffprobe", "/usr/local/bin/ffprobe", "/usr/bin/ffprobe"] where FileManager.default.isExecutableFile(atPath: path) {
-            return path
-        }
-        return nil
+        toolPath(named: "ffprobe", overrideVariable: "OPENSTUDIO_FFPROBE")
     }
 
     static func audioStreamCount(url: URL) -> Int {

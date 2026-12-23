@@ -20,7 +20,11 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-15
+    # Intel hosted runners are currently far less queue-starved than the ARM
+    # pool. Xcode cross-compiles both universal slices here, while the same job
+    # still runs the strict native UI probe and validates the resulting Mach-O
+    # metadata before packaging.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     env:
       RELEASE_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}

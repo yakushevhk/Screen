@@ -55,8 +55,9 @@ enum CameraSyncAnalyzer {
     }
 
     private static func ffmpegData(url: URL, arguments: [String]) -> Data? {
+        guard let ffmpeg = MediaTools.ffmpegPath() else { return nil }
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
+        process.executableURL = URL(fileURLWithPath: ffmpeg)
         process.arguments = ["-hide_banner", "-loglevel", "error", "-i", url.path] + arguments
         let pipe = Pipe()
         process.standardOutput = pipe

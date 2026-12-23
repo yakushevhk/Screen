@@ -69,9 +69,7 @@ enum GIFExporter {
     }
 
     private static func probeVideoSize(url: URL) -> CGSize? {
-        guard let ffmpeg = ffmpegPath() else { return nil }
-        let ffprobe = ffmpeg.replacingOccurrences(of: "ffmpeg", with: "ffprobe")
-        guard FileManager.default.isExecutableFile(atPath: ffprobe) else { return nil }
+        guard let ffprobe = MediaTools.ffprobePath() else { return nil }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ffprobe)
         process.arguments = ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", url.path]
@@ -88,9 +86,6 @@ enum GIFExporter {
     }
 
     private static func ffmpegPath() -> String? {
-        for path in ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"] where FileManager.default.isExecutableFile(atPath: path) {
-            return path
-        }
-        return nil
+        MediaTools.ffmpegPath()
     }
 }

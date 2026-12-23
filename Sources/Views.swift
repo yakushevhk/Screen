@@ -548,66 +548,30 @@ struct EmptyPreview: View {
     }
 }
 
-struct TransportButton: NSViewRepresentable {
+struct TransportButton: View, Equatable {
     let isPlaying: Bool
     let action: () -> Void
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(action: action)
+    static func == (lhs: TransportButton, rhs: TransportButton) -> Bool {
+        lhs.isPlaying == rhs.isPlaying
     }
 
-    func makeNSView(context: Context) -> NSButton {
-        let button = NSButton()
-        // The transport is the one control users hammer while playback is
-        // continuously redrawing the interface. A real AppKit button keeps mouse
-        // tracking stable even when SwiftUI refreshes the surrounding time labels
-        // at playback cadence; visually it remains the same flat white circle.
-        button.isBordered = false
-        button.title = ""
-        button.imagePosition = .imageOnly
-        button.wantsLayer = true
-        button.layer?.backgroundColor = NSColor.white.cgColor
-        button.layer?.cornerRadius = 17
-        button.contentTintColor = .black
-        button.target = context.coordinator
-        button.action = #selector(Coordinator.performAction)
-        button.setAccessibilityIdentifier("playback.toggle")
-        button.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(equalToConstant: 34),
-            button.heightAnchor.constraint(equalToConstant: 34),
-        ])
-        updateSymbol(button)
-        updateAccessibility(button)
-        return button
-    }
-
-    func updateNSView(_ button: NSButton, context: Context) {
-        context.coordinator.action = action
-        updateSymbol(button)
-        updateAccessibility(button)
-    }
-
-    private func updateSymbol(_ button: NSButton) {
-        let name = isPlaying ? "pause.fill" : "play.fill"
-        let configuration = NSImage.SymbolConfiguration(pointSize: 14, weight: .bold)
-        button.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
-    }
-
-    private func updateAccessibility(_ button: NSButton) {
-        button.setAccessibilityLabel(isPlaying ? "Pause playback" : "Play")
-    }
-
-    final class Coordinator: NSObject {
-        var action: () -> Void
-
-        init(action: @escaping () -> Void) {
-            self.action = action
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: 14, weight: .bold))
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(accent))
+                .foregroundStyle(.black)
         }
-
-        @objc func performAction() {
-            action()
-        }
+        .buttonStyle(.plain)
+        // Keep the circular target explicit and the view identity stable while
+        // the surrounding time labels redraw at playback cadence. Native SwiftUI
+        // hit routing is also more reliable across macOS runners than embedding
+        // a small AppKit button inside the composited player overlay.
+        .contentShape(Circle())
+        .accessibilityLabel(Text(isPlaying ? "Pause playback" : "Play"))
+        .accessibilityIdentifier("playback.toggle")
     }
 }
 
@@ -619,7 +583,7 @@ struct PlaybackControls: View {
             // only the playing glyph needs to update while time text and the
             // slider continue to refresh around it.
             TransportButton(isPlaying: state.isPlaying, action: state.togglePlayback)
-                .frame(width: 34, height: 34)
+                .equatable()
             Text(formatTime(state.currentTime)).monospacedDigit()
             Slider(value: Binding(get: { state.currentTime }, set: { state.seek($0) }), in: 0...max(state.duration, 0.01))
                 .accessibilityLabel(Text("Playback position"))

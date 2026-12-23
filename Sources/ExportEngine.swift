@@ -331,10 +331,7 @@ enum ExportEngine {
     }
 
     private static func ffmpegPath() -> String? {
-        for path in ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"] where FileManager.default.isExecutableFile(atPath: path) {
-            return path
-        }
-        return nil
+        MediaTools.ffmpegPath()
     }
 
     static func estimatedBitrates(settings: ProjectSettings, outputSize: CGSize) -> (video: Int, audio: Int) {

@@ -353,15 +353,25 @@ struct RailButton: View {
 /// overlay and swallow real mouse clicks. A plain layer host displays the same
 /// video without competing for events.
 struct PreviewFocusClickSurface: NSViewRepresentable {
+    let isActive: Bool
+
     func makeNSView(context: Context) -> PreviewFocusClickView {
         PreviewFocusClickView()
     }
 
-    func updateNSView(_ nsView: PreviewFocusClickView, context: Context) {}
+    func updateNSView(_ nsView: PreviewFocusClickView, context: Context) {
+        nsView.isActive = isActive
+    }
 }
 
 final class PreviewFocusClickView: NSView {
+    var isActive = true
+
     override var acceptsFirstResponder: Bool { false }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        isActive ? super.hitTest(point) : nil
+    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         // A text edit can make AppKit route key status through the temporary
@@ -426,8 +436,6 @@ struct PreviewCanvas: View {
     var body: some View {
         ZStack {
             StudioTheme.background
-            PreviewFocusClickSurface()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             if state.canEdit {
                 PlayerView(player: state.player)
                     // Video is passive editor content. Besides the AppKit host
@@ -455,6 +463,11 @@ struct PreviewCanvas: View {
             } else {
                 EmptyPreview(action: state.importMedia)
             }
+            // Keep this transparent click surface above the passive layer-backed
+            // player. It is deliberately inactive in the empty state so the
+            // import control beneath it remains directly clickable.
+            PreviewFocusClickSurface(isActive: state.canEdit)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The player layer is intentionally passive, so the canvas includes a

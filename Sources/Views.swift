@@ -412,10 +412,19 @@ final class PlayerLayerContainer: NSView {
         playerLayer.frame = bounds
     }
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        // The video surface is passive editor content; SwiftUI controls layered
-        // above it must receive every mouse-down directly, including the first.
-        nil
+    override var acceptsFirstResponder: Bool { false }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        // The transport no longer floats above the video, so the player itself
+        // can safely act as the canvas click target. Click-through is required
+        // when the click also reactivates a window whose field editor is active.
+        true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let hostWindow = event.window ?? window else { return }
+        hostWindow.endEditing(for: nil)
+        hostWindow.makeFirstResponder(hostWindow)
     }
 }
 
@@ -427,11 +436,6 @@ struct PreviewCanvas: View {
             StudioTheme.background
             if state.canEdit {
                 PlayerView(player: state.player)
-                    // Video is passive editor content. Besides the AppKit host
-                    // returning nil from hitTest, keep SwiftUI itself from
-                    // treating the player surface as an event owner above the
-                    // transport overlay.
-                    .allowsHitTesting(false)
                     .overlay {
                         if let freezeFrame = state.compositionFreezeFrame {
                             ZStack {

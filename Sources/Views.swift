@@ -86,7 +86,7 @@ struct StudioRootView: View {
             .tint(accent)
             .onAppear {
                 StudioAppDelegate.registerOpenProjectHandler { url in
-                    DispatchQueue.main.async { state.openProject(at: url) }
+                    Task { @MainActor in state.openProject(at: url) }
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     // Do not launch with inspector text focus: a first-responder

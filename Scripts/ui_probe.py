@@ -893,6 +893,18 @@ class UIProbe:
                     break
                 time.sleep(0.2)
 
+        # Before the player-overlay transport, prove whether an ordinary
+        # non-overlapping toolbar button can receive the same physical mouse
+        # stream. Preview Focus is icon-only, so this is both an accessibility
+        # and layout-state test; when overlay input fails, its result separates
+        # a product hit-test bug from a runner-wide mouse routing failure.
+        before = self.report(required=True)
+        focus_x = self.width - 235
+        self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 61, "focus preview"), "focus-preview click", ax_query="preview.focus")
+        self.screenshot("probe-focus.png")
+        focused = self.report(required=True)
+        self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
+
         # Playback transport: click the real custom play control and verify the
         # player state, then pause again. This also catches duplicate native
         # transport chrome because that overlay would steal the click.
@@ -964,16 +976,6 @@ class UIProbe:
                     time.sleep(0.15)
             raise AssertionError(f"{label} did not move the playhead after direct and System Events input")
 
-        # Preview focus is icon-only, so this is both an icon/accessibility and
-        # layout-state test. Exercise the direct toolbar button before menu
-        # diagnostics: it independently determines whether focus mode itself is
-        # stable or the failure belongs to headless menu command delivery.
-        before = self.report(required=True)
-        focus_x = self.width - 235
-        self.assert_change("previewFocusMode", before, lambda: self.click_target("preview.focus", focus_x, 61, "focus preview"), "focus-preview click", ax_query="preview.focus")
-        self.screenshot("probe-focus.png")
-        focused = self.report(required=True)
-        self.assert_change("previewFocusMode", focused, lambda: self.click_target("preview.focus", focus_x, 61, "leave focus preview"), "leave-focus-preview click", ax_query="preview.focus")
         # ⇧⌘G is intentionally unbound: it proves that System Events can deliver
         # a shifted letter keyDown to the application independently of menu
         # key-equivalent matching before the bound ⇧⌘F assertion below.

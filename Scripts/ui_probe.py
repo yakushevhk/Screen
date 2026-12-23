@@ -857,6 +857,16 @@ class UIProbe:
         shutil.copy2(capture_source, self.work / ("recorded-capture" + capture_source.suffix))
         self.screenshot("probe-recording-roundtrip.png")
 
+    def hit_windows_at_local(self, x, y, label):
+        self.geometry()
+        gx, gy = self.point(x, y)
+        try:
+            hits = json.loads(self.helper_cmd("hitwindows", gx, gy) or "[]")
+        except Exception as error:
+            hits = [{"error": str(error)}]
+        self.log.append({"action": "hit-windows", "label": label, "x": round(gx, 1), "y": round(gy, 1), "hits": hits})
+        return gx, gy
+
     def probe_speaker_notes_focus(self):
         # Inspector segmented controls are real controls too: switch recording
         # window/area/display modes and require the model value to follow each
@@ -936,8 +946,12 @@ class UIProbe:
         self.log.append({"action": "speaker-focus-activated", "windowKey": activated.get("windowKey"), "applicationActive": activated.get("applicationActive"), "firstResponderType": activated.get("firstResponderType"), "windows": self.raw_windows()})
         focus_escape_report = None
         focus_escape_retry = False
+        canvas_x = self.central_x()
+        canvas_y = 150
+        gx = gy = 0
         for attempt in range(3):
-            self.click(self.central_x(), 150, "leave speaker notes focus" if attempt == 0 else f"leave speaker notes focus retry {attempt + 1}")
+            gx, gy = self.hit_windows_at_local(canvas_x, canvas_y, "speaker focus escape target" if attempt == 0 else f"speaker focus escape target retry {attempt + 1}")
+            self.click(canvas_x, canvas_y, "leave speaker notes focus" if attempt == 0 else f"leave speaker notes focus retry {attempt + 1}")
             deadline = time.time() + 3
             while time.time() < deadline:
                 unfocused_report = self.report(required=True)
@@ -951,6 +965,10 @@ class UIProbe:
                 focus_escape_retry = True
                 self.log.append({"action": "event-retry", "label": "leave speaker notes focus"})
         if not focus_escape_report:
+            targeted_output = self.helper_cmd("click", gx, gy, self.process.pid)
+            time.sleep(1.2)
+            targeted_state = self.report(required=True)
+            self.log.append({"action": "targeted-mouse-diagnostic", "label": "speaker notes focus escape", "x": round(gx, 1), "y": round(gy, 1), "output": targeted_output, "firstResponderType": targeted_state.get("firstResponderType"), "windowKey": targeted_state.get("windowKey"), "lastMouseHitTest": targeted_state.get("lastMouseHitTest")})
             raise AssertionError(f"clicking the preview canvas did not resign speaker-notes text focus after physical retries: {unfocused_report.get('firstResponderType')}")
         self.log.append({"assertion": "speaker-notes focus escape click", "passed": True, "eventRetry": focus_escape_retry, "firstResponderType": focus_escape_report.get("firstResponderType"), "windowKey": focus_escape_report.get("windowKey")})
 

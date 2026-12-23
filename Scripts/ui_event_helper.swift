@@ -36,6 +36,35 @@ func windows(pid: pid_t) {
     print(jsonString(windows))
 }
 
+func hitWindows(x: Double, y: Double) {
+    let options: CGWindowListOption = [.optionOnScreenOnly]
+    guard let raw = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+        print("[]")
+        return
+    }
+    let point = CGPoint(x: x, y: y)
+    let hits = raw.compactMap { item -> [String: Any]? in
+        guard let bounds = item[kCGWindowBounds as String] as? [String: Any],
+              let left = bounds["X"] as? Double,
+              let top = bounds["Y"] as? Double,
+              let width = bounds["Width"] as? Double,
+              let height = bounds["Height"] as? Double,
+              CGRect(x: left, y: top, width: width, height: height).contains(point) else { return nil }
+        return [
+            "id": item[kCGWindowNumber as String] as? Int ?? 0,
+            "pid": item[kCGWindowOwnerPID as String] as? Int ?? 0,
+            "owner": item[kCGWindowOwnerName as String] as? String ?? "",
+            "name": item[kCGWindowName as String] as? String ?? "",
+            "layer": item[kCGWindowLayer as String] as? Int ?? 0,
+            "x": left,
+            "y": top,
+            "width": width,
+            "height": height
+        ]
+    }
+    print(jsonString(hits))
+}
+
 func activate(pid: pid_t) {
     guard let app = NSRunningApplication(processIdentifier: pid) else { fail("process not found") }
     print(app.activate(options: []))
@@ -67,6 +96,12 @@ func click(x: Double, y: Double, doubleClick: Bool = false, right: Bool = false,
     let point = CGPoint(x: x, y: y)
     let source = eventSource()
     let button: CGMouseButton = right ? .right : .left
+    // Force a real hit-test refresh even when repeated probes use the same
+    // target. Posting another move to the unchanged cursor position can be
+    // coalesced away by the headless WindowServer, leaving stale hit routing
+    // from window activation or an earlier layout generation.
+    postMouse(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: x + 2, y: y + 2), mouseButton: button), targetPID: targetPID)
+    usleep(45_000)
     postMouse(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: button), targetPID: targetPID)
     // Let the window server finish the pointer move before the button down;
     // otherwise a virtualized runner can pair the down event with stale cursor
@@ -348,6 +383,9 @@ switch arguments[1] {
 case "windows":
     guard arguments.count >= 3, let pid = pid_t(arguments[2]) else { fail("windows requires pid") }
     windows(pid: pid)
+case "hitwindows":
+    guard arguments.count >= 4, let x = Double(arguments[2]), let y = Double(arguments[3]) else { fail("hitwindows requires x y") }
+    hitWindows(x: x, y: y)
 case "activate":
     guard arguments.count >= 3, let pid = pid_t(arguments[2]) else { fail("activate requires pid") }
     activate(pid: pid)

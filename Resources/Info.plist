@@ -12,11 +12,37 @@
   <key>CFBundleShortVersionString</key><string>0.7.0</string>
   <key>CFBundleVersion</key><string>7</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSScreenCaptureUsageDescription</key><string>OpenStudio Native needs screen capture access to record your display.</string>
   <key>NSCameraUsageDescription</key><string>OpenStudio Native can use the camera for presenter overlays.</string>
   <key>NSCameraUseContinuityCameraDeviceType</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>OpenStudio Native can use the microphone for narration.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>OpenStudio Native uses on-device speech recognition for transcripts and captions.</string>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>io.github.yakushevhk.openstudio</string>
+      <key>UTTypeDescription</key><string>Open Studio Project</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>com.apple.package</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>openstudio</string></array>
+      </dict>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Open Studio Project</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array><string>io.github.yakushevhk.openstudio</string></array>
+      <key>LSTypeIsPackage</key><true/>
+    </dict>
+  </array>
 </dict>
 </plist>

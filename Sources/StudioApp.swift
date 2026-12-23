@@ -1,8 +1,33 @@
 import SwiftUI
 import Darwin
 
+final class StudioAppDelegate: NSObject, NSApplicationDelegate {
+    private static var openProjectHandler: ((URL) -> Void)?
+    private static var pendingProjectURLs: [URL] = []
+
+    static func registerOpenProjectHandler(_ handler: @escaping (URL) -> Void) {
+        openProjectHandler = handler
+        let pending = pendingProjectURLs
+        pendingProjectURLs.removeAll()
+        pending.forEach(handler)
+    }
+
+    static func openProjects(at urls: [URL]) {
+        guard let openProjectHandler else {
+            pendingProjectURLs.append(contentsOf: urls)
+            return
+        }
+        urls.forEach(openProjectHandler)
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Self.openProjects(at: urls)
+    }
+}
+
 @main
 struct OpenStudioNativeApp: App {
+    @NSApplicationDelegateAdaptor(StudioAppDelegate.self) private var appDelegate
     @StateObject private var state = StudioState()
 
     init() {

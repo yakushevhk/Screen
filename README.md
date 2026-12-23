@@ -3,6 +3,7 @@
 <img src="assets/app-icon-source.png" width="88" align="right" alt="Open Studio Native monochrome app icon">
 
 [![build](https://github.com/yakushevhk/Screen/actions/workflows/build.yml/badge.svg)](https://github.com/yakushevhk/Screen/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/yakushevhk/Screen)](https://github.com/yakushevhk/Screen/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-black.svg)](docs/architecture.md)
 

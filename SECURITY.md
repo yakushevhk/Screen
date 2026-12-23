@@ -2,7 +2,7 @@
 
 ## Reporting
 
-Please do not open public issues for vulnerabilities. Contact the repository maintainer privately through GitHub first.
+Please do not open public issues for vulnerabilities. Use GitHub's private vulnerability reporting flow: [report a vulnerability](https://github.com/yakushevhk/Screen/security/advisories/new). The maintainer can then triage privately, collaborate on a fix and publish a coordinated security advisory when appropriate.
 
 ## Scope
 

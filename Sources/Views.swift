@@ -43,34 +43,25 @@ struct StudioRootView: View {
                             LeftRail(compact: compactNavigation)
                             Divider().overlay(stroke)
                         }
-                        ZStack(alignment: .bottom) {
-                            VStack(spacing: 0) {
-                                PreviewCanvas()
-                                    // The AVPlayer surface itself is passive, but the preview
-                                    // container must remain hit-testable: clicking the canvas is
-                                    // also the standard macOS way to resign an inspector text
-                                    // field. Transport controls stay layered above it.
-                                    .allowsHitTesting(true)
-                                TimelineView()
-                            }
+                        VStack(spacing: 0) {
+                            PreviewCanvas()
+                                // The AVPlayer surface itself is passive, but the preview
+                                // container must remain hit-testable: clicking the canvas is
+                                // also the standard macOS way to resign an inspector text field.
+                                .allowsHitTesting(true)
                             PlaybackControls()
-                                .zIndex(20)
                                 .padding(.horizontal, 30)
-                                // The control visually belongs to the preview, but keeping it as
-                                // a sibling above the whole editor column—not inside the same
-                                // branch as the layer-backed player—avoids architecture-specific
-                                // SwiftUI/AVLayer hit-routing loss on Apple Silicon. Offset it by
-                                // the fixed timeline height plus its original preview inset.
-                                .padding(.bottom, timelineTotalHeight + 28 + 16)
-                                // Keep the control tree present from launch. Inserting a
-                                // native/playback overlay only after media loads can leave
-                                // SwiftUI's mouse hit registration stale until an unrelated
-                                // state change; hidden-and-disabled preserves the empty UI
-                                // while giving the control a stable identity.
+                                .padding(.vertical, 4)
+                                // Keep the transport in ordinary layout rather than floating over
+                                // the layer-backed player. Physical probing on Apple Silicon showed
+                                // that an overlay could render and expose correct Accessibility
+                                // geometry while still losing mouse hit routing; a dedicated strip
+                                // preserves the same compact capsule without depending on overlay
+                                // hit ordering.
                                 .opacity(state.canEdit ? 1 : 0)
                                 .disabled(!state.canEdit)
-                                .allowsHitTesting(state.canEdit)
                                 .accessibilityHidden(!state.canEdit)
+                            TimelineView()
                         }
                         if !state.previewFocusMode {
                             Divider().overlay(stroke)

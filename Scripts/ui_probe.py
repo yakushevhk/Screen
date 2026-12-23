@@ -1665,6 +1665,10 @@ def main():
                     break
                 probe.helper_cmd("activate", probe.process.pid)
                 time.sleep(0.3)
+            probe.click_target("preview.focus", probe.width - 235, 61, "quick focus preview prelude")
+            time.sleep(0.8)
+            probe.click_target("preview.focus", probe.width - 235, 61, "quick leave focus preview prelude")
+            time.sleep(0.8)
             probe.probe_speaker_notes_focus()
             probe.write_summary(work / "ui-probe-summary.json", {"mode": "speaker-focus", "report": probe.report()})
             print("native-ui-probe ok")

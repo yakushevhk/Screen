@@ -374,8 +374,21 @@ class UIProbe:
         time.sleep(0.25)
 
     def type_text(self, text, label):
-        output = self.helper_cmd("type", text, self.process.pid)
-        self.log.append({"action": "type", "label": label, "output": output})
+        # Keep text input on the same real System Events keyboard path as the
+        # hotkey assertions. Posting synthetic key events directly to the PID is
+        # useful as a diagnostic, but it bypasses normal frontmost-window input
+        # routing and can leave headless runners in an artificial key-window state.
+        escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+        pid = self.process.pid if self.process and self.process.poll() is None else 0
+        script = (
+            'tell application "System Events"\n'
+            f'set targetProcess to first process whose unix id is {pid}\n'
+            'set frontmost of targetProcess to true\n'
+            f'keystroke "{escaped}"\n'
+            'end tell'
+        )
+        result = run(["osascript", "-e", script], 15)
+        self.log.append({"action": "type", "label": label, "output": result.stdout.strip() or text, "route": "system-events"})
         time.sleep(0.3)
 
     def scroll_rail(self, amount):
@@ -890,7 +903,7 @@ class UIProbe:
         if "Text" not in str(notes_report.get("firstResponderType", "")):
             raise AssertionError(f"speaker notes click did not focus a text responder: {notes_report.get('firstResponderType')}")
         notes_before_space = str(notes_report.get("speakerNotes", ""))
-        self.helper_key(49, label="space inside focused speaker notes")
+        self.key(49, label="space inside focused speaker notes")
         deadline = time.time() + 2
         while time.time() < deadline:
             notes_after_space = self.report(required=True)
@@ -899,9 +912,7 @@ class UIProbe:
             time.sleep(0.15)
         else:
             raise AssertionError(f"space did not edit focused speaker notes or triggered playback: {notes_after_space}")
-        # Keyboard text injection is intentionally targeted at the editor PID so
-        # it can measure text input independently of frontmost-process timing.
-        # Before testing the focus-escape click, restore the real precondition a
+        # Before testing the focus-escape click, verify the real precondition a
         # user is in while editing: the editor itself is active and key. Keep
         # the raw window list in diagnostics so a hidden field-editor/panel
         # window is visible if activation ever fails on a headless runner.

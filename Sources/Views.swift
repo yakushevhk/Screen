@@ -428,6 +428,11 @@ struct PreviewCanvas: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The player layer is intentionally passive, so give the canvas itself
+        // an explicit rectangular hit region. Without this, macOS can treat the
+        // layer-covered preview as empty space and never deliver the tap that
+        // resigns inspector text focus.
+        .contentShape(Rectangle())
         .onTapGesture {
             // Preview clicks have no editing action of their own, so they are
             // the natural focus escape hatch after inspector text input. Keep

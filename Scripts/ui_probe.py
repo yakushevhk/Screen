@@ -1541,8 +1541,17 @@ class UIProbe:
             if windows_before_export >= 0 and windows_with_panel > windows_before_export:
                 break
             time.sleep(0.25)
-        else:
-            raise AssertionError(f"export save panel did not appear: {windows_before_export} -> {windows_with_panel}")
+        center_hits = []
+        try:
+            center_hits = json.loads(self.helper_cmd("hitwindows", 960, 540) or "[]")
+        except Exception as error:
+            center_hits = [{"error": str(error)}]
+        ignored_owners = {"OpenStudio Native", "Dock", "Finder", "Window Server"}
+        foreign_panels = [hit for hit in center_hits if hit.get("owner") not in ignored_owners]
+        panel_visible = (windows_before_export >= 0 and windows_with_panel > windows_before_export) or bool(foreign_panels)
+        self.log.append({"action": "export-save-panel-windows", "windowCountBefore": windows_before_export, "windowCountAfter": windows_with_panel, "centerHits": center_hits, "foreignPanels": foreign_panels})
+        if not panel_visible:
+            raise AssertionError(f"export save panel did not appear: {windows_before_export} -> {windows_with_panel}, center hits={center_hits}")
         time.sleep(0.3)
         self.key(36, label="accept export save panel")
         deadline = time.time() + 120

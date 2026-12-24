@@ -1534,21 +1534,32 @@ class UIProbe:
         # already defaults beside the fixture package; Enter accepts that output.
         export_x = self.width - 60
         windows_before_export = self.raw_window_count()
-        self.click_target("top.export", export_x, 61, "toolbar export")
-        deadline = time.time() + 6
-        while time.time() < deadline:
-            windows_with_panel = self.raw_window_count()
-            if windows_before_export >= 0 and windows_with_panel > windows_before_export:
-                break
-            time.sleep(0.25)
-        center_hits = []
-        try:
-            center_hits = json.loads(self.helper_cmd("hitwindows", 960, 540) or "[]")
-        except Exception as error:
-            center_hits = [{"error": str(error)}]
         ignored_owners = {"OpenStudio Native", "Dock", "Finder", "Window Server"}
-        foreign_panels = [hit for hit in center_hits if hit.get("owner") not in ignored_owners]
-        panel_visible = (windows_before_export >= 0 and windows_with_panel > windows_before_export) or bool(foreign_panels)
+        windows_with_panel = windows_before_export
+        center_hits = []
+        foreign_panels = []
+        panel_visible = False
+        for attempt in range(3):
+            self.click_target("top.export", export_x, 61, "toolbar export" if attempt == 0 else f"toolbar export retry {attempt + 1}")
+            deadline = time.time() + 8
+            while time.time() < deadline:
+                windows_with_panel = self.raw_window_count()
+                if windows_before_export >= 0 and windows_with_panel > windows_before_export:
+                    panel_visible = True
+                    break
+                try:
+                    center_hits = json.loads(self.helper_cmd("hitwindows", 960, 540) or "[]")
+                except Exception as error:
+                    center_hits = [{"error": str(error)}]
+                foreign_panels = [hit for hit in center_hits if hit.get("owner") not in ignored_owners]
+                if foreign_panels:
+                    panel_visible = True
+                    break
+                time.sleep(0.25)
+            if panel_visible:
+                break
+            if attempt < 2:
+                self.log.append({"action": "event-retry", "label": "toolbar export"})
         self.log.append({"action": "export-save-panel-windows", "windowCountBefore": windows_before_export, "windowCountAfter": windows_with_panel, "centerHits": center_hits, "foreignPanels": foreign_panels})
         if not panel_visible:
             raise AssertionError(f"export save panel did not appear: {windows_before_export} -> {windows_with_panel}, center hits={center_hits}")
